@@ -320,7 +320,7 @@ public class FileSinkTests
     }
 
     [Test]
-    public void Construct_WithGarbageBounds_ThrowsSayingTheArgument()
+    public void Construct_WithGarbageBounds_ThrowsForTheArgument()
     {
         string path = _directory + "/bounds.log";
 

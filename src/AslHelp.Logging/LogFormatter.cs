@@ -196,7 +196,7 @@ public static class LogFormatterExtensions
     }
 
     // Renders `(member @ File.cs:line)` for the library's lines and a script's alike. A host that can't map a compiled
-    // action back to a source line records no line, so the file alone says where.
+    // action back to a source line records no line, so only the file is written.
     private static void AppendLocation(StringBuilder sb, in LogEvent logEvent)
     {
         if (logEvent.MemberName is not { Length: > 0 })
