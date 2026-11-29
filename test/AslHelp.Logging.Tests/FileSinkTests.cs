@@ -100,6 +100,32 @@ public class FileSinkTests
         }
     }
 
+    // The lines a file already has count toward the maximum, so a log that grows over several runs is still trimmed.
+    [Test]
+    public void Write_ToAFileThatAlreadyHasLines_CountsThemTowardTheMaximum()
+    {
+        string path = _directory + "/existing.log";
+        File.WriteAllLines(path, Enumerable.Range(0, 18).Select(static i => $"old {i}"));
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10))
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                sink.Write(new LogEvent(LogLevel.Information, $"new {i}", "", "", 0));
+            }
+        }
+
+        string[] lines = File.ReadAllLines(path);
+
+        // The third new line is the 21st and trims the 10 oldest, which leaves old 10 to 17 and the 5 new lines.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.Length.EqualTo(13));
+            Assert.That(lines[0], Is.EqualTo("old 10"));
+            Assert.That(lines[^1], Does.EndWith("new 4"));
+        }
+    }
+
     // The trim rewrites the file in place, so a reader that opens it without delete sharing doesn't stop the trim.
     [Test]
     public void Write_PastTheMaximumWhileAReaderHoldsTheFile_StillTrims()
