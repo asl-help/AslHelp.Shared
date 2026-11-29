@@ -12,8 +12,8 @@ namespace AslHelp.Logging;
 ///     <para>
 ///         The events are queued and formatted and written on a dedicated writer thread, so a slow disk never slows down
 ///         the code that writes a line. The queue takes up to 8,192 events. While it's full, new events are dropped and
-///         counted, and the writer writes one line with the count once it catches up. A write that fails drops its line,
-///         and the writer opens the file again for the next one.
+///         counted, and the writer writes one line with the count once it catches up. A write that fails drops the
+///         lines that haven't reached the file yet and counts them the same way.
 ///     </para>
 ///     <para>
 ///         The file is trimmed by <c>linesToErase</c> lines from its start whenever it grows past <c>maxLines</c>, so a
@@ -32,7 +32,10 @@ public sealed partial class FileSink
     /// <summary>
     ///     Initializes a new instance of the <see cref="FileSink"/> class.
     /// </summary>
-    /// <param name="path">The file to write to. A missing directory is created.</param>
+    /// <param name="path">
+    ///     The file to write to. A relative path is resolved against the current directory once, here. A missing
+    ///     directory is created.
+    /// </param>
     /// <param name="minimumLevel">The lowest level to write.</param>
     /// <param name="maxLines">The number of lines the file can have before it's trimmed.</param>
     /// <param name="linesToErase">The number of lines to erase from the start of the file when it's trimmed.</param>
@@ -41,6 +44,9 @@ public sealed partial class FileSink
     ///     <paramref name="minimumLevel"/>. It runs on the writer thread. A line it throws for is written in the format of
     ///     the default formatter instead.
     /// </param>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="path"/> is empty or isn't a valid path.
+    /// </exception>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="path"/> is <see langword="null"/>.
     /// </exception>
@@ -51,14 +57,31 @@ public sealed partial class FileSink
     ///     <para>-or-</para>
     ///     <paramref name="linesToErase"/> is greater than <paramref name="maxLines"/>.
     /// </exception>
+    /// <exception cref="IOException">
+    ///     The file can't be opened for writing, such as for a name with characters the file system doesn't allow, or
+    ///     its directory can't be created.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    ///     <paramref name="path"/> has a colon that isn't part of a drive.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">
+    ///     The file can't be written, such as when <paramref name="path"/> is a directory.
+    /// </exception>
     public FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, LogFormatter? formatter = null)
     {
         ArgumentNullException.ThrowIfNull(path);
+
+        // Resolved once, so a later change of the current directory doesn't move the log, and an invalid path throws
+        // here instead of on the writer thread.
+        path = System.IO.Path.GetFullPath(path);
+
         ArgumentOutOfRangeException.ThrowIfLessThan(maxLines, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(linesToErase, Math.Max(1, maxLines / MinEraseFraction));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(linesToErase, maxLines);
 
-        // Created here so an unwritable path throws at construction, not on the writer thread.
+        // Creates the directory here, and the writer opens the file here too, so a path that can't be written throws
+        // at construction instead of dropping every line on the writer thread. On .NET, the characters of a name are
+        // only checked when the file is opened. The writer keeps that stream for the life of the sink.
         if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } directory)
         {
             _ = Directory.CreateDirectory(directory);
@@ -82,7 +105,7 @@ public sealed partial class FileSink
     public LogLevel MinimumLevel { get; }
 
     /// <summary>
-    ///     Gets the path of the file the sink writes to.
+    ///     Gets the full path of the file the sink writes to.
     /// </summary>
     public string Path { get; }
 

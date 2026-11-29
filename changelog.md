@@ -32,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - An enum with a `[JsonConverter]` of its own binds through that converter. Writing an enum value that no member has fails.
 - `PatternAttribute` matches the way the JSON schema does: `$` only matches at the end of the value, and `\d` and `\w` only take ASCII characters. A match that runs longer than one second fails like a mismatch, and a malformed pattern throws an `ArgumentException` when the attribute is created.
 - `Logger` writes a line without taking a lock, so a sink can write or add a sink while it writes. `Logger.Log` skips a level that no sink takes. `Logger.Dispose` disposes every sink even when one throws, and then throws an `AggregateException`.
-- `FileSink` formats each line on its writer thread and flushes the file once its queue is empty. Its queue takes up to 8,192 lines and drops new ones while it's full, and the writer writes one line with the number of dropped lines once it catches up. A failed write only drops its own line, and a line the formatter throws for is written in the default format instead. The trim rewrites the file in place, so it works while another process reads the file.
+- `FileSink` formats each line on its writer thread and flushes the file once its queue is empty. Its queue takes up to 8,192 lines and drops new ones while it's full, and the writer writes one line with the number of dropped lines once it catches up. A failed write drops the lines that haven't reached the file yet and counts them with the dropped lines. A line the formatter throws for is written in the default format instead. The trim rewrites the file in place, so it works while another process reads the file.
 - A formatted line writes a line break in the message as `\n` or `\r`, so one event is one line.
 - `Log(level, $"...")` appends a string, a span of characters and the common value types without boxing them, and it pads a value to a width, such as `{value,8:X}`.
 - **Breaking:** `ColonKeys.Expand(node)` -> `ColonKeys.Expand(node, type)`, which follows the options type. It expands a colon key in every object of a type marked `[Options]`, also in an item of a list or a value of a dictionary, and leaves the keys of a dictionary whole. A key or a document that nests deeper than 64 levels fails. The schema takes colon keys in exactly those objects.
@@ -69,6 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Fixed
 - Disposing a scope also closes the scopes opened inside it, so a script that disposes the outer scope first doesn't leave every later line indented.
+- `FileSink` resolves a relative path once, when it's created, so a later change of the current directory doesn't move the log. An empty or invalid path throws from the constructor instead of dropping every line.
 
 ## [0.1.0-alpha.3] - 2026-11-26
 

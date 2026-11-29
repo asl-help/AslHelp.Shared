@@ -252,6 +252,73 @@ public class FileSinkTests
         Assert.That(File.ReadAllText(path), Does.Contain("appended"));
     }
 
+    // The sink resolves the path once, so a later change of the current directory doesn't move the log.
+    [Test]
+    public void Construct_WithARelativePath_KeepsTheFullPathAfterTheCurrentDirectoryChanges()
+    {
+        string first = Path.Combine(_directory, "first");
+        string second = Path.Combine(_directory, "second");
+        _ = Directory.CreateDirectory(first);
+        _ = Directory.CreateDirectory(second);
+
+        string currentDirectory = Environment.CurrentDirectory;
+        string sinkPath;
+
+        try
+        {
+            Environment.CurrentDirectory = first;
+
+            using FileSink sink = new("relative.log", LogLevel.Trace, maxLines: 20, linesToErase: 10);
+
+            Environment.CurrentDirectory = second;
+
+            for (int i = 0; i < 25; i++)
+            {
+                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
+            }
+
+            sinkPath = sink.Path;
+        }
+        finally
+        {
+            Environment.CurrentDirectory = currentDirectory;
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sinkPath, Is.EqualTo(Path.GetFullPath(Path.Combine(first, "relative.log"))));
+            Assert.That(File.ReadAllLines(sinkPath), Has.Length.EqualTo(15));
+            Assert.That(File.Exists(Path.Combine(second, "relative.log")), Is.False);
+        }
+    }
+
+    // A path the writer thread couldn't open would drop every line without a trace, so it throws at construction.
+    [Test]
+    public void Construct_WithAnEmptyPath_Throws()
+    {
+        Assert.That(
+            () => new FileSink("", LogLevel.Information, maxLines: 4096, linesToErase: 512),
+            Throws.ArgumentException);
+    }
+
+    // Only Windows refuses these characters. .NET Framework refuses them in the path, .NET when the file is opened.
+    [Test]
+    [Platform("Win")]
+    public void Construct_WithANameTheFileSystemRefuses_Throws()
+    {
+        Assert.That(
+            () => new FileSink(_directory + "/bad|name?.log", LogLevel.Information, maxLines: 4096, linesToErase: 512),
+            Throws.InstanceOf<IOException>().Or.InstanceOf<ArgumentException>());
+    }
+
+    [Test]
+    public void Construct_WithAPathThatIsADirectory_Throws()
+    {
+        Assert.That(
+            () => new FileSink(_directory, LogLevel.Information, maxLines: 4096, linesToErase: 512),
+            Throws.InstanceOf<UnauthorizedAccessException>());
+    }
+
     [Test]
     public void Construct_WithGarbageBounds_ThrowsSayingTheArgument()
     {

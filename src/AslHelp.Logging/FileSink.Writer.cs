@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Security;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,10 +14,15 @@ public partial class FileSink
     /// <summary>
     ///     Provides the writer thread that formats the queued events and writes them to the file.
     /// </summary>
+    /// <remarks>
+    ///     The writer opens the file once, when the sink is created, and counts, writes and trims its lines through
+    ///     that one stream, so no later open can fail and drop lines. When a write fails, only the lines the
+    ///     <see cref="StreamWriter"/> has in its buffer are lost, which the writer counts.
+    /// </remarks>
     [SuppressMessage(
         "Reliability",
         "CA1001:Types that own disposable fields should be disposable",
-        Justification = "The writer thread disposes the queue when it ends.")]
+        Justification = "The writer thread disposes the queue, the stream and the stream writer when it ends.")]
     private sealed class Writer(
         string path,
         int maxLines,
@@ -34,9 +40,21 @@ public partial class FileSink
         private readonly TaskCompletionSource<bool> _completed = new();
         private readonly BlockingCollection<LogEvent> _queue = [with(Capacity)];
 
+        // Opened on the thread that creates the sink, so a path that can't be written throws there. It shares reading
+        // and writing, so a reader tailing the file can't break the write, and it has no buffer of its own, because
+        // the stream writer on top of it buffers the lines.
+        private readonly FileStream _stream = new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, bufferSize: 1);
+
         private int _dropped;
         private volatile bool _isAbandoned;
         private int _isStopping;
+
+        // The number of lines in the file, and the number of lines in the buffer of the stream writer.
+        // Both are only used on the writer thread.
+        private int _lines;
+        private int _unflushed;
+
+        private StreamWriter _writer = null!;
 
         public void Enqueue(in LogEvent logEvent)
         {
@@ -80,14 +98,10 @@ public partial class FileSink
 
         public void Run()
         {
-            StreamWriter? writer = null;
-
             try
             {
-                int lines = CountLines();
-
-                // Opens the file before the first event, so a sink that never gets a line still leaves its file behind.
-                TryOpen(ref writer);
+                _writer = CreateWriter(_stream);
+                _lines = CountLines();
 
                 foreach (var logEvent in _queue.GetConsumingEnumerable())
                 {
@@ -96,21 +110,21 @@ public partial class FileSink
                         break;
                     }
 
-                    WriteDroppedCount(ref writer, ref lines);
-                    Write(ref writer, ref lines, logEvent);
+                    WriteDroppedCount();
+                    Write(logEvent);
 
                     // Flushes once the queue is empty, so a burst of lines reaches the disk in one write.
                     if (_queue.Count == 0)
                     {
-                        Flush(ref writer);
+                        _ = Flush();
                     }
                 }
 
-                WriteDroppedCount(ref writer, ref lines);
+                WriteDroppedCount();
             }
             finally
             {
-                Close(ref writer);
+                Close();
 
                 // Stops taking events if the loop ever ends early, so an event queued after it is dropped, not kept.
                 if (Interlocked.Exchange(ref _isStopping, 1) == 0)
@@ -123,27 +137,10 @@ public partial class FileSink
             }
         }
 
-        private static void Close(ref StreamWriter? writer)
+        // Keeps the stream open when the stream writer is replaced after a failed write.
+        private static StreamWriter CreateWriter(FileStream stream)
         {
-            try
-            {
-                writer?.Dispose();
-            }
-            catch (Exception e) when (IsWriteFailure(e)) { }
-
-            writer = null;
-        }
-
-        private static void Flush(ref StreamWriter? writer)
-        {
-            try
-            {
-                writer?.Flush();
-            }
-            catch (Exception e) when (IsWriteFailure(e))
-            {
-                Close(ref writer);
-            }
+            return new(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 4096, leaveOpen: true);
         }
 
         private static bool IsWriteFailure(Exception e)
@@ -224,61 +221,37 @@ public partial class FileSink
         // beats a writer that never starts.
         private int CountLines()
         {
-            if (!File.Exists(path))
-            {
-                return 0;
-            }
-
-            int lines = 0;
-
             try
             {
-                using StreamReader reader = new(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
-
-                while (reader.ReadLine() is not null)
-                {
-                    lines++;
-                }
+                _ = FindLineStart(_stream, new byte[CopyBufferSize], int.MaxValue, out int lines);
+                return lines;
             }
             catch (Exception e) when (IsWriteFailure(e))
             {
                 return 0;
             }
-
-            return lines;
-        }
-
-        private void TryOpen(ref StreamWriter? writer)
-        {
-            try
+            finally
             {
-                writer = Open();
+                MoveToEnd();
             }
-            catch (Exception e) when (IsWriteFailure(e)) { }
         }
 
-        // Opens with `FileShare.ReadWrite`, so a reader tailing the file can't break the write.
-        private StreamWriter Open()
-        {
-            FileStream stream = new(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-
-            return new(stream);
-        }
-
-        // Writes one line with the number of events the full queue dropped since the last such line.
-        private void WriteDroppedCount(ref StreamWriter? writer, ref int lines)
+        // Writes one line with the number of events dropped since the last such line, by the full queue or by a write
+        // that failed.
+        private void WriteDroppedCount()
         {
             int dropped = Interlocked.Exchange(ref _dropped, 0);
 
             if (dropped > 0)
             {
-                Write(ref writer, ref lines, new LogEvent(LogLevel.Warning, SR.FormatLogLinesDropped(dropped), "", "", 0));
+                Write(new LogEvent(LogLevel.Warning, SR.FormatLogLinesDropped(dropped), "", "", 0));
             }
         }
 
-        // Formats the event with the default formatter when the formatter throws, so the line isn't lost. Drops the
-        // event when the file fails, and opens the file again for the next event, so one failure never stops the writer.
-        private void Write(ref StreamWriter? writer, ref int lines, in LogEvent logEvent)
+        // Formats the event with the default formatter when the formatter throws, so the line isn't lost. A write
+        // that fails drops the lines that haven't reached the file and counts them, so one failure never stops the
+        // writer and no line is lost without a trace.
+        private void Write(in LogEvent logEvent)
         {
             if (!TryFormat(formatter, logEvent, out string? line) && !TryFormat(defaultFormatter, logEvent, out line))
             {
@@ -287,40 +260,104 @@ public partial class FileSink
 
             try
             {
-                writer ??= Open();
-                writer.WriteLine(line);
-                lines++;
+                _writer.WriteLine(line);
+                _unflushed++;
+                _lines++;
 
-                if (lines > maxLines)
+                if (_lines > maxLines && Flush())
                 {
-                    Close(ref writer);
-                    lines = TrimHead(lines);
+                    _lines = TrimHead(_lines);
                 }
             }
             catch (Exception e) when (IsWriteFailure(e))
             {
-                Close(ref writer);
+                DropUnflushed();
             }
         }
 
-        // Moves the lines after the first `linesToErase` to the start of the file and cuts the rest. It works in
-        // place, so a reader that holds the file without delete sharing can't stop the trim. When the file can't be
-        // opened, the log grows by `linesToErase` more lines before the next try.
+        // Returns false when the write fails, after the lines that didn't reach the file are counted.
+        private bool Flush()
+        {
+            try
+            {
+                _writer.Flush();
+                _unflushed = 0;
+
+                return true;
+            }
+            catch (Exception e) when (IsWriteFailure(e))
+            {
+                DropUnflushed();
+                return false;
+            }
+        }
+
+        // Counts the lines in the buffer of the stream writer as dropped, so the next line reports them. Then it starts
+        // over with a new stream writer at the end of the file.
+        private void DropUnflushed()
+        {
+            _ = Interlocked.Add(ref _dropped, _unflushed);
+            _lines -= _unflushed;
+            _unflushed = 0;
+
+            try
+            {
+                _writer.Dispose();
+            }
+            catch (Exception e) when (IsWriteFailure(e)) { }
+
+            _writer = CreateWriter(_stream);
+            MoveToEnd();
+        }
+
+        private void MoveToEnd()
+        {
+            try
+            {
+                _ = _stream.Seek(0, SeekOrigin.End);
+            }
+            catch (Exception e) when (IsWriteFailure(e)) { }
+        }
+
+        private void Close()
+        {
+            _ = Flush();
+
+            try
+            {
+                _writer.Dispose();
+            }
+            catch (Exception e) when (IsWriteFailure(e)) { }
+
+            try
+            {
+                _stream.Dispose();
+            }
+            catch (Exception e) when (IsWriteFailure(e)) { }
+        }
+
+        // Moves the lines after the first `linesToErase` to the start of the file and cuts the rest, through the
+        // stream the lines are written to, so the file is never opened again. It works in place, so a reader that has
+        // the file open without delete sharing can't stop the trim. When the trim fails, the log grows by
+        // `linesToErase` more lines before the next try.
         private int TrimHead(int lines)
         {
             try
             {
-                using FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
                 byte[] buffer = new byte[CopyBufferSize];
 
-                long start = FindLineStart(stream, buffer, linesToErase, out int erased);
-                MoveToStart(stream, buffer, start);
+                long start = FindLineStart(_stream, buffer, linesToErase, out int erased);
+                MoveToStart(_stream, buffer, start);
 
                 return Math.Max(lines - erased, 0);
             }
             catch (Exception e) when (IsWriteFailure(e))
             {
                 return lines - linesToErase;
+            }
+            finally
+            {
+                MoveToEnd();
             }
         }
     }
