@@ -20,15 +20,15 @@
   </Folder>
 
   <Folder Name="/src/">
+    <Project Path="src/AslHelp.Logging/AslHelp.Logging.csproj" />
     <Project Path="src/AslHelp.Options/AslHelp.Options.csproj" />
     <Project Path="src/AslHelp.Results/AslHelp.Results.csproj" />
-    <Project Path="src/AslHelp.Shared/AslHelp.Shared.csproj" />
   </Folder>
 
   <Folder Name="/test/">
+    <Project Path="test/AslHelp.Logging.Tests/AslHelp.Logging.Tests.csproj" />
     <Project Path="test/AslHelp.Options.Tests/AslHelp.Options.Tests.csproj" />
     <Project Path="test/AslHelp.Results.Tests/AslHelp.Results.Tests.csproj" />
-    <Project Path="test/AslHelp.Shared.Tests/AslHelp.Shared.Tests.csproj" />
   </Folder>
 
 </Solution>

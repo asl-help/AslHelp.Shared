@@ -1,13 +1,13 @@
-# AslHelp.Shared
+# AslHelp.Logging
 
-[![AslHelp.Shared on NuGet](https://img.shields.io/nuget/vpre/AslHelp.Shared?label=AslHelp.Shared)](https://www.nuget.org/packages/AslHelp.Shared)
+[![AslHelp.Logging on NuGet](https://img.shields.io/nuget/vpre/AslHelp.Logging?label=AslHelp.Logging)](https://www.nuget.org/packages/AslHelp.Logging)
 
-AslHelp.Shared is a small .NET library with the logging the other AslHelp packages share. It has a `Logger` that writes to sinks, such as a file that trims itself.
+AslHelp.Logging is a small .NET library with the logging the other AslHelp packages share. It has a `Logger` that writes to sinks, such as a file that trims itself.
 
 ## Install
 
 ```
-dotnet add package AslHelp.Shared
+dotnet add package AslHelp.Logging
 ```
 
 ## Usage

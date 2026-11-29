@@ -1,10 +1,9 @@
-using AslHelp.Shared;
 using NUnit.Framework;
 using System.Collections;
 using System.Globalization;
 using System.Linq;
 
-namespace AslHelp.Tests;
+namespace AslHelp.Logging.Tests;
 
 [TestFixture]
 public class SRTests
@@ -15,8 +14,8 @@ public class SRTests
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(typeof(SR).FullName, Is.EqualTo("AslHelp.Shared.SR"));
-            Assert.That(typeof(SR).Assembly.GetManifestResourceNames(), Does.Contain("AslHelp.Shared.SR.resources"));
+            Assert.That(typeof(SR).FullName, Is.EqualTo("AslHelp.Logging.SR"));
+            Assert.That(typeof(SR).Assembly.GetManifestResourceNames(), Does.Contain("AslHelp.Logging.SR.resources"));
         }
     }
 

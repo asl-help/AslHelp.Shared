@@ -3,8 +3,6 @@
   <PropertyGroup>
     <TargetFrameworks>net11.0</TargetFrameworks>
     <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">net4.8.1;net11.0</TargetFrameworks>
-
-    <RootNamespace>AslHelp.Tests</RootNamespace>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -16,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="$(SrcPath)/AslHelp.Shared/AslHelp.Shared.csproj" />
+    <ProjectReference Include="$(SrcPath)/AslHelp.Logging/AslHelp.Logging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

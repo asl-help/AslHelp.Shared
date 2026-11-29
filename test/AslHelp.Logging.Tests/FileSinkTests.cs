@@ -1,11 +1,10 @@
-using AslHelp.Logging;
 using NUnit.Framework;
 using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
 
-namespace AslHelp.Tests.Logging;
+namespace AslHelp.Logging.Tests;
 
 [TestFixture]
 public class FileSinkTests

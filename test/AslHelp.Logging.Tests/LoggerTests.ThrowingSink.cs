@@ -1,7 +1,6 @@
-using AslHelp.Logging;
 using System;
 
-namespace AslHelp.Tests.Logging;
+namespace AslHelp.Logging.Tests;
 
 public partial class LoggerTests
 {

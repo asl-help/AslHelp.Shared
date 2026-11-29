@@ -15,8 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `BeginScope(level, $"...")`, which only builds the header when a sink writes at that level.
 
 ### Changed
-- **Breaking:** `Result`, `Result<TValue>`, `ResultError` and `ExceptionError` -> the `AslHelp.Results` package. Their namespace stays `AslHelp`.
-- **Breaking:** everything in the `AslHelp.Options` namespaces -> the `AslHelp.Options` package. The namespaces stay the same.
+- **Breaking:** the `AslHelp.Shared` package -> `AslHelp.Results`, `AslHelp.Logging` and `AslHelp.Options`. The namespaces stay the same.
 - **Breaking:** `LogLevel` loses its aliases `trce`, `dbug`, `info`, `warn` and `fail`, so an options document spells a level by its kebab case name. A formatted line still shows the same short names.
 - `OptionsValidator.ThrowIfMissingRequired` and `OptionsValidator.ValidateValues` check the items of every list and dictionary of an options type. A validation mark on a list applies to each item. An error names an item by its path, such as `versions[0].hash`.
 - `OptionsBinder.Deserialize` checks every choice of a document and fails with `The '{path}' option has the unknown value '{value}'. Use one of {spellings}.`.

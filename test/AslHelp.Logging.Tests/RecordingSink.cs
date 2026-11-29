@@ -1,7 +1,6 @@
-using AslHelp.Logging;
 using System.Collections.ObjectModel;
 
-namespace AslHelp.Tests.Logging;
+namespace AslHelp.Logging.Tests;
 
 /// <summary>
 ///     Represents a sink that keeps every event it receives, so a test can assert on the level gate.

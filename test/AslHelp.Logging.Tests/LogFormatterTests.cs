@@ -1,9 +1,8 @@
-using AslHelp.Logging;
 using NUnit.Framework;
 using System;
 using System.Globalization;
 
-namespace AslHelp.Tests.Logging;
+namespace AslHelp.Logging.Tests;
 
 [TestFixture]
 public class LogFormatterTests
