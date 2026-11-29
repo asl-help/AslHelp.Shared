@@ -112,7 +112,7 @@ using (logger.BeginScope(LogLevel.Debug, "Reading the player"))
 
 `BeginScope` writes its header and indents every line of the same async flow by two more spaces, marked with `=>`, until it is disposed.
 
-`Log` only builds an interpolated message when a sink writes at its level, so a trace line in a hot loop costs nothing while trace is off. `FileSink` formats the lines on its own thread too. When the disk falls behind by more than 8,192 lines, it drops new lines and writes how many once it catches up. `linesToErase` must be at least a sixteenth of `maxLines`.
+`Log` only builds an interpolated message when a sink writes at its level, so a trace line in a hot loop costs nothing while trace is off. `Log` and `BeginScope` are members of `Logger`, so a script that calls them through `dynamic` finds them too. A call through `dynamic` doesn't record the member, file and line it was written in. `FileSink` formats the lines on its own thread too. When the disk falls behind by more than 8,192 lines, it drops new lines and writes how many once it catches up. `linesToErase` must be at least a sixteenth of `maxLines`.
 
 A line looks like `[2026-10-28 12:00:00.000] [info] Found level 3.`. At `LogLevel.Trace` it also says where it was written. Your own sink implements `ILogSink`, and `LogFormatter.Create` gives it the same lines.
 

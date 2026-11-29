@@ -2,7 +2,7 @@ using AslHelp.Logging;
 
 namespace AslHelp.Tests.Logging;
 
-public partial class LoggerExtensionsTests
+public partial class LoggerTests
 {
     // Writes a line of its own each time it's formatted.
     private sealed class Nested(

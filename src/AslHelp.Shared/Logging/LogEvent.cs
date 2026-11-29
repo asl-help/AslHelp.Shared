@@ -24,8 +24,8 @@ public readonly record struct LogEvent(
     ///     The number of scopes the line was written in. The default is zero.
     /// </value>
     /// <remarks>
-    ///     <see cref="Logger.Log"/> adds the number of scopes open on the logger, so a sink that formats the line later
-    ///     still indents it by the depth it was written at.
+    ///     <see cref="Logger.Log(in LogEvent)"/> adds the number of scopes open on the logger, so a sink that formats
+    ///     the line later still indents it by the depth it was written at.
     /// </remarks>
     public int Indent { get; init; }
 

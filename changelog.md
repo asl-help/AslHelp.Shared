@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `PatternAttribute` for an option that must match a regular expression.
 - `RequiredAnyOfAttribute` for an options object that must set at least one of several options.
 - `LogEvent.Timestamp`, the time the line was written, which the formatter writes instead of the time it formats the line.
+- `BeginScope(level, $"...")`, which only builds the header when a sink writes at that level.
 
 ### Changed
 - `OptionsValidator.ThrowIfMissingRequired` and `OptionsValidator.ValidateValues` check the items of every list and dictionary of an options type. A validation mark on a list applies to each item. An error names an item by its path, such as `versions[0].hash`.
@@ -35,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** `ColonKeys.Expand(node)` -> `ColonKeys.Expand(node, type)`, which follows the options type. It expands a colon key in every object of a type marked `[Options]`, also in an item of a list or a value of a dictionary, and leaves the keys of a dictionary whole. A key or a document that nests deeper than 64 levels fails. The schema takes colon keys in exactly those objects.
 - **Breaking:** `FileSink` throws when `linesToErase` is less than a sixteenth of `maxLines`, because each trim rewrites the whole file.
 - **Breaking:** `LogTrace`, `LogDebug`, `LogInformation`, `LogWarning` and `LogError` -> `Log(level, $"...")`, which still only builds the message when a sink writes at that level. The 5 handler types -> `LogInterpolatedStringHandler`.
+- **Breaking:** `Log(level, message)`, `Log(level, $"...")` and `BeginScope(level, message)` are members of `Logger` instead of extension members on `LoggerExtensions`, so a script that calls them through `dynamic` finds them.
+- `Log(level, message)` and `BeginScope(level, message)` take a `null` message and write an empty one.
 - **Breaking:** `ILogSink.Write` and `LogFormatter` lose the `indent` parameter. `LogEvent.Indent` has the number of scopes the line was written in, so a sink that formats the line later still indents it.
 - **Breaking:** `HexNumber.Read` -> a `HexNumber.Parse` overload that takes a `JsonElement`. Both overloads take a required `label` that names the value in an error, with no default.
 - **Breaking:** `OptionValidationAttribute.WriteSchema(Utf8JsonWriter)` -> `WriteSchema(JsonObject)`, which adds the keywords of the rule to the schema of the value instead of replacing it. It writes nothing by default.

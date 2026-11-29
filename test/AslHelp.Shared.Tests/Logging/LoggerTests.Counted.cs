@@ -1,6 +1,6 @@
 namespace AslHelp.Tests.Logging;
 
-public partial class LoggerExtensionsTests
+public partial class LoggerTests
 {
     private sealed class Counted
     {

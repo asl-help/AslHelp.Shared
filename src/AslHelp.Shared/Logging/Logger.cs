@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace AslHelp.Logging;
@@ -64,6 +65,72 @@ public sealed class Logger : IDisposable
         _depth.Value = depth + 1;
 
         return new Scope(this, depth);
+    }
+
+    /// <summary>
+    ///     Writes a header at the specified level and opens a scope that indents every line after it until the scope is
+    ///     disposed.
+    /// </summary>
+    /// <param name="level">The level to write the header at.</param>
+    /// <param name="message">The header to write, or <see langword="null"/> for an empty header.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <returns>
+    ///     The scope, which indents nothing when no sink writes at <paramref name="level"/>.
+    /// </returns>
+    /// <remarks>
+    ///     When no sink writes the header, no scope is opened, so the lines after it aren't indented under a line that
+    ///     isn't there.
+    /// </remarks>
+    public IDisposable BeginScope(
+        LogLevel level,
+        string? message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        if (!IsEnabled(level))
+        {
+            return NullScope.Instance;
+        }
+
+        Log(new LogEvent(level, message ?? "", memberName, filePath, lineNumber));
+
+        return BeginScope();
+    }
+
+    /// <summary>
+    ///     Writes an interpolated header at the specified level and opens a scope that indents every line after it
+    ///     until the scope is disposed.
+    /// </summary>
+    /// <param name="level">The level to write the header at.</param>
+    /// <param name="message">The header to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <returns>
+    ///     The scope, which indents nothing when no sink writes at <paramref name="level"/>.
+    /// </returns>
+    /// <remarks>
+    ///     The header is only built when a sink writes at <paramref name="level"/>. When no sink writes it, no scope is
+    ///     opened, so the lines after it aren't indented under a line that isn't there.
+    /// </remarks>
+    public IDisposable BeginScope(
+        LogLevel level,
+        [InterpolatedStringHandlerArgument("", nameof(level))] ref LogInterpolatedStringHandler message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        if (!message.IsEnabled)
+        {
+            return NullScope.Instance;
+        }
+
+        Log(new LogEvent(level, message.ToStringAndClear(), memberName, filePath, lineNumber));
+
+        return BeginScope();
     }
 
     /// <summary>
@@ -156,6 +223,61 @@ public sealed class Logger : IDisposable
         }
     }
 
+    /// <summary>
+    ///     Writes an interpolated message at the specified level.
+    /// </summary>
+    /// <param name="level">The level to write at.</param>
+    /// <param name="message">The message to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     The message is only built when a sink writes at <paramref name="level"/>, so a trace line in a hot loop costs
+    ///     nothing while trace is off.
+    /// </remarks>
+    public void Log(
+        LogLevel level,
+        [InterpolatedStringHandlerArgument("", nameof(level))] ref LogInterpolatedStringHandler message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        // Return early, because a disabled handler skips building the message but can't skip this call.
+        if (!message.IsEnabled)
+        {
+            return;
+        }
+
+        Log(new LogEvent(level, message.ToStringAndClear(), memberName, filePath, lineNumber));
+    }
+
+    /// <summary>
+    ///     Writes a message at the specified level.
+    /// </summary>
+    /// <param name="level">The level to write at.</param>
+    /// <param name="message">The message to write, or <see langword="null"/> for an empty message.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler"/>, which
+    ///     skips building a message that no sink writes.
+    /// </remarks>
+    public void Log(
+        LogLevel level,
+        string? message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        if (!IsEnabled(level))
+        {
+            return;
+        }
+
+        Log(new LogEvent(level, message ?? "", memberName, filePath, lineNumber));
+    }
+
     internal void EndScope(int depth)
     {
         _depth.Value = depth;
@@ -175,6 +297,13 @@ public sealed class Logger : IDisposable
 
         return minimumLevel;
     }
+}
+
+file sealed class NullScope : IDisposable
+{
+    public static readonly NullScope Instance = new();
+
+    public void Dispose() { }
 }
 
 file sealed class Scope(
