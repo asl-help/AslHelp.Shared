@@ -22,7 +22,8 @@ public interface ILogSink : IDisposable
     /// <param name="logEvent">The line to write.</param>
     /// <remarks>
     ///     An implementation must not throw, because the <see cref="Logger"/> calls every sink in turn and a throw skips
-    ///     the rest.
+    ///     the rest. A line written while the logger is disposed can reach the sink after it was disposed, and an
+    ///     implementation drops that line.
     /// </remarks>
     void Write(in LogEvent logEvent);
 }

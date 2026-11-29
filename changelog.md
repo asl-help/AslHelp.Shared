@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** `Log(level, message)`, `Log(level, $"...")` and `BeginScope(level, message)` are members of `Logger` instead of extension members on `LoggerExtensions`, so a script that calls them through `dynamic` finds them.
 - `Log(level, message)` and `BeginScope(level, message)` take a `null` message and write an empty one.
 - **Breaking:** `ILogSink.Write` and `LogFormatter` lose the `indent` parameter. `LogEvent.Indent` has the number of scopes the line was written in, so a sink that formats the line later still indents it.
+- **Breaking:** `Logger.AddSink` throws an `ObjectDisposedException` once the logger is disposed, because the logger would never dispose that sink.
 - **Breaking:** `HexNumber.Read` -> a `HexNumber.Parse` overload that takes a `JsonElement`. Both overloads take a required `label` that names the value in an error, with no default.
 - **Breaking:** `OptionValidationAttribute.WriteSchema(Utf8JsonWriter)` -> `WriteSchema(JsonObject)`, which adds the keywords of the rule to the schema of the value instead of replacing it. It writes nothing by default.
 - **Breaking:** `Unwrap` on a failed result throws an `InvalidOperationException` whose message is the error's message. For an `ExceptionError` the wrapped exception is its `InnerException`.

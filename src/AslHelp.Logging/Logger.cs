@@ -24,6 +24,9 @@ public sealed class Logger : IDisposable
     // it's still open on the flow that disposes it.
     private readonly AsyncLocal<Scope?> _innermost = new();
 
+    // Written only under `_lock`.
+    private bool _isDisposed;
+
     // Read without the lock on every line, so it's volatile. Written only under `_lock`.
     private volatile LogLevel _minimumLevel = LogLevel.Off;
 
@@ -39,12 +42,18 @@ public sealed class Logger : IDisposable
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="sink"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    ///     The logger is disposed.
+    /// </exception>
     public void AddSink(ILogSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
 
         lock (_lock)
         {
+            // Throws, because a disposed logger would never dispose the sink.
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+
             (ILogSink Sink, LogLevel MinimumLevel)[] sinks = [.. _sinks, (sink, sink.MinimumLevel)];
 
             _sinks = sinks;
@@ -168,6 +177,7 @@ public sealed class Logger : IDisposable
         {
             sinks = _sinks;
 
+            _isDisposed = true;
             _sinks = [];
             _minimumLevel = LogLevel.Off;
         }

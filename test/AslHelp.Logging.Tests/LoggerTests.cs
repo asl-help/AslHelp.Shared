@@ -107,6 +107,18 @@ public partial class LoggerTests
         Assert.That(sink.Messages, Is.EqualTo(["worth knowing"]));
     }
 
+    // A disposed logger would never dispose a sink added to it, so the caller keeps it.
+    [Test]
+    public void AddSink_AfterDispose_Throws()
+    {
+        Logger logger = new();
+        logger.Dispose();
+
+        using RecordingSink sink = new(LogLevel.Trace);
+
+        Assert.That(() => logger.AddSink(sink), Throws.InstanceOf<ObjectDisposedException>());
+    }
+
     [Test]
     public void AddSink_WithNoSink_ThrowsForTheArgument()
     {
