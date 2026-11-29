@@ -39,6 +39,9 @@
   <data name="HexPrefixMissing" xml:space="preserve">
     <value>{0} must be a number or have a 0x prefix. Was '{1}'.</value>
   </data>
+  <data name="LogLinesDropped" xml:space="preserve">
+    <value>The log dropped {0} lines, because the disk fell behind.</value>
+  </data>
   <data name="MemberLookupRequiresKey" xml:space="preserve">
     <value>A member is found by at least one key.</value>
   </data>
@@ -65,6 +68,9 @@
   </data>
   <data name="SectionMissing" xml:space="preserve">
     <value>'{0}' doesn't have a section.</value>
+  </data>
+  <data name="SinksFailedToDispose" xml:space="preserve">
+    <value>One or more log sinks threw while they were disposed.</value>
   </data>
   <data name="UnavailableMissingState" xml:space="preserve">
     <value>{0} declares 'unavailable.{1}' without a state or a reason.</value>

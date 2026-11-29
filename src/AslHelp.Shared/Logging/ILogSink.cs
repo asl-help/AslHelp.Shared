@@ -3,7 +3,7 @@ using System;
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Represents a destination for log lines.
+///     Defines a destination for log lines.
 /// </summary>
 public interface ILogSink : IDisposable
 {
@@ -17,12 +17,12 @@ public interface ILogSink : IDisposable
     LogLevel MinimumLevel { get; }
 
     /// <summary>
-    ///     Writes <paramref name="logEvent"/>, indented by <paramref name="indent"/> scopes.
+    ///     Writes a line.
     /// </summary>
     /// <param name="logEvent">The line to write.</param>
-    /// <param name="indent">The number of scopes the line is written in.</param>
     /// <remarks>
-    ///     Must not throw, because the <see cref="Logger"/> calls every sink in turn and a throw skips the rest.
+    ///     An implementation must not throw, because the <see cref="Logger"/> calls every sink in turn and a throw skips
+    ///     the rest.
     /// </remarks>
-    void Write(in LogEvent logEvent, int indent);
+    void Write(in LogEvent logEvent);
 }

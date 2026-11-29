@@ -1,190 +1,193 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Writes log lines to every sink that accepts their level.
+///     Represents a log that writes each line to every sink that accepts its level.
 /// </summary>
-public sealed partial class Logger : IDisposable
+/// <remarks>
+///     This type is thread safe. Writing a line takes no lock, so a sink can write to the logger or add a sink while it
+///     writes. The logger owns its sinks and disposes them with itself.
+/// </remarks>
+public sealed class Logger : IDisposable
 {
-    // Holds whether this logger owns its sinks; a prefixed view shares them and owns none.
-    private readonly bool _owns;
+    private readonly object _lock = new();
 
-    // Holds what a prefixed view shares with the logger it came from.
-    private readonly State _state;
+    // The number of open scopes of the current async flow, so a scope indents only the lines of the code it encloses.
+    private readonly AsyncLocal<int> _depth = new();
 
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="Logger"/> class with no sinks.
-    /// </summary>
-    public Logger()
-    {
-        _state = new();
-        _owns = true;
-        Prefix = "";
-    }
+    // Read without the lock on every line, so it's volatile. Written only under `_lock`.
+    private volatile LogLevel _minimumLevel = LogLevel.Off;
 
-    private Logger(Logger source, string prefix)
-    {
-        _state = source._state;
-        Prefix = prefix;
-    }
+    // Replaced, never changed, so a line enumerates a snapshot while a sink is added. Each sink keeps the minimum level
+    // it had when it was added, so a line reads it from the array and not through the interface. Written only under
+    // `_lock`.
+    private volatile (ILogSink Sink, LogLevel MinimumLevel)[] _sinks = [];
 
     /// <summary>
-    ///     Gets the name this logger writes its lines under.
+    ///     Adds a sink that the logger owns and disposes with itself.
     /// </summary>
-    public string Prefix { get; }
-
-    /// <summary>
-    ///     Returns a logger over the same sinks and scopes, writing under <paramref name="prefix"/>.
-    /// </summary>
-    /// <remarks>
-    ///     The view owns none of the sinks, so disposing it leaves them open for the logger it came from.
-    /// </remarks>
-    public Logger WithPrefix(string prefix)
-    {
-        ArgumentNullException.ThrowIfNull(prefix);
-
-        return new(this, prefix);
-    }
-
-    /// <summary>
-    ///     Adds <paramref name="sink"/>, which the logger owns and disposes with itself.
-    /// </summary>
+    /// <param name="sink">The sink to add.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="sink"/> is <see langword="null"/>.
+    /// </exception>
     public void AddSink(ILogSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
 
-        lock (_state.Sinks)
+        lock (_lock)
         {
-            _state.Sinks.Add(sink);
-            UpdateMinimumLevel();
+            (ILogSink Sink, LogLevel MinimumLevel)[] sinks = [.. _sinks, (sink, sink.MinimumLevel)];
+
+            _sinks = sinks;
+            _minimumLevel = GetMinimumLevel(sinks);
         }
     }
 
     /// <summary>
-    ///     Returns the first sink of type <typeparamref name="T"/>, or <see langword="null"/> when there is none.
+    ///     Opens a scope that indents every line by one more level until it is disposed.
     /// </summary>
-    public T? GetSink<T>(Func<T, bool>? predicate = null)
-        where T : class, ILogSink
-    {
-        lock (_state.Sinks)
-        {
-            foreach (var sink in _state.Sinks)
-            {
-                if (sink is T match && (predicate is null || predicate(match)))
-                {
-                    return match;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    ///     Returns whether any sink would write at <paramref name="level"/>, so a caller can skip building one.
-    /// </summary>
+    /// <returns>
+    ///     The scope. Disposing it a second time does nothing.
+    /// </returns>
     /// <remarks>
-    ///     Runs once per line before anything is composed, so it reads a threshold the sinks keep up to date instead of
-    ///     enumerating the sinks under a lock.
+    ///     The depth belongs to the current async flow, so a line another thread writes while the scope is open isn't
+    ///     indented. Work that is started inside the scope starts at the depth of the scope.
     /// </remarks>
-    public bool IsEnabled(LogLevel level)
-    {
-        return level != LogLevel.Off && level >= _state.Minimum;
-    }
-
-    /// <summary>
-    ///     Opens an indented scope. Every line written until it is disposed sits one level deeper.
-    /// </summary>
     public IDisposable BeginScope()
     {
-        int outer = _state.Indent.Value;
-        _state.Indent.Value = outer + 1;
+        int depth = _depth.Value;
 
-        return new Scope(_state.Indent, outer);
+        _depth.Value = depth + 1;
+
+        return new Scope(this, depth);
     }
 
     /// <summary>
-    ///     Writes <paramref name="logEvent"/> to every sink that accepts its level.
+    ///     Disposes every sink and removes it from the logger.
     /// </summary>
-    public void Log(in LogEvent logEvent)
-    {
-        if (logEvent.Level == LogLevel.Off)
-        {
-            return;
-        }
-
-        int indent = _state.Indent.Value;
-
-        lock (_state.Sinks)
-        {
-            foreach (var sink in _state.Sinks)
-            {
-                if (logEvent.Level >= sink.MinimumLevel && sink.MinimumLevel != LogLevel.Off)
-                {
-                    sink.Write(logEvent, indent);
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Disposes every sink and empties the list, on the logger that owns them; a prefixed view does nothing.
-    /// </summary>
+    /// <exception cref="AggregateException">
+    ///     One or more sinks threw while they were disposed.
+    /// </exception>
+    /// <remarks>
+    ///     Every sink is disposed, even after another one throws. The sinks are disposed outside the lock, so a sink
+    ///     that waits for its file doesn't hold up a line written meanwhile.
+    /// </remarks>
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Every exception is collected and thrown again once every sink is disposed.")]
     public void Dispose()
     {
-        if (!_owns)
+        (ILogSink Sink, LogLevel MinimumLevel)[] sinks;
+
+        lock (_lock)
         {
-            return;
+            sinks = _sinks;
+
+            _sinks = [];
+            _minimumLevel = LogLevel.Off;
         }
 
-        lock (_state.Sinks)
+        List<Exception>? errors = null;
+
+        foreach (var (sink, _) in sinks)
         {
-            foreach (var sink in _state.Sinks)
+            try
             {
                 sink.Dispose();
             }
-
-            _state.Sinks.Clear();
-            UpdateMinimumLevel();
-        }
-    }
-
-    // Runs under the `_state.Sinks` lock.
-    private void UpdateMinimumLevel()
-    {
-        var minimum = LogLevel.Off;
-
-        foreach (var sink in _state.Sinks)
-        {
-            if (sink.MinimumLevel != LogLevel.Off && sink.MinimumLevel < minimum)
+            catch (Exception e)
             {
-                minimum = sink.MinimumLevel;
+                (errors ??= []).Add(e);
             }
         }
 
-        _state.Minimum = minimum;
+        if (errors is not null)
+        {
+            ThrowHelper.ThrowSinksFailedToDispose(errors);
+        }
     }
-}
 
-// Restores the depth the scope opened at rather than stepping it down, since a scope disposed in another
-// asynchronous context would otherwise step that context's depth below zero.
-file sealed class Scope(
-    AsyncLocal<int> indent,
-    int outer) : IDisposable
-{
-    private bool _disposed;
-
-    public void Dispose()
+    /// <summary>
+    ///     Determines whether any sink writes a line at the specified level.
+    /// </summary>
+    /// <param name="level">The level of the line.</param>
+    /// <returns>
+    ///     <see langword="true"/> if a sink writes a line at <paramref name="level"/>; otherwise,
+    ///     <see langword="false"/>.
+    /// </returns>
+    /// <remarks>
+    ///     A caller checks this before it builds a line. It reads a threshold that <see cref="AddSink"/> keeps up to
+    ///     date instead of enumerating the sinks, because it runs once per line.
+    /// </remarks>
+    public bool IsEnabled(LogLevel level)
     {
-        if (_disposed)
+        return level != LogLevel.Off && level >= _minimumLevel;
+    }
+
+    /// <summary>
+    ///     Writes a line to every sink that accepts its level.
+    /// </summary>
+    /// <param name="logEvent">The line to write.</param>
+    /// <remarks>
+    ///     The sinks get the line with the number of scopes that are open in the current async flow added to
+    ///     <see cref="LogEvent.Indent"/>.
+    /// </remarks>
+    public void Log(in LogEvent logEvent)
+    {
+        if (!IsEnabled(logEvent.Level))
         {
             return;
         }
 
-        _disposed = true;
-        indent.Value = outer;
+        var indented = logEvent with { Indent = logEvent.Indent + _depth.Value };
+
+        foreach (var (sink, minimumLevel) in _sinks)
+        {
+            // A sink that is off takes no line, not even one of an undefined level above `Off`.
+            if (indented.Level >= minimumLevel && minimumLevel != LogLevel.Off)
+            {
+                sink.Write(indented);
+            }
+        }
+    }
+
+    internal void EndScope(int depth)
+    {
+        _depth.Value = depth;
+    }
+
+    private static LogLevel GetMinimumLevel((ILogSink Sink, LogLevel MinimumLevel)[] sinks)
+    {
+        var minimumLevel = LogLevel.Off;
+
+        foreach (var (_, sinkLevel) in sinks)
+        {
+            if (sinkLevel < minimumLevel)
+            {
+                minimumLevel = sinkLevel;
+            }
+        }
+
+        return minimumLevel;
+    }
+}
+
+file sealed class Scope(
+    Logger logger,
+    int depth) : IDisposable
+{
+    private int _isDisposed;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _isDisposed, 1) == 0)
+        {
+            logger.EndScope(depth);
+        }
     }
 }

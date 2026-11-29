@@ -1,15 +1,13 @@
 using AslHelp.Logging;
-using AslHelp.Options;
 using NUnit.Framework;
 using System;
 using System.Linq;
-using System.Reflection;
-using System.Threading.Tasks;
+using System.Threading;
 
 namespace AslHelp.Tests.Logging;
 
 [TestFixture]
-public class LoggerTests
+public partial class LoggerTests
 {
     [Test]
     public void Log_BelowASinksMinimum_NeverReachesIt()
@@ -18,12 +16,12 @@ public class LoggerTests
         RecordingSink sink = new(LogLevel.Warning);
         logger.AddSink(sink);
 
-        logger.Log(Event(logger, LogLevel.Information, "chatter"));
-        logger.Log(Event(logger, LogLevel.Warning, "worth knowing"));
+        logger.Log(Event(LogLevel.Information, "chatter"));
+        logger.Log(Event(LogLevel.Warning, "worth knowing"));
 
         string[] expected = ["worth knowing"];
 
-        Assert.That(sink.Events.Select(l => l.Event.Message), Is.EqualTo(expected));
+        Assert.That(sink.Events.Select(static e => e.Message), Is.EqualTo(expected));
     }
 
     [Test]
@@ -35,105 +33,13 @@ public class LoggerTests
         logger.AddSink(quiet);
         logger.AddSink(verbose);
 
-        logger.Log(Event(logger, LogLevel.Debug, "detail"));
-        logger.Log(Event(logger, LogLevel.Error, "broken"));
+        logger.Log(Event(LogLevel.Debug, "detail"));
+        logger.Log(Event(LogLevel.Error, "broken"));
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(quiet.Events, Has.Count.EqualTo(1));
             Assert.That(verbose.Events, Has.Count.EqualTo(2));
-        }
-    }
-
-    [Test]
-    public void WithPrefix_TwoVoicesOverOneLogger_WritesEachUnderItsOwnOverTheSameSinks()
-    {
-        using Logger logger = new();
-        RecordingSink sink = new(LogLevel.Trace);
-        logger.AddSink(sink);
-
-        var library = logger.WithPrefix("asl-help");
-        var script = logger.WithPrefix("Celeste");
-
-        library.Log(Event(library, LogLevel.Information, "attached"));
-        script.Log(Event(script, LogLevel.Information, "hp 42"));
-
-        string[] voices = ["asl-help", "Celeste"];
-
-        Assert.That(sink.Events.Select(l => l.Event.Prefix), Is.EqualTo(voices));
-    }
-
-    [Test]
-    public void WithPrefix_ASinkAddedAfterTheView_IsWrittenToAsWell()
-    {
-        using Logger logger = new();
-        var view = logger.WithPrefix("asl-help");
-
-        RecordingSink sink = new(LogLevel.Trace);
-        logger.AddSink(sink);
-
-        view.Log(Event(view, LogLevel.Information, "late"));
-
-        Assert.That(sink.Events, Has.Count.EqualTo(1));
-    }
-
-    [Test]
-    public void BeginScope_LinesWrittenInsideIt_AreIndentedUntilItIsDisposed()
-    {
-        using Logger logger = new();
-        RecordingSink sink = new(LogLevel.Trace);
-        logger.AddSink(sink);
-
-        logger.Log(Event(logger, LogLevel.Information, "outer"));
-
-        using (logger.BeginScope())
-        {
-            logger.Log(Event(logger, LogLevel.Information, "inner"));
-
-            using (logger.BeginScope())
-            {
-                logger.Log(Event(logger, LogLevel.Information, "deeper"));
-            }
-        }
-
-        logger.Log(Event(logger, LogLevel.Information, "after"));
-
-        int[] depths = [0, 1, 2, 0];
-
-        Assert.That(sink.Events.Select(l => l.Indent), Is.EqualTo(depths));
-    }
-
-    // A scope opened inside an awaited method raised the depth only in that method's context, so the caller disposing
-    // it must not take its own depth below zero.
-    [Test]
-    public async Task BeginScope_OpenedInAnAwaitedMethodAndDisposedByTheCaller_LeavesTheCallersDepth()
-    {
-        using Logger logger = new();
-        RecordingSink sink = new(LogLevel.Trace);
-        logger.AddSink(sink);
-
-        var scope = await OpenScope(logger).ConfigureAwait(false);
-        scope.Dispose();
-        logger.Log(Event(logger, LogLevel.Information, "after"));
-
-        Assert.That(sink.Events.Single().Indent, Is.Zero);
-    }
-
-    // A prefixed view shares its parent's sinks, so disposing the view must leave them open for the parent.
-    [Test]
-    public void Dispose_APrefixedView_LeavesTheSinksOpen()
-    {
-        using Logger logger = new();
-        RecordingSink sink = new(LogLevel.Trace);
-        logger.AddSink(sink);
-
-        logger.WithPrefix("view").Dispose();
-        logger.Log(Event(logger, LogLevel.Information, "still here"));
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(sink.IsDisposed, Is.False);
-            Assert.That(sink.Events.Single().Event.Message, Is.EqualTo("still here"));
         }
     }
 
@@ -169,25 +75,6 @@ public class LoggerTests
     }
 
     [Test]
-    public void IsEnabled_OnAPrefixedLogger_SeesASinkTheOriginalAdded()
-    {
-        using Logger logger = new();
-        var view = logger.WithPrefix("asl-help");
-
-        logger.AddSink(new RecordingSink(LogLevel.Trace));
-
-        Assert.That(view.IsEnabled(LogLevel.Trace), Is.True);
-    }
-
-    [Test]
-    public void GetSink_WithNoSinkOfThatType_IsNull()
-    {
-        using Logger logger = new();
-
-        Assert.That(logger.GetSink<RecordingSink>(), Is.Null);
-    }
-
-    [Test]
     public void Dispose_ASinkStillAttached_DisposesItAndStopsWriting()
     {
         Logger logger = new();
@@ -195,13 +82,29 @@ public class LoggerTests
         logger.AddSink(sink);
 
         logger.Dispose();
-        logger.Log(Event(logger, LogLevel.Error, "after"));
+        logger.Log(Event(LogLevel.Error, "after"));
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(sink.IsDisposed, Is.True);
             Assert.That(sink.Events, Is.Empty);
         }
+    }
+
+    // The logger reads the level of a sink when the sink is added, not once for every line.
+    [Test]
+    public void Log_ToASinkWhoseLevelChangesAfterItWasAdded_KeepsTheLevelItWasAddedWith()
+    {
+        using Logger logger = new();
+        ChangingLevelSink sink = new(LogLevel.Warning);
+        logger.AddSink(sink);
+        logger.AddSink(new RecordingSink(LogLevel.Trace));
+
+        sink.Level = LogLevel.Trace;
+        logger.Log(Event(LogLevel.Information, "chatter"));
+        logger.Log(Event(LogLevel.Warning, "worth knowing"));
+
+        Assert.That(sink.Messages, Is.EqualTo(["worth knowing"]));
     }
 
     [Test]
@@ -212,43 +115,163 @@ public class LoggerTests
         Assert.That(() => logger.AddSink(null!), Throws.ArgumentNullException);
     }
 
-    // Every tag is the same width, so the level column stays aligned.
-    [TestCase(LogLevel.Trace)]
-    [TestCase(LogLevel.Debug)]
-    [TestCase(LogLevel.Information)]
-    [TestCase(LogLevel.Warning)]
-    [TestCase(LogLevel.Error)]
-    [TestCase(LogLevel.Off)]
-    public void FormatPlain_AnyLevel_HasAFourColumnTag(LogLevel level)
+    // A sink that throws while it's disposed doesn't keep the sinks after it open.
+    [Test]
+    public void Dispose_ASinkThatThrows_StillDisposesTheOthersAndThrowsAfterwards()
     {
-        LogEvent e = new(level, "", "line", "", "", 0);
+        Logger logger = new();
+        RecordingSink first = new(LogLevel.Trace);
+        RecordingSink last = new(LogLevel.Trace);
+        logger.AddSink(first);
+        logger.AddSink(new ThrowingSink());
+        logger.AddSink(last);
 
-        Assert.That(LogFormatter.FormatPlain(in e, 0), Does.Match(@"^\[.{4}\] line$"));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(logger.Dispose, Throws.TypeOf<AggregateException>().With.InnerException.TypeOf<InvalidOperationException>());
+            Assert.That(first.IsDisposed, Is.True);
+            Assert.That(last.IsDisposed, Is.True);
+            Assert.That(logger.Dispose, Throws.Nothing);
+        }
     }
 
-    // A formatted line's tag and the alias an options file parses are the same spelling.
-    [TestCase(LogLevel.Trace)]
-    [TestCase(LogLevel.Debug)]
-    [TestCase(LogLevel.Information)]
-    [TestCase(LogLevel.Warning)]
-    [TestCase(LogLevel.Error)]
-    public void FormatPlain_AnyLevel_ShowsTheLevelsAlias(LogLevel level)
+    // Writing takes no lock, so a sink that writes a line or adds a sink while it writes doesn't deadlock or throw.
+    [Test]
+    public void Log_ASinkThatWritesAndAddsASinkWhileItWrites_Works()
     {
-        LogEvent e = new(level, "", "line", "", "", 0);
-        string alias = typeof(LogLevel).GetField(level.ToString())!.GetCustomAttribute<ChoiceAliasAttribute>()!.Alias;
+        using Logger logger = new();
+        RecordingSink added = new(LogLevel.Trace);
+        ReentrantSink sink = new(logger, added);
+        logger.AddSink(sink);
 
-        Assert.That(LogFormatter.FormatPlain(in e, 0), Is.EqualTo($"[{alias}] line"));
+        logger.Log(Event(LogLevel.Information, "outer"));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(sink.Messages, Is.EqualTo(["outer", "inner"]));
+            Assert.That(added.Events.Select(static e => e.Message), Is.EqualTo(["inner"]));
+        }
     }
 
-    private static LogEvent Event(Logger logger, LogLevel level, string message)
+    [Test]
+    public void BeginScope_NestedScopes_IndentEachLineByItsDepth()
     {
-        return new(level, logger.Prefix, message, "", "", 0);
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        logger.Log(Event(LogLevel.Information, "outer"));
+
+        using (logger.BeginScope())
+        {
+            logger.Log(Event(LogLevel.Information, "inner"));
+
+            using (logger.BeginScope())
+            {
+                logger.Log(Event(LogLevel.Information, "deeper"));
+            }
+
+            logger.Log(Event(LogLevel.Information, "inner again"));
+        }
+
+        logger.Log(Event(LogLevel.Information, "after"));
+
+        int[] depths = [0, 1, 2, 1, 0];
+
+        Assert.That(sink.Events.Select(static e => e.Indent), Is.EqualTo(depths));
     }
 
-    private static async Task<IDisposable> OpenScope(Logger logger)
+    // A scope closes once, so disposing it again doesn't take the depth of the scope around it.
+    [Test]
+    public void BeginScope_DisposedTwice_KeepsTheOuterDepth()
     {
-        await Task.Yield();
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
 
-        return logger.BeginScope();
+        using (logger.BeginScope())
+        {
+            var inner = logger.BeginScope();
+            inner.Dispose();
+            inner.Dispose();
+
+            logger.Log(Event(LogLevel.Information, "outer"));
+        }
+
+        logger.Log(Event(LogLevel.Information, "after"));
+
+        int[] depths = [1, 0];
+
+        Assert.That(sink.Events.Select(static e => e.Indent), Is.EqualTo(depths));
+    }
+
+    // A sink that formats later reads the depth from the event, so closing the scope first doesn't change the line.
+    [Test]
+    public void Log_InsideAScope_KeepsTheDepthInTheEvent()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        using (logger.BeginScope())
+        {
+            logger.Log(Event(LogLevel.Information, "inner"));
+        }
+
+        var logEvent = sink.Events.Single();
+
+        Assert.That(LogFormatter.Create(LogLevel.Debug, includeTimestamp: false)(in logEvent), Is.EqualTo("[info]   => inner"));
+    }
+
+    // The depth belongs to the async flow, so a line another thread writes while a scope is open isn't indented.
+    [Test]
+    public void Log_OnAnotherThreadWhileAScopeIsOpen_IsNotIndented()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        using ManualResetEventSlim opened = new();
+        using ManualResetEventSlim logged = new();
+
+        Thread other = new(() =>
+        {
+            opened.Wait();
+            logger.Log(Event(LogLevel.Information, "other"));
+            logged.Set();
+        });
+
+        other.Start();
+
+        using (logger.BeginScope())
+        {
+            opened.Set();
+            logged.Wait();
+        }
+
+        other.Join();
+
+        Assert.That(sink.Events.Single().Indent, Is.Zero);
+    }
+
+    // The logger adds its depth to the indent an event already has.
+    [Test]
+    public void Log_AnIndentedEventInsideAScope_AddsTheDepth()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        using (logger.BeginScope())
+        {
+            logger.Log(Event(LogLevel.Information, "relayed") with { Indent = 2 });
+        }
+
+        Assert.That(sink.Events.Single().Indent, Is.EqualTo(3));
+    }
+
+    private static LogEvent Event(LogLevel level, string message)
+    {
+        return new(level, message, "", "", 0);
     }
 }

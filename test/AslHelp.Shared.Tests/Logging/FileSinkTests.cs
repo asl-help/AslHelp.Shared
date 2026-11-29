@@ -3,6 +3,7 @@ using NUnit.Framework;
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace AslHelp.Tests.Logging;
 
@@ -37,7 +38,7 @@ public class FileSinkTests
         {
             for (int i = 0; i < 200; i++)
             {
-                sink.Write(new LogEvent(LogLevel.Information, "", $"line {i}", "", "", 0), 0);
+                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
             }
         }
 
@@ -45,19 +46,18 @@ public class FileSinkTests
     }
 
     [Test]
-    public void Write_AWarningUnderAPrefix_WritesTheLevelAndTheMessage()
+    public void Write_AWarning_WritesTheLevelAndTheMessage()
     {
         string path = _directory + "/format.log";
 
         using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512))
         {
-            sink.Write(new LogEvent(LogLevel.Warning, "asl-help", "careful", "", "", 0), 0);
+            sink.Write(new LogEvent(LogLevel.Warning, "careful", "", "", 0));
         }
 
         string line = File.ReadAllLines(path).Single();
 
-        Assert.That(line, Does.Contain("[warn]"));
-        Assert.That(line, Does.Contain("[asl-help] careful"));
+        Assert.That(line, Does.Contain("[warn] careful"));
     }
 
     [Test]
@@ -66,10 +66,10 @@ public class FileSinkTests
         string path = _directory + "/disposed.log";
         FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512);
 
-        sink.Write(new LogEvent(LogLevel.Information, "", "before", "", "", 0), 0);
+        sink.Write(new LogEvent(LogLevel.Information, "before", "", "", 0));
         sink.Dispose();
 
-        Assert.DoesNotThrow(() => sink.Write(new LogEvent(LogLevel.Information, "", "after", "", "", 0), 0));
+        Assert.DoesNotThrow(() => sink.Write(new LogEvent(LogLevel.Information, "after", "", "", 0)));
 
         string[] lines = File.ReadAllLines(path);
 
@@ -86,7 +86,7 @@ public class FileSinkTests
         {
             for (int i = 0; i < 25; i++)
             {
-                sink.Write(new LogEvent(LogLevel.Information, "", $"line {i}", "", "", 0), 0);
+                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
             }
         }
 
@@ -101,10 +101,9 @@ public class FileSinkTests
         }
     }
 
-    // A reader that opens the log without delete sharing makes the trim fail, which must not stop the writer.
+    // The trim rewrites the file in place, so a reader that opens it without delete sharing doesn't stop the trim.
     [Test]
-    [Platform("win")]
-    public void Write_PastTheMaximumWhileAReaderHoldsTheFile_KeepsWriting()
+    public void Write_PastTheMaximumWhileAReaderHoldsTheFile_StillTrims()
     {
         string path = _directory + "/held.log";
         File.WriteAllText(path, "");
@@ -114,7 +113,7 @@ public class FileSinkTests
         {
             for (int i = 0; i < 25; i++)
             {
-                sink.Write(new LogEvent(LogLevel.Information, "", $"line {i}", "", "", 0), 0);
+                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
             }
         }
 
@@ -122,9 +121,120 @@ public class FileSinkTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(lines, Has.Length.EqualTo(25));
+            Assert.That(lines, Has.Length.EqualTo(15));
+            Assert.That(lines[0], Does.EndWith("line 10"));
             Assert.That(lines[^1], Does.EndWith("line 24"));
         }
+    }
+
+    [Test]
+    public void Write_AMessageWithLineBreaks_WritesOneLine()
+    {
+        string path = _directory + "/breaks.log";
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "first\nsecond", "", "", 0));
+        }
+
+        Assert.That(File.ReadAllLines(path).Single(), Does.EndWith(@"first\nsecond"));
+    }
+
+    // The writer formats after the scope is closed, so the line keeps the depth it was written at.
+    [Test]
+    public void Write_ALineInsideAScope_WritesItIndented()
+    {
+        string path = _directory + "/scopes.log";
+
+        using (Logger logger = new())
+        {
+            var formatter = LogFormatter.Create(LogLevel.Debug, includeTimestamp: false);
+            logger.AddSink(new FileSink(path, LogLevel.Debug, maxLines: 4096, linesToErase: 512, formatter));
+
+            using (logger.BeginScope(LogLevel.Information, "Attaching to game"))
+            {
+                logger.Log(LogLevel.Information, $"count: {12}");
+            }
+        }
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(["[info] Attaching to game", "[info]   => count: 12"]));
+    }
+
+    // While the writer is stuck, the full queue drops new lines and counts them, and the writer writes how many once it
+    // catches up.
+    [Test]
+    public void Write_WhileTheQueueIsFull_DropsTheLinesAndWritesHowMany()
+    {
+        string path = _directory + "/full.log";
+
+        using ManualResetEventSlim entered = new();
+        using ManualResetEventSlim release = new();
+
+        string format(in LogEvent logEvent)
+        {
+            entered.Set();
+            release.Wait();
+
+            return logEvent.Message;
+        }
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 100_000, linesToErase: 10_000, format))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
+            entered.Wait();
+
+            for (int i = 0; i < 8192 + 5; i++)
+            {
+                sink.Write(new LogEvent(LogLevel.Information, "queued", "", "", 0));
+            }
+
+            release.Set();
+        }
+
+        string[] lines = File.ReadAllLines(path);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.Length.EqualTo(1 + 1 + 8192));
+            Assert.That(lines[1], Is.EqualTo("The log dropped 5 lines, because the disk fell behind."));
+        }
+    }
+
+    // A line the caller's formatter throws for is written in the default format, and the writer goes on with the next one.
+    [Test]
+    public void Write_AFormatterThatThrows_WritesTheLineInTheDefaultFormat()
+    {
+        string path = _directory + "/throwing.log";
+
+        static string format(in LogEvent logEvent)
+        {
+            return logEvent.Message == "bad" ? throw new FormatException() : logEvent.Message;
+        }
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, format))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "bad", "", "", 0));
+            sink.Write(new LogEvent(LogLevel.Information, "good", "", "", 0));
+        }
+
+        string[] lines = File.ReadAllLines(path);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.Length.EqualTo(2));
+            Assert.That(lines[0], Does.Match(@"^\[.+\] \[info\] bad$"));
+            Assert.That(lines[1], Is.EqualTo("good"));
+        }
+    }
+
+    [Test]
+    public void Dispose_Twice_DoesNothingTheSecondTime()
+    {
+        FileSink sink = new(_directory + "/twice.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512);
+
+        sink.Dispose();
+
+        Assert.That(sink.Dispose, Throws.Nothing);
     }
 
     [Test]
@@ -137,7 +247,7 @@ public class FileSinkTests
 
         using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512))
         {
-            sink.Write(new LogEvent(LogLevel.Information, "", "appended", "", "", 0), 0);
+            sink.Write(new LogEvent(LogLevel.Information, "appended", "", "", 0));
         }
 
         Assert.That(File.ReadAllText(path), Does.Contain("appended"));
@@ -152,6 +262,15 @@ public class FileSinkTests
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("maxLines"));
 
         Assert.That(() => new FileSink(path, LogLevel.Information, maxLines: 10, linesToErase: 11),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("linesToErase"));
+    }
+
+    // Each trim rewrites the whole file, so erasing a line or two at a time would rewrite it for almost every line.
+    [TestCase(4096, 255)]
+    [TestCase(160, 9)]
+    public void Construct_EraseLessThanASixteenthOfTheMaximum_ThrowsForTheArgument(int maxLines, int linesToErase)
+    {
+        Assert.That(() => new FileSink(_directory + "/few.log", LogLevel.Information, maxLines, linesToErase),
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("linesToErase"));
     }
 }

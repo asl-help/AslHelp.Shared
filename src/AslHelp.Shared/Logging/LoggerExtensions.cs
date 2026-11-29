@@ -8,146 +8,62 @@ namespace AslHelp.Logging;
 ///     Provides extension methods for writing to a <see cref="Logger"/>.
 /// </summary>
 /// <remarks>
-///     Every method records the member, file and line the call is written in. The methods that take an interpolated
-///     message compose it only when a sink writes at the method's level.
+///     Every method records the member, file and line the call is written in.
 /// </remarks>
 public static class LoggerExtensions
 {
-    private const string Handled = "The handler's constructor takes the same logger and rejects a null one, and the compiler runs it first.";
-
     /// <summary>
-    ///     Writes <paramref name="message"/> at <see cref="LogLevel.Trace"/>.
-    /// </summary>
-    /// <param name="logger">The logger to write to.</param>
-    /// <param name="message">The message.</param>
-    /// <param name="memberName">The member the call is written in.</param>
-    /// <param name="filePath">The source file the call is written in.</param>
-    /// <param name="lineNumber">The source line the call is written on.</param>
-    [SuppressMessage("Design", "CA1062:Validate arguments of public methods", Justification = Handled)]
-    public static void LogTrace(
-        this Logger logger,
-        [InterpolatedStringHandlerArgument(nameof(logger))] ref LogTraceInterpolatedStringHandler message,
-        [CallerMemberName] string memberName = "",
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0)
-    {
-        // Returns early because a disabled handler skips composing the message but can't skip this call.
-        if (!message.IsEnabled)
-        {
-            return;
-        }
-
-        logger.Log(new LogEvent(LogLevel.Trace, logger.Prefix, message.Message, memberName, filePath, lineNumber));
-    }
-
-    /// <summary>
-    ///     Writes <paramref name="message"/> at <see cref="LogLevel.Debug"/>.
-    /// </summary>
-    /// <param name="logger">The logger to write to.</param>
-    /// <param name="message">The message.</param>
-    /// <param name="memberName">The member the call is written in.</param>
-    /// <param name="filePath">The source file the call is written in.</param>
-    /// <param name="lineNumber">The source line the call is written on.</param>
-    [SuppressMessage("Design", "CA1062:Validate arguments of public methods", Justification = Handled)]
-    public static void LogDebug(
-        this Logger logger,
-        [InterpolatedStringHandlerArgument(nameof(logger))] ref LogDebugInterpolatedStringHandler message,
-        [CallerMemberName] string memberName = "",
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0)
-    {
-        if (!message.IsEnabled)
-        {
-            return;
-        }
-
-        logger.Log(new LogEvent(LogLevel.Debug, logger.Prefix, message.Message, memberName, filePath, lineNumber));
-    }
-
-    /// <summary>
-    ///     Writes <paramref name="message"/> at <see cref="LogLevel.Information"/>.
-    /// </summary>
-    /// <param name="logger">The logger to write to.</param>
-    /// <param name="message">The message.</param>
-    /// <param name="memberName">The member the call is written in.</param>
-    /// <param name="filePath">The source file the call is written in.</param>
-    /// <param name="lineNumber">The source line the call is written on.</param>
-    [SuppressMessage("Design", "CA1062:Validate arguments of public methods", Justification = Handled)]
-    public static void LogInformation(
-        this Logger logger,
-        [InterpolatedStringHandlerArgument(nameof(logger))] ref LogInformationInterpolatedStringHandler message,
-        [CallerMemberName] string memberName = "",
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0)
-    {
-        if (!message.IsEnabled)
-        {
-            return;
-        }
-
-        logger.Log(new LogEvent(LogLevel.Information, logger.Prefix, message.Message, memberName, filePath, lineNumber));
-    }
-
-    /// <summary>
-    ///     Writes <paramref name="message"/> at <see cref="LogLevel.Warning"/>.
-    /// </summary>
-    /// <param name="logger">The logger to write to.</param>
-    /// <param name="message">The message.</param>
-    /// <param name="memberName">The member the call is written in.</param>
-    /// <param name="filePath">The source file the call is written in.</param>
-    /// <param name="lineNumber">The source line the call is written on.</param>
-    [SuppressMessage("Design", "CA1062:Validate arguments of public methods", Justification = Handled)]
-    public static void LogWarning(
-        this Logger logger,
-        [InterpolatedStringHandlerArgument(nameof(logger))] ref LogWarningInterpolatedStringHandler message,
-        [CallerMemberName] string memberName = "",
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0)
-    {
-        if (!message.IsEnabled)
-        {
-            return;
-        }
-
-        logger.Log(new LogEvent(LogLevel.Warning, logger.Prefix, message.Message, memberName, filePath, lineNumber));
-    }
-
-    /// <summary>
-    ///     Writes <paramref name="message"/> at <see cref="LogLevel.Error"/>.
-    /// </summary>
-    /// <param name="logger">The logger to write to.</param>
-    /// <param name="message">The message.</param>
-    /// <param name="memberName">The member the call is written in.</param>
-    /// <param name="filePath">The source file the call is written in.</param>
-    /// <param name="lineNumber">The source line the call is written on.</param>
-    [SuppressMessage("Design", "CA1062:Validate arguments of public methods", Justification = Handled)]
-    public static void LogError(
-        this Logger logger,
-        [InterpolatedStringHandlerArgument(nameof(logger))] ref LogErrorInterpolatedStringHandler message,
-        [CallerMemberName] string memberName = "",
-        [CallerFilePath] string filePath = "",
-        [CallerLineNumber] int lineNumber = 0)
-    {
-        if (!message.IsEnabled)
-        {
-            return;
-        }
-
-        logger.Log(new LogEvent(LogLevel.Error, logger.Prefix, message.Message, memberName, filePath, lineNumber));
-    }
-
-    /// <summary>
-    ///     Writes <paramref name="message"/> at <paramref name="level"/>.
+    ///     Writes an interpolated message at the specified level.
     /// </summary>
     /// <param name="logger">The logger to write to.</param>
     /// <param name="level">The level to write at.</param>
-    /// <param name="message">The message.</param>
+    /// <param name="message">The message to write.</param>
     /// <param name="memberName">The member the call is written in.</param>
     /// <param name="filePath">The source file the call is written in.</param>
     /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="logger"/> is <see langword="null"/>.
+    /// </exception>
     /// <remarks>
-    ///     Takes a message that is already a string. An interpolated message goes to the method for its level instead,
-    ///     because that method skips composing a message no sink writes.
+    ///     The message is only built when a sink writes at <paramref name="level"/>, so a trace line in a hot loop costs
+    ///     nothing while trace is off.
+    /// </remarks>
+    [SuppressMessage(
+        "Design",
+        "CA1062:Validate arguments of public methods",
+        Justification = "The constructor of the handler takes the same logger and rejects a null one, and the compiler runs it first.")]
+    public static void Log(
+        this Logger logger,
+        LogLevel level,
+        [InterpolatedStringHandlerArgument(nameof(logger), nameof(level))] ref LogInterpolatedStringHandler message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        // Return early, because a disabled handler skips building the message but can't skip this call.
+        if (!message.IsEnabled)
+        {
+            return;
+        }
+
+        logger.Log(new LogEvent(level, message.ToStringAndClear(), memberName, filePath, lineNumber));
+    }
+
+    /// <summary>
+    ///     Writes a message at the specified level.
+    /// </summary>
+    /// <param name="logger">The logger to write to.</param>
+    /// <param name="level">The level to write at.</param>
+    /// <param name="message">The message to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="logger"/> is <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler"/>, which
+    ///     skips building a message no sink writes.
     /// </remarks>
     public static void Log(
         this Logger logger,
@@ -164,25 +80,27 @@ public static class LoggerExtensions
             return;
         }
 
-        logger.Log(new LogEvent(level, logger.Prefix, message, memberName, filePath, lineNumber));
+        logger.Log(new LogEvent(level, message, memberName, filePath, lineNumber));
     }
 
     /// <summary>
-    ///     Writes <paramref name="message"/> at <paramref name="level"/> as a header, then indents every line until the
-    ///     returned scope is disposed.
+    ///     Writes a header at the specified level and opens a scope that indents every line after it until the scope is
+    ///     disposed.
     /// </summary>
     /// <param name="logger">The logger to write to.</param>
     /// <param name="level">The level to write the header at.</param>
-    /// <param name="message">The header.</param>
+    /// <param name="message">The header to write.</param>
     /// <param name="memberName">The member the call is written in.</param>
     /// <param name="filePath">The source file the call is written in.</param>
     /// <param name="lineNumber">The source line the call is written on.</param>
     /// <returns>
-    ///     The scope. It indents nothing when no sink writes at <paramref name="level"/>.
+    ///     The scope, which indents nothing when no sink writes at <paramref name="level"/>.
     /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="logger"/> is <see langword="null"/>.
+    /// </exception>
     /// <remarks>
-    ///     Don't open a scope around a <see langword="yield"/>, because the consumer's lines would be indented between
-    ///     items.
+    ///     A header no sink writes opens no scope, so the lines under it aren't indented under a line that isn't there.
     /// </remarks>
     public static IDisposable BeginScope(
         this Logger logger,
@@ -199,7 +117,7 @@ public static class LoggerExtensions
             return NullScope.Instance;
         }
 
-        logger.Log(new LogEvent(level, logger.Prefix, message, memberName, filePath, lineNumber));
+        logger.Log(new LogEvent(level, message, memberName, filePath, lineNumber));
 
         return logger.BeginScope();
     }

@@ -6,7 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+### Added
+- `LogEvent.Timestamp`, the time the line was written, which the formatter writes instead of the time it formats the line.
+
 ### Changed
+- `Logger` writes a line without taking a lock, so a sink can write or add a sink while it writes. `Logger.Log` skips a level that no sink takes. `Logger.Dispose` disposes every sink even when one throws, and then throws an `AggregateException`.
+- `FileSink` formats each line on its writer thread and flushes the file once its queue is empty. Its queue takes up to 8,192 lines and drops new ones while it's full, and the writer writes one line with the number of dropped lines once it catches up. A failed write only drops its own line, and a line the formatter throws for is written in the default format instead. The trim rewrites the file in place, so it works while another process reads the file.
+- A formatted line writes a line break in the message as `\n` or `\r`, so one event is one line.
+- `Log(level, $"...")` appends a string, a span of characters and the common value types without boxing them, and it pads a value to a width, such as `{value,8:X}`.
+- **Breaking:** `FileSink` throws when `linesToErase` is less than a sixteenth of `maxLines`, because each trim rewrites the whole file.
+- **Breaking:** `LogTrace`, `LogDebug`, `LogInformation`, `LogWarning` and `LogError` -> `Log(level, $"...")`, which still only builds the message when a sink writes at that level. The 5 handler types -> `LogInterpolatedStringHandler`.
+- **Breaking:** `ILogSink.Write` and `LogFormatter` lose the `indent` parameter. `LogEvent.Indent` has the number of scopes the line was written in, so a sink that formats the line later still indents it.
 - **Breaking:** `Unwrap` on a failed result throws an `InvalidOperationException` whose message is the error's message. For an `ExceptionError` the wrapped exception is its `InnerException`.
 - **Breaking:** `Expect` on a failure throws with the given message and the message of the error after it, like `Reading the level: Couldn't read 4 bytes at 0x10.`, and keeps the exception of an `ExceptionError` as the `InnerException`. `ExpectErr` on a success of a `Result<TValue>` throws with the given message and the value after it.
 - **Breaking:** `Result.ToString` and `Result<TValue>.ToString` print `Ok`, `Ok: value` or `Err: message`.
@@ -16,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** the methods of `Result` and `Result<TValue>` are members of the structs instead of extension members on `ResultExtensions`.
 
 ### Removed
+- **Breaking:** `Logger.WithPrefix`, `Logger.Prefix`, `Logger.GetSink` and `LogEvent.Prefix`.
+- **Breaking:** `LogFormatter.FormatPlain`, `FormatWithTimestamp`, `FormatWithLocation` and `FormatWithTimestampAndLocation`. `LogFormatter.Create` still returns them.
 - **Breaking:** `Result.Err` and `Result.Err<TValue>`. A `ResultError` converts to a failed result on its own.
 - **Breaking:** `Result<TValue>.MapOrElse`. `Match` takes the same functions in the same order.
 - **Breaking:** the `ExceptionError(exception, message)` constructor.

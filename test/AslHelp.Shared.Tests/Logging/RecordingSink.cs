@@ -10,9 +10,9 @@ internal sealed class RecordingSink(
     LogLevel minimumLevel) : ILogSink
 {
     /// <summary>
-    ///     Gets every event this sink was handed, in order, with the scope depth it arrived at.
+    ///     Gets every event this sink received, in order.
     /// </summary>
-    public Collection<(LogEvent Event, int Indent)> Events { get; } = [];
+    public Collection<LogEvent> Events { get; } = [];
 
     /// <summary>
     ///     Gets a value indicating whether the logger disposed this sink.
@@ -23,9 +23,9 @@ internal sealed class RecordingSink(
     public LogLevel MinimumLevel { get; } = minimumLevel;
 
     /// <inheritdoc/>
-    public void Write(in LogEvent logEvent, int indent)
+    public void Write(in LogEvent logEvent)
     {
-        Events.Add((logEvent, indent));
+        Events.Add(logEvent);
     }
 
     /// <inheritdoc/>

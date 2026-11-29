@@ -102,19 +102,19 @@ A `Logger` writes each line to every sink that accepts its level. `FileSink` wri
 using var logger = new Logger();
 logger.AddSink(new FileSink("logs/run.log", LogLevel.Debug, maxLines: 10_000, linesToErase: 1_000));
 
-var script = logger.WithPrefix("Celeste");
+logger.Log(LogLevel.Information, $"Found level {level}.");
 
-script.LogInformation($"Found level {level}.");
-
-using (script.BeginScope(LogLevel.Debug, "Reading the player"))
+using (logger.BeginScope(LogLevel.Debug, "Reading the player"))
 {
-    script.LogDebug($"Health is {health}.");
+    logger.Log(LogLevel.Debug, $"Health is {health}.");
 }
 ```
 
-The `LogTrace` through `LogError` methods only build their message when a sink writes at that level, so a trace line in a hot loop costs nothing while trace is off. `WithPrefix` returns a view over the same sinks that writes under another name. `BeginScope` indents every line until it is disposed.
+`BeginScope` writes its header and indents every line of the same async flow by two more spaces, marked with `=>`, until it is disposed.
 
-A line looks like `[2026-10-28 12:00:00.000] [info] [Celeste] Found level 3.`. `LogFormatter.Create(minimumLevel, includeTimestamp)` picks the formatter for a sink. At `LogLevel.Trace` it adds where the line was written. `FileSink` takes a formatter through its constructor. Your own sink implements `ILogSink` with a `MinimumLevel` and a `Write(in LogEvent, int indent)` method.
+`Log` only builds an interpolated message when a sink writes at its level, so a trace line in a hot loop costs nothing while trace is off. `FileSink` formats the lines on its own thread too. When the disk falls behind by more than 8,192 lines, it drops new lines and writes how many once it catches up. `linesToErase` must be at least a sixteenth of `maxLines`.
+
+A line looks like `[2026-10-28 12:00:00.000] [info] Found level 3.`. At `LogLevel.Trace` it also says where it was written. Your own sink implements `ILogSink`, and `LogFormatter.Create` gives it the same lines.
 
 ### Options
 
