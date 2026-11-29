@@ -1,5 +1,3 @@
-using AslHelp.Options;
-
 namespace AslHelp.Logging;
 
 /// <summary>
@@ -7,11 +5,6 @@ namespace AslHelp.Logging;
 /// </summary>
 internal static class LogLevelExtensions
 {
-    private const string OffName = "off ";
-
-    // Takes the names from the aliases on `LogLevel`, so a formatted line shows the same name an options file accepts.
-    private static readonly string[] _shortNames = CreateShortNames();
-
     /// <summary>
     ///     Returns the four-character name a formatted line shows for a level.
     /// </summary>
@@ -22,18 +15,14 @@ internal static class LogLevelExtensions
     /// </returns>
     public static string ToShortName(this LogLevel level)
     {
-        return (uint)level < (uint)_shortNames.Length ? _shortNames[(int)level] : OffName;
-    }
-
-    private static string[] CreateShortNames()
-    {
-        string[] names = new string[(int)LogLevel.Off];
-
-        for (int i = 0; i < names.Length; i++)
+        return level switch
         {
-            names[i] = Choice.GetAlias((LogLevel)i) ?? OffName;
-        }
-
-        return names;
+            LogLevel.Trace => "trce",
+            LogLevel.Debug => "dbug",
+            LogLevel.Information => "info",
+            LogLevel.Warning => "warn",
+            LogLevel.Error => "fail",
+            _ => "off ",
+        };
     }
 }

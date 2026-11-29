@@ -1,4 +1,3 @@
-using AslHelp.Logging;
 using AslHelp.Options;
 using AslHelp.Options.Binding;
 using NUnit.Framework;
@@ -39,13 +38,6 @@ public class ChoiceTests
     public void TryParse_TheMemberNameWithoutKebabCase_IsNoSpelling()
     {
         Assert.That(Choice.TryParse("secondkind", out Kind _), Is.False);
-    }
-
-    // A log level reads from the same name a formatted line shows.
-    [Test]
-    public void TryParse_ALogLevelAlias_ReturnsTheLevel()
-    {
-        Assert.That(Choice.TryParse("info", out LogLevel level) && level == LogLevel.Information, Is.True);
     }
 
     [Test]

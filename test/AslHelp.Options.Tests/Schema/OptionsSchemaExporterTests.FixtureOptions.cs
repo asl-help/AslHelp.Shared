@@ -1,4 +1,3 @@
-using AslHelp.Logging;
 using AslHelp.Options;
 using AslHelp.Tests.Options.Binding;
 using System.Collections.Generic;
@@ -25,9 +24,9 @@ public partial class OptionsSchemaExporterTests
         public int? Count { get; set; }
 
         [Description("The lowest level.")]
-        public LogLevel? Level { get; set; }
+        public FixtureLevel? Level { get; set; }
 
-        public LogLevel Fallback { get; set; }
+        public FixtureLevel Fallback { get; set; }
 
         public FixtureCatalog? Catalog { get; set; }
 
@@ -37,7 +36,7 @@ public partial class OptionsSchemaExporterTests
 
         public Dictionary<string, int>? Fields { get; set; }
 
-        public List<LogLevel>? Levels { get; set; }
+        public List<FixtureLevel>? Levels { get; set; }
 
         public FixtureOpen? Open { get; set; }
     }

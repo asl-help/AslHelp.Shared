@@ -1,4 +1,3 @@
-using AslHelp.Logging;
 using AslHelp.Options;
 using System.ComponentModel;
 
@@ -6,7 +5,7 @@ using System.ComponentModel;
 internal sealed class Settings
 {
     [Description("The lowest level to log.")]
-    public LogLevel? Level { get; set; }
+    public Level? Level { get; set; }
 
     [Description("The buffer size in bytes.")]
     public required int Size { get; set; }
@@ -30,4 +29,25 @@ internal enum OutputKind
 {
     Console,
     File,
+}
+
+// Gives each level the four-letter alias a log line shows.
+internal enum Level
+{
+    [ChoiceAlias("trce")]
+    Trace,
+
+    [ChoiceAlias("dbug")]
+    Debug,
+
+    [ChoiceAlias("info")]
+    Information,
+
+    [ChoiceAlias("warn")]
+    Warning,
+
+    [ChoiceAlias("fail")]
+    Error,
+
+    Off,
 }

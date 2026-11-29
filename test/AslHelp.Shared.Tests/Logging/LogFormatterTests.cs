@@ -1,9 +1,7 @@
 using AslHelp.Logging;
-using AslHelp.Options;
 using NUnit.Framework;
 using System;
 using System.Globalization;
-using System.Reflection;
 
 namespace AslHelp.Tests.Logging;
 
@@ -76,18 +74,18 @@ public class LogFormatterTests
         Assert.That(Format(LogLevel.Debug, includeTimestamp: false, e), Does.Match(@"^\[.{4}\] line$"));
     }
 
-    // A formatted line shows the same name an options file accepts for the level.
-    [TestCase(LogLevel.Trace)]
-    [TestCase(LogLevel.Debug)]
-    [TestCase(LogLevel.Information)]
-    [TestCase(LogLevel.Warning)]
-    [TestCase(LogLevel.Error)]
-    public void Create_AnyLevel_WritesTheAliasOfTheLevel(LogLevel level)
+    [TestCase(LogLevel.Trace, "trce")]
+    [TestCase(LogLevel.Debug, "dbug")]
+    [TestCase(LogLevel.Information, "info")]
+    [TestCase(LogLevel.Warning, "warn")]
+    [TestCase(LogLevel.Error, "fail")]
+    [TestCase(LogLevel.Off, "off ")]
+    [TestCase((LogLevel)42, "off ")]
+    public void Create_AnyLevel_WritesTheShortNameOfTheLevel(LogLevel level, string shortName)
     {
         LogEvent e = new(level, "line", "", "", 0);
-        string alias = typeof(LogLevel).GetField(level.ToString())!.GetCustomAttribute<ChoiceAliasAttribute>()!.Alias;
 
-        Assert.That(Format(LogLevel.Debug, includeTimestamp: false, e), Is.EqualTo($"[{alias}] line"));
+        Assert.That(Format(LogLevel.Debug, includeTimestamp: false, e), Is.EqualTo($"[{shortName}] line"));
     }
 
     // A sink on a thread of its own formats later, so the line shows when it was written, not when it was formatted.

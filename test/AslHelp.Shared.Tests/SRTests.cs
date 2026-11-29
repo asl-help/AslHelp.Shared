@@ -23,13 +23,13 @@ public class SRTests
     [Test]
     public void Property_ReadsTheResource()
     {
-        Assert.That(SR.ChoiceSchemaDescription, Is.EqualTo("A spelling matches ignoring case."));
+        Assert.That(SR.SinksFailedToDispose, Is.EqualTo("One or more log sinks threw while they were disposed."));
     }
 
     [Test]
     public void FormatMethod_FillsThePlaceholders()
     {
-        Assert.That(SR.FormatColonKeyConflict("a:b", "a.b", "a"), Is.EqualTo("The key 'a:b' sets 'a.b', which 'a' already sets."));
+        Assert.That(SR.FormatLogLinesDropped(3), Is.EqualTo("The log dropped 3 lines, because the disk fell behind."));
     }
 
     // Reads the neutral text because the assembly doesn't ship a satellite for any culture.
@@ -37,7 +37,7 @@ public class SRTests
     [SetUICulture("de-DE")]
     public void OtherUICulture_FallsBackToTheNeutralText()
     {
-        Assert.That(SR.ChoiceSchemaDescription, Is.EqualTo("A spelling matches ignoring case."));
+        Assert.That(SR.SinksFailedToDispose, Is.EqualTo("One or more log sinks threw while they were disposed."));
     }
 
     [Test]

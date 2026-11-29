@@ -1,4 +1,3 @@
-using AslHelp.Logging;
 using AslHelp.Options;
 using System;
 using System.Collections.Generic;
@@ -25,6 +24,27 @@ internal enum FixtureColor
 {
     Red,
     Green,
+}
+
+// Gives each member but the last an alias, so a test can read a choice through either spelling.
+internal enum FixtureLevel
+{
+    [ChoiceAlias("trce")]
+    Trace,
+
+    [ChoiceAlias("dbug")]
+    Debug,
+
+    [ChoiceAlias("info")]
+    Information,
+
+    [ChoiceAlias("warn")]
+    Warning,
+
+    [ChoiceAlias("fail")]
+    Error,
+
+    Off,
 }
 
 [Options]
@@ -177,7 +197,7 @@ internal sealed class FixtureOutput
 [Options]
 internal sealed class FixtureDecider
 {
-    public LogLevel? Level { get; set; }
+    public FixtureLevel? Level { get; set; }
 
     [JsonInclude]
     [RequiredWhen("level", "info")]

@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:project ../../src/AslHelp.Shared/AslHelp.Shared.csproj
+#:project ../../src/AslHelp.Options/AslHelp.Options.csproj
 #:package System.CommandLine
 #:property PublishAot=false
 #:include Settings.cs

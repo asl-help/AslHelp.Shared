@@ -1,8 +1,8 @@
 <Project>
 
   <PropertyGroup>
-    <Description>Shared building blocks for asl-help: logging and options.</Description>
-    <PackageTags>logging options json</PackageTags>
+    <Description>Logging for asl-help: a logger that writes to sinks, such as a file that trims itself.</Description>
+    <PackageTags>logging</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

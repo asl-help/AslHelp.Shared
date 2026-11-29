@@ -1,4 +1,3 @@
-using AslHelp.Logging;
 using AslHelp.Options.Binding;
 using NUnit.Framework;
 using System.Text.Json;
@@ -143,10 +142,10 @@ public class OptionsValidatorTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(
-                () => OptionsValidator.ThrowIfMissingRequired(new FixtureDecider { Level = LogLevel.Information }, "The fixture"),
+                () => OptionsValidator.ThrowIfMissingRequired(new FixtureDecider { Level = FixtureLevel.Information }, "The fixture"),
                 Throws.TypeOf<JsonException>().With.Message.EqualTo("The fixture doesn't declare 'note'."));
             Assert.That(
-                () => OptionsValidator.ThrowIfMissingRequired(new FixtureDecider { Level = LogLevel.Debug }, "The fixture"),
+                () => OptionsValidator.ThrowIfMissingRequired(new FixtureDecider { Level = FixtureLevel.Debug }, "The fixture"),
                 Throws.Nothing);
         }
     }
