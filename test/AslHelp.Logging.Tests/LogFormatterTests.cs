@@ -43,6 +43,17 @@ public class LogFormatterTests
         Assert.That(Format(LogLevel.Trace, includeTimestamp: true, e), Does.EndWith("[info] hello (startup @ Script.asl:42)"));
     }
 
+    // A host can record a file name with characters that aren't valid in a path, or a path from another system.
+    [TestCase(@"C:\scripts\<Script>.asl")]
+    [TestCase("/home/runner/scripts/<Script>.asl")]
+    [TestCase("<Script>.asl")]
+    public void Create_AtTraceWithAnyFilePath_WritesTheFileName(string filePath)
+    {
+        LogEvent e = new(LogLevel.Information, "hello", "startup", filePath, 42);
+
+        Assert.That(Format(LogLevel.Trace, includeTimestamp: false, e), Is.EqualTo("[info] hello (startup @ <Script>.asl:42)"));
+    }
+
     [Test]
     public void Create_AtTraceWithoutALine_WritesTheScriptAlone()
     {
@@ -128,6 +139,26 @@ public class LogFormatterTests
 
         Assert.That(Format(minimumLevel, includeTimestamp, e), Does.EndWith("[trce] "));
     }
+
+#if NET
+    // A sink formats every line it writes, so the formatter allocates the line and nothing else.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Create_AtTrace_AllocatesOnlyTheLine(bool includeTimestamp)
+    {
+        var format = LogFormatter.Create(LogLevel.Trace, includeTimestamp);
+        LogEvent e = new(LogLevel.Information, "hello", "startup", "scripts/Script.asl", 42);
+
+        _ = format(in e);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string line = format(in e);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // A string takes its header, two bytes for each character and a terminator, rounded up to eight bytes.
+        Assert.That(allocated, Is.LessThanOrEqualTo(32 + (2L * line.Length)));
+    }
+#endif
 
     private static LogEvent Event(string message)
     {

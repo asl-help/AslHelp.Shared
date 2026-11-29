@@ -70,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 ### Fixed
 - Disposing a scope also closes the scopes opened inside it, so a script that disposes the outer scope first doesn't leave every later line indented.
 - `FileSink` resolves a relative path once, when it's created, so a later change of the current directory doesn't move the log. An empty or invalid path throws from the constructor instead of dropping every line.
+- On .NET Framework, `FileSink` writes a trace line from a file whose name has a character that isn't allowed in a path, instead of dropping it.
 
 ## [0.1.0-alpha.3] - 2026-11-26
 

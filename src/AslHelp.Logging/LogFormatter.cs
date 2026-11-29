@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Text;
 
 namespace AslHelp.Logging;
@@ -26,6 +25,9 @@ public static class LogFormatterExtensions
 
     // Marks a nested line, because indentation alone leaves a reader counting spaces.
     private const string Nested = "=> ";
+
+    // Ends the folders of a caller's file path, which can come from a build on any system.
+    private static readonly char[] _directorySeparators = ['/', '\\'];
 
     private static readonly char[] _lineBreaks = ['\r', '\n'];
 
@@ -204,9 +206,13 @@ public static class LogFormatterExtensions
 
         _ = sb.Append(" (").Append(logEvent.MemberName);
 
-        if (logEvent.FilePath is { Length: > 0 })
+        if (logEvent.FilePath is { Length: > 0 } filePath)
         {
-            _ = sb.Append(" @ ").Append(Path.GetFileName(logEvent.FilePath));
+            // Takes the text after the last separator, because `Path.GetFileName` allocates, and on .NET Framework it
+            // throws for a character that isn't allowed in a path.
+            int nameStart = filePath.LastIndexOfAny(_directorySeparators) + 1;
+
+            _ = sb.Append(" @ ").Append(filePath, nameStart, filePath.Length - nameStart);
 
             if (logEvent.LineNumber > 0)
             {
