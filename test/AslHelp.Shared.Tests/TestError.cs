@@ -1,7 +1,16 @@
 namespace AslHelp.Tests;
 
-internal sealed record TestError(
-    string Message) : ResultError
+internal sealed record TestError : ResultError
 {
-    public override string Message { get; } = Message;
+    private TestError(string message)
+    {
+        Message = message;
+    }
+
+    public override string Message { get; }
+
+    public static TestError Failed(string message)
+    {
+        return new(message);
+    }
 }

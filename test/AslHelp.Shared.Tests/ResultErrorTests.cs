@@ -9,7 +9,7 @@ public class ResultErrorTests
     [Test]
     public void ToString_WithMessage_PrintsFullTypeNameAndMessage()
     {
-        TestError error = new("boom");
+        var error = TestError.Failed("boom");
 
         Assert.That(error.ToString(), Is.EqualTo("AslHelp.Tests.TestError: boom"));
     }

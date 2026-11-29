@@ -4,21 +4,24 @@ using System.Diagnostics.CodeAnalysis;
 namespace AslHelp;
 
 /// <summary>
-///     Represents the outcome of an operation that yields no value.
+///     Represents the outcome of an operation that returns no value.
 /// </summary>
 /// <remarks>
 ///     A result is a failure when it has an <see cref="Error"/>, so <c>default(Result)</c> is a success.
 /// </remarks>
-public readonly record struct Result
+public readonly partial record struct Result
 {
-    private Result(ResultError? error)
+    private Result(ResultError error)
     {
         Error = error;
     }
 
     /// <summary>
-    ///     Gets the failure on a failure and <see langword="null"/> on a success.
+    ///     Gets the error of a failure.
     /// </summary>
+    /// <value>
+    ///     The error of a failure, or <see langword="null"/> for a success.
+    /// </value>
     public ResultError? Error { get; }
 
     /// <summary>
@@ -34,87 +37,153 @@ public readonly record struct Result
     public bool IsOk => Error is null;
 
     /// <summary>
-    ///     Creates a successful result.
+    ///     Returns a successful result.
     /// </summary>
     /// <returns>
-    ///     The result.
+    ///     A successful <see cref="Result"/>.
     /// </returns>
     public static Result Ok()
     {
-        return new(null);
+        return default;
     }
 
     /// <summary>
-    ///     Creates a failed result with <paramref name="error"/>.
-    /// </summary>
-    /// <param name="error">The failure.</param>
-    /// <returns>
-    ///     The result.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="error"/> is <see langword="null"/>.
-    /// </exception>
-    public static Result Err(ResultError error)
-    {
-        ArgumentNullException.ThrowIfNull(error);
-
-        return new(error);
-    }
-
-    /// <summary>
-    ///     Creates a successful result with <paramref name="value"/>.
+    ///     Returns a successful result with the specified value.
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
-    /// <param name="value">The value.</param>
+    /// <param name="value">The value of the result.</param>
     /// <returns>
-    ///     The result.
+    ///     A successful <see cref="Result{TValue}"/> with <paramref name="value"/>.
     /// </returns>
+    /// <remarks>
+    ///     Use this method where the implicit conversion from <typeparamref name="TValue"/> doesn't apply, such as
+    ///     when <typeparamref name="TValue"/> is an interface.
+    /// </remarks>
     public static Result<TValue> Ok<TValue>(TValue value)
     {
         return new(value);
     }
 
     /// <summary>
-    ///     Creates a failed <see cref="Result{TValue}"/> with <paramref name="error"/>.
+    ///     Throws an exception if the result is a failure.
     /// </summary>
-    /// <typeparam name="TValue">The type of the value a success would have.</typeparam>
-    /// <param name="error">The failure.</param>
-    /// <returns>
-    ///     The result.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="error"/> is <see langword="null"/>.
+    /// <exception cref="InvalidOperationException">
+    ///     The result is a failure. The message of the exception is the message of <see cref="Error"/>.
     /// </exception>
-    public static Result<TValue> Err<TValue>(ResultError error)
+    public void Unwrap()
     {
-        ArgumentNullException.ThrowIfNull(error);
-
-        return new(error);
+        if (Error is not null)
+        {
+            ThrowHelper.ThrowUnwrapFailed(Error);
+        }
     }
 
     /// <summary>
-    ///     Converts <paramref name="error"/> to a failed result.
+    ///     Throws an exception with the specified message if the result is a failure.
     /// </summary>
-    /// <param name="error">The failure.</param>
+    /// <param name="message">The message of the exception, which describes the success the caller expected.</param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The result is a failure. The message of the exception is <paramref name="message"/>, followed by the message
+    ///     of the error.
+    /// </exception>
+    public void Expect(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (Error is not null)
+        {
+            ThrowHelper.ThrowExpectFailed(Error, message);
+        }
+    }
+
+    /// <summary>
+    ///     Returns the error of a failure.
+    /// </summary>
     /// <returns>
-    ///     The result.
+    ///     The error of the result.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    ///     The result is a success.
+    /// </exception>
+    public ResultError UnwrapErr()
+    {
+        if (Error is null)
+        {
+            ThrowHelper.ThrowUnwrapErrOnSuccess();
+        }
+
+        return Error;
+    }
+
+    /// <summary>
+    ///     Returns the error of a failure, or throws an exception with the specified message for a success.
+    /// </summary>
+    /// <param name="message">The message of the exception, which describes the failure the caller expected.</param>
+    /// <returns>
+    ///     The error of the result.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The result is a success. The message of the exception is <paramref name="message"/>.
+    /// </exception>
+    public ResultError ExpectErr(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (Error is null)
+        {
+            ThrowHelper.ThrowExpectErrOnSuccess(message);
+        }
+
+        return Error;
+    }
+
+    /// <summary>
+    ///     Gets the error of a failure.
+    /// </summary>
+    /// <param name="error">
+    ///     When this method returns, contains the error of a failure, or <see langword="null"/> for a success.
+    /// </param>
+    /// <returns>
+    ///     <see langword="true"/> if the result is a failure; otherwise, <see langword="false"/>.
+    /// </returns>
+    public bool TryUnwrapErr([NotNullWhen(true)] out ResultError? error)
+    {
+        error = Error;
+
+        return error is not null;
+    }
+
+    /// <summary>
+    ///     Returns a string that represents the result.
+    /// </summary>
+    /// <returns>
+    ///     <c>Ok</c> for a success, or <c>Err:</c> followed by the message of the error for a failure.
+    /// </returns>
+    public override string ToString()
+    {
+        return Error is null ? "Ok" : $"Err: {Error.Message}";
+    }
+
+    /// <summary>
+    ///     Converts the specified error to a failed result.
+    /// </summary>
+    /// <param name="error">The error of the result.</param>
+    /// <returns>
+    ///     A failed <see cref="Result"/> with <paramref name="error"/>.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="error"/> is <see langword="null"/>.
     /// </exception>
     public static implicit operator Result(ResultError error)
     {
-        return Err(error);
-    }
+        ArgumentNullException.ThrowIfNull(error);
 
-    /// <summary>
-    ///     Formats the result as <c>Result.Ok()</c> or <c>Result.Err('message')</c>.
-    /// </summary>
-    /// <returns>
-    ///     The formatted result.
-    /// </returns>
-    public override string ToString()
-    {
-        return IsOk ? "Result.Ok()" : $"Result.Err('{Error.Message}')";
+        return new(error);
     }
 }

@@ -1,18 +1,21 @@
 namespace AslHelp;
 
 /// <summary>
-///     Represents the failure a failed <see cref="Result"/> reports.
+///     Represents the error of a failed <see cref="Result"/> or <see cref="Result{TValue}"/>.
 /// </summary>
 public abstract record ResultError
 {
     /// <summary>
-    ///     Gets the message describing the failure.
+    ///     Gets the message that describes the error.
     /// </summary>
     public abstract string Message { get; }
 
     /// <summary>
-    ///     Formats the error as its full type name and its message, as in <c>AslHelp.ExceptionError: message</c>.
+    ///     Returns a string that represents the error.
     /// </summary>
+    /// <returns>
+    ///     The full name of the error's type followed by its message, such as <c>AslHelp.ExceptionError: message</c>.
+    /// </returns>
     public sealed override string ToString()
     {
         return $"{GetType().FullName}: {Message}";

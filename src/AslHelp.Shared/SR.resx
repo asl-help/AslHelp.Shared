@@ -12,15 +12,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="CannotUnwrap" xml:space="preserve">
-    <value>Cannot unwrap {0}.</value>
-  </data>
-  <data name="CannotUnwrapError" xml:space="preserve">
-    <value>Cannot unwrap the error of {0}.</value>
-  </data>
-  <data name="CannotUnwrapValue" xml:space="preserve">
-    <value>Cannot unwrap the value of {0}.</value>
-  </data>
   <data name="CapabilityUnavailable" xml:space="preserve">
     <value>The options declare the {0} unavailable: {1}</value>
   </data>
@@ -89,6 +80,9 @@
   </data>
   <data name="UnknownOption" xml:space="preserve">
     <value>The '{0}' object has an unknown option '{1}'. Use {2}.</value>
+  </data>
+  <data name="UnwrapErrOnSuccess" xml:space="preserve">
+    <value>The result is a success and has no error.</value>
   </data>
   <data name="ValueLookupRequiresKey" xml:space="preserve">
     <value>A value is read by at least one key.</value>

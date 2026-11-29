@@ -14,19 +14,29 @@ dotnet add package AslHelp.Shared
 
 ### Returning a result
 
-A method returns a `Result<T>` with either a value or a `ResultError`. Each kind of failure gets its own error record:
+A method returns a `Result<T>` with either a value or a `ResultError`. Each kind of failure is a sealed error record with a factory method for each case:
 
 ```cs
-public sealed record LevelError(string Message) : ResultError
+public sealed record LevelError : ResultError
 {
-    public override string Message { get; } = Message;
+    private LevelError(string message)
+    {
+        Message = message;
+    }
+
+    public override string Message { get; }
+
+    public static LevelError Negative(int level)
+    {
+        return new($"Level {level} is negative.");
+    }
 }
 
 Result<int> ReadLevel(int raw)
 {
     if (raw < 0)
     {
-        return new LevelError($"Level {raw} is negative.");
+        return LevelError.Negative(raw);
     }
 
     return raw;
@@ -51,7 +61,7 @@ Result<string> DescribeLevel(int raw)
 }
 ```
 
-`Unwrap`, `UnwrapOr` and the other `Unwrap` methods read it in other ways.
+`Unwrap` returns the value and throws an `InvalidOperationException` with the error's message when the result failed. `Expect` throws with a message you pass, followed by the error's message. `UnwrapOr` returns a fallback in that case instead of throwing.
 
 ### Chaining
 
@@ -67,9 +77,11 @@ string DescribeNextLevel(int raw)
 }
 ```
 
+`OrElse` recovers from a failure, `MapErr` replaces the error and `Inspect` looks at the value without changing the result.
+
 ### Exceptions
 
-`ExceptionError` turns a caught exception into a failure. It keeps the exception and uses its message unless you pass your own:
+`ExceptionError` turns a caught exception into a failure with the exception's message:
 
 ```cs
 try
@@ -78,7 +90,7 @@ try
 }
 catch (IOException ex)
 {
-    return new ExceptionError(ex, $"Couldn't read {path}.");
+    return ExceptionError.FromException(ex);
 }
 ```
 

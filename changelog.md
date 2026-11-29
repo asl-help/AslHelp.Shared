@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** `Unwrap` on a failed result throws an `InvalidOperationException` whose message is the error's message. For an `ExceptionError` the wrapped exception is its `InnerException`.
+- **Breaking:** `Expect` on a failure throws with the given message and the message of the error after it, like `Reading the level: Couldn't read 4 bytes at 0x10.`, and keeps the exception of an `ExceptionError` as the `InnerException`. `ExpectErr` on a success of a `Result<TValue>` throws with the given message and the value after it.
+- **Breaking:** `Result.ToString` and `Result<TValue>.ToString` print `Ok`, `Ok: value` or `Err: message`.
+- **Breaking:** `new ExceptionError(exception)` -> `ExceptionError.FromException(exception)`.
+- **Breaking:** the `@default` parameter of `UnwrapOr` and `MapOr` -> `defaultValue`. The `fn` parameter of `Map`, `MapErr` and `MapOr` -> `selector`, of `UnwrapOrElse` -> `errorSelector`, of `AndThen` -> `continuation` and of `OrElse` -> `recovery`.
+- **Breaking:** a method of `Result` or `Result<TValue>` that takes a function, an action or a message throws for `null` on a success and on a failure alike, not only when it would call it.
+- **Breaking:** the methods of `Result` and `Result<TValue>` are members of the structs instead of extension members on `ResultExtensions`.
+
+### Removed
+- **Breaking:** `Result.Err` and `Result.Err<TValue>`. A `ResultError` converts to a failed result on its own.
+- **Breaking:** `Result<TValue>.MapOrElse`. `Match` takes the same functions in the same order.
+- **Breaking:** the `ExceptionError(exception, message)` constructor.
+
 ## [0.1.0-alpha.3] - 2026-11-26
 
 ### Changed
