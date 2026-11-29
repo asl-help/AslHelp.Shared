@@ -1,8 +1,8 @@
 <Project>
 
   <PropertyGroup>
-    <Description>Shared building blocks for asl-help: results, logging, options and keyed collections.</Description>
-    <PackageTags>result error-handling railway rust collections logging options json</PackageTags>
+    <Description>Shared building blocks for asl-help: results, logging and options.</Description>
+    <PackageTags>result error-handling railway rust logging options json</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

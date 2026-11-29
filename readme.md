@@ -2,7 +2,7 @@
 
 [![AslHelp.Shared on NuGet](https://img.shields.io/nuget/vpre/AslHelp.Shared?label=AslHelp.Shared)](https://www.nuget.org/packages/AslHelp.Shared)
 
-AslHelp.Shared is a small .NET library with the pieces the other AslHelp packages share. It has `Result` types for operations that fail without throwing, a `Logger` with sinks, a lazy keyed collection and options that bind from JSONC with checks and a schema.
+AslHelp.Shared is a small .NET library with the pieces the other AslHelp packages share. It has `Result` types for operations that fail without throwing, a `Logger` with sinks and options that bind from JSONC with checks and a schema.
 
 ## Install
 
@@ -194,40 +194,6 @@ File.WriteAllText("settings.schema.json", OptionsSchemaExporter.Minify(schema));
 ```
 
 A `[Description]` on a member becomes its `description`. A `[Choice]` lists its spellings, a whole number allows both of its spellings and a type with a public static `WriteSchema(Utf8JsonWriter)` or `WriteRules(Utf8JsonWriter)` method adds its own. A document points its editor at the file with `"$schema"`.
-
-### Collections
-
-A `LazyKeyedCollection<TKey, TValue>` finds items by key in a source that is slow to enumerate. A lookup enumerates the source only until it meets the key and caches every item it passes, so the next lookup for a cached key reads nothing:
-
-```cs
-public sealed class ModuleCollection(Process process)
-    : LazyKeyedCollection<string, ProcessModule>(StringComparer.OrdinalIgnoreCase)
-{
-    public override IEnumerator<ProcessModule> GetEnumerator()
-    {
-        foreach (ProcessModule module in process.Modules)
-        {
-            yield return module;
-        }
-    }
-
-    protected override bool TryGetKey(ProcessModule value, [MaybeNullWhen(false)] out string key)
-    {
-        key = value.ModuleName;
-
-        return key is not null;
-    }
-}
-
-var modules = new ModuleCollection(process);
-
-if (modules.TryGetValue("game.exe", out var game))
-{
-    Console.WriteLine(game.BaseAddress);
-}
-```
-
-`Clear` drops every cached item, so the next lookup reads the source again. `IReadOnlyKeyedCollection<TKey, TValue>` is the interface for a caller that only reads.
 
 ## Contributing
 

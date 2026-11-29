@@ -39,9 +39,6 @@
   <data name="HexPrefixMissing" xml:space="preserve">
     <value>{0} must be a number or have a 0x prefix. Was '{1}'.</value>
   </data>
-  <data name="KeyNotFound" xml:space="preserve">
-    <value>No item has the key '{0}'.</value>
-  </data>
   <data name="MemberLookupRequiresKey" xml:space="preserve">
     <value>A member is found by at least one key.</value>
   </data>

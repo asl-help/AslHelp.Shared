@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** `Result.Err` and `Result.Err<TValue>`. A `ResultError` converts to a failed result on its own.
 - **Breaking:** `Result<TValue>.MapOrElse`. `Match` takes the same functions in the same order.
 - **Breaking:** the `ExceptionError(exception, message)` constructor.
+- **Breaking:** `LazyKeyedCollection<TKey, TValue>` and `IReadOnlyKeyedCollection<TKey, TValue>`.
 
 ## [0.1.0-alpha.3] - 2026-11-26
 
