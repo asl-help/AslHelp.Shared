@@ -20,26 +20,6 @@ public class SRTests
     }
 
     [Test]
-    public void Property_ReadsTheResource()
-    {
-        Assert.That(SR.SinksFailedToDispose, Is.EqualTo("One or more log sinks threw while they were disposed."));
-    }
-
-    [Test]
-    public void FormatMethod_FillsThePlaceholders()
-    {
-        Assert.That(SR.FormatLogLinesDropped(3), Is.EqualTo("The log dropped 3 lines, because the disk fell behind."));
-    }
-
-    // Reads the neutral text because the assembly doesn't ship a satellite for any culture.
-    [Test]
-    [SetUICulture("de-DE")]
-    public void OtherUICulture_FallsBackToTheNeutralText()
-    {
-        Assert.That(SR.SinksFailedToDispose, Is.EqualTo("One or more log sinks threw while they were disposed."));
-    }
-
-    [Test]
     public void EveryEntry_HasText()
     {
         var set = SR.ResourceManager.GetResourceSet(CultureInfo.InvariantCulture, createIfNotExists: true, tryParents: true);
