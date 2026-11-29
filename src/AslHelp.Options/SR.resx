@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ChoiceNotAString" xml:space="preserve">
+    <value>The value isn't a string. Use one of {0}.</value>
+  </data>
+  <data name="ChoiceSchemaDescription" xml:space="preserve">
+    <value>A spelling matches ignoring case.</value>
+  </data>
+  <data name="ColonKeyConflict" xml:space="preserve">
+    <value>The key '{0}' sets '{1}', which '{2}' already sets.</value>
+  </data>
+  <data name="ColonKeyMissingName" xml:space="preserve">
+    <value>The key '{0}' is missing a name around a ':'.</value>
+  </data>
+  <data name="ColonKeyParentNotObject" xml:space="preserve">
+    <value>The key '{0}' reaches into '{1}', whose value is not an object.</value>
+  </data>
+  <data name="ColonKeyTooDeep" xml:space="preserve">
+    <value>The key '{0}' has more than {1} names.</value>
+  </data>
+  <data name="DocumentTooDeep" xml:space="preserve">
+    <value>The document nests deeper than {0} levels.</value>
+  </data>
+  <data name="HexNumberInvalid" xml:space="preserve">
+    <value>{0} '{1}' isn't a hex number with a 0x prefix.</value>
+  </data>
+  <data name="HexNumberNotANumberOrString" xml:space="preserve">
+    <value>{0} isn't a number or a 0x hex string.</value>
+  </data>
+  <data name="HexNumberNotWhole" xml:space="preserve">
+    <value>{0} '{1}' isn't a whole number.</value>
+  </data>
+  <data name="HexNumberOutOfRange" xml:space="preserve">
+    <value>{0} '{1}' doesn't fit in a 32-bit integer.</value>
+  </data>
+  <data name="MemberNotFound" xml:space="preserve">
+    <value>{0} doesn't have a member the document calls '{1}'.</value>
+  </data>
+  <data name="PatternInvalid" xml:space="preserve">
+    <value>'{0}' isn't a valid regular expression. {1}</value>
+  </data>
+  <data name="PatternMismatch" xml:space="preserve">
+    <value>{0} declares the '{1}' value '{2}', which doesn't match the pattern '{3}'.</value>
+  </data>
+  <data name="RequiredAnyOfMissing" xml:space="preserve">
+    <value>{0} doesn't declare any of {1}.</value>
+  </data>
+  <data name="RequiredValueMissing" xml:space="preserve">
+    <value>{0} doesn't declare '{1}'.</value>
+  </data>
+  <data name="UnknownChoice" xml:space="preserve">
+    <value>'{0}' isn't one of {1}.</value>
+  </data>
+  <data name="UnknownChoiceValue" xml:space="preserve">
+    <value>The '{0}' option has the unknown value '{1}'. Use one of {2}.</value>
+  </data>
+  <data name="UnknownOption" xml:space="preserve">
+    <value>The '{0}' object has an unknown option '{1}'. Use one of {2}.</value>
+  </data>
+  <data name="UnknownRootOption" xml:space="preserve">
+    <value>The document has an unknown option '{0}'. Use one of {1}.</value>
+  </data>
+  <data name="WholeNumberInvalid" xml:space="preserve">
+    <value>'{0}' isn't a whole number or a 0x hex string.</value>
+  </data>
+  <data name="WholeNumberNotANumberOrString" xml:space="preserve">
+    <value>The value isn't a whole number or a 0x hex string.</value>
+  </data>
+  <data name="WholeNumberOptionInvalid" xml:space="preserve">
+    <value>The '{0}' option has the value '{1}', which isn't a whole number or a 0x hex string.</value>
+  </data>
+  <data name="WholeNumberOptionNotANumberOrString" xml:space="preserve">
+    <value>The '{0}' option isn't a whole number or a 0x hex string.</value>
+  </data>
+  <data name="WholeNumberOptionOutOfRange" xml:space="preserve">
+    <value>The '{0}' option has the value '{1}', which doesn't fit in a 32-bit integer.</value>
+  </data>
+  <data name="WholeNumberOutOfRange" xml:space="preserve">
+    <value>'{0}' doesn't fit in a 32-bit integer.</value>
+  </data>
+</root>

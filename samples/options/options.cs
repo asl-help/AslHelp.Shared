@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:project ../../src/AslHelp.Shared/AslHelp.Shared.csproj
+#:project ../../src/AslHelp.Options/AslHelp.Options.csproj
 #:package System.CommandLine
 #:property PublishAot=false
 #:include Settings.cs
@@ -63,7 +63,7 @@ static Settings load(string path)
         File.ReadAllText(path),
         documentOptions: new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
 
-    ColonKeys.Expand(node);
+    ColonKeys.Expand(node, typeof(Settings));
 
     var root = JsonSerializer.SerializeToElement(node);
     var settings = OptionsBinder.Deserialize<Settings>(root, "$schema") ?? throw new JsonException("The document is null.");

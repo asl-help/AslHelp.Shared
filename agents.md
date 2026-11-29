@@ -14,12 +14,24 @@ just check
 
 The `net4.8.1` tests only run on Windows.
 
+## Layout
+
+The repo builds 3 packages, 1 project each:
+
+- `src/AslHelp.Results/`: `Result`, `Result<TValue>`, `ResultError` and `ExceptionError`, in the `AslHelp` namespace. It depends on no package.
+- `src/AslHelp.Logging/`: the `AslHelp.Logging` namespace. It depends only on System.Memory, so a project that only uses logging doesn't get the options or System.Text.Json.
+- `src/AslHelp.Options/`: the `AslHelp.Options` namespaces. It depends only on System.Text.Json.
+
+The 3 projects don't reference each other. Each project has its tests in `test/<project>.Tests/`, its package settings in `<project>.Package.props` and its package readme in `readme.md`. The repo `readme.md` links the 3. Each project lists the polyfills it uses in its own `MeziantouPolyfill_IncludedPolyfills`.
+
 ## Rules
 
 - Text files are UTF-8 without a BOM. Git stores them with LF line endings.
 - `readme.md`, `changelog.md` and this file change in the same commit as the code they describe.
-- Text a user reads goes in the project's `SR.resx`, sorted by key. Keep the generated class at `AslHelp.Shared.SR`, because ILRepack renames a second `SR` with the same full name and its lookup then fails.
-- `System.Text.Json` stays at the version the master branch of LiveSplit ships, because a plugin in LiveSplit gets the copy LiveSplit loaded. Dependabot skips it, so raise it by hand when LiveSplit does.
+- Text a user reads goes in the project's `SR.resx`, sorted by key. Keep each generated class in the namespace named after its project, such as `AslHelp.Results.SR`, because ILRepack renames a second `SR` with the same full name and its lookup then fails.
+- `System.Memory` and `System.Text.Json` stay at the versions the master branch of LiveSplit ships, because a plugin in LiveSplit gets the copies LiveSplit loaded. Dependabot skips both, so raise them by hand when LiveSplit does.
+- Every asl-help library declares an error as a `sealed record` that derives from `ResultError`, with a private constructor that takes the message and a static factory method for each case, named after the case. Only an error that a per-tick path creates keeps its values in fields and formats its message when something reads it. The factories of an internal error type get a `<summary>` with one sentence and nothing more. A `file` case record gets no doc comment.
+- A `<param>` or `<typeparam>` can stay on one line while that line fits in the maximum line length of `.editorconfig`. Every other doc comment tag, such as `<summary>`, `<remarks>`, `<returns>`, `<value>` and `<exception>`, puts its opening tag, its text and its closing tag on lines of their own, however short the text is. The text is indented by 4 spaces after `///`.
 - Commit subjects are lowercase and imperative, with no body and no trailers.
 
 ## Samples

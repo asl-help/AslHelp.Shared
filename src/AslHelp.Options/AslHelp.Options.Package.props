@@ -1,0 +1,12 @@
+<Project>
+
+  <PropertyGroup>
+    <Description>Options for asl-help: bind JSONC to an options type, check it and export its JSON schema.</Description>
+    <PackageTags>options json jsonc schema</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)/readme.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

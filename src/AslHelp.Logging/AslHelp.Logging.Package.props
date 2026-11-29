@@ -1,0 +1,12 @@
+<Project>
+
+  <PropertyGroup>
+    <Description>Logging for asl-help: a logger that writes to sinks, such as a file that trims itself.</Description>
+    <PackageTags>logging</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)/readme.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

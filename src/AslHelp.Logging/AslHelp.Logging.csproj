@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <MeziantouPolyfill_IncludedPolyfills>
+      M:System.ArgumentNullException.ThrowIfNull(System.Object,System.String);
+      M:System.ArgumentOutOfRangeException.ThrowIfGreaterThan``1(``0,``0,System.String);
+      M:System.ArgumentOutOfRangeException.ThrowIfLessThan``1(``0,``0,System.String);
+      M:System.ObjectDisposedException.ThrowIf(System.Boolean,System.Object);
+      T:System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute;
+      T:System.Diagnostics.CodeAnalysis.DoesNotReturnIfAttribute;
+      T:System.Diagnostics.CodeAnalysis.NotNullAttribute;
+      T:System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;
+      T:System.Diagnostics.StackTraceHiddenAttribute;
+      T:System.Runtime.CompilerServices.CallerArgumentExpressionAttribute;
+      T:System.Runtime.CompilerServices.InterpolatedStringHandlerArgumentAttribute;
+      T:System.Runtime.CompilerServices.InterpolatedStringHandlerAttribute;
+      T:System.Runtime.CompilerServices.IsExternalInit;
+    </MeziantouPolyfill_IncludedPolyfills>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Memory" />
+  </ItemGroup>
+
+</Project>
