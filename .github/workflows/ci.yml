@@ -53,6 +53,13 @@ jobs:
           test/AslHelp.${{ matrix.package }}.Tests/AslHelp.${{ matrix.package }}.Tests.csproj
           --no-build
 
+      - name: test options against the netstandard2.0 asset
+        if: matrix.package == 'Options'
+        run: >
+          dotnet test test/AslHelp.Options.Tests/AslHelp.Options.Tests.csproj
+          --framework net11.0
+          -p:OptionsAsset=netstandard2.0
+
       - name: run samples
         if: matrix.package == 'Options' && runner.os == 'Linux'
         shell: bash

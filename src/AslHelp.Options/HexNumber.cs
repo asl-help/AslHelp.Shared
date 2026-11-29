@@ -94,7 +94,7 @@ public static class HexNumber
         value = 0;
         isOutOfRange = false;
 
-        bool isNegative = text.StartsWith("-", StringComparison.Ordinal);
+        bool isNegative = text.StartsWith('-', StringComparison.Ordinal);
         int start = isNegative ? 1 : 0;
 
         if (string.CompareOrdinal(text, start, Prefix, 0, Prefix.Length) != 0

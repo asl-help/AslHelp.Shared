@@ -98,7 +98,7 @@ public static class ColonKeys
     private static void ExpandObject(JsonObject parent, TypeContract contract, int depth)
     {
         // Expanding mutates `parent`, so the loop iterates over a copy.
-        foreach (var property in parent.Where(static property => property.Key.IndexOf(':') >= 0).ToArray())
+        foreach (var property in parent.Where(static property => property.Key.Contains(':', StringComparison.Ordinal)).ToArray())
         {
             _ = parent.Remove(property.Key);
             Insert(parent, contract, property.Key, property.Value);
@@ -127,7 +127,7 @@ public static class ColonKeys
                 throw new JsonException(SR.FormatColonKeyTooDeep(key, MaxDepth));
             }
 
-            int colon = key.IndexOf(':', start);
+            int colon = key.IndexOf(':', start, StringComparison.Ordinal);
             string name = key[start..colon];
             start = colon + 1;
 
@@ -151,7 +151,7 @@ public static class ColonKeys
             parent = GetOrAddObject(parent, key, name);
 
             // Sets the last name, or the rest of a key that reaches a dictionary, which is one key of the dictionary.
-            if (below is { IsOptions: false } || key.IndexOf(':', start) < 0)
+            if (below is { IsOptions: false } || key.IndexOf(':', start, StringComparison.Ordinal) < 0)
             {
                 Set(parent, key, name, key[start..], value);
                 return;

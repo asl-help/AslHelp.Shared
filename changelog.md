@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `BeginScope(level, $"...")`, which only builds the header when a sink writes at that level.
 
 ### Changed
+- AslHelp.Options targets `netstandard2.0`, `net4.8.1` and `net11.0`, and it depends on AslHelp.Results. On `net11.0` it uses the System.Text.Json that comes with .NET instead of the package.
 - **Breaking:** the `AslHelp.Shared` package -> `AslHelp.Results`, `AslHelp.Logging` and `AslHelp.Options`. The namespaces stay the same.
 - **Breaking:** `LogLevel` loses its aliases `trce`, `dbug`, `info`, `warn` and `fail`, so an options document spells a level by its kebab case name. A formatted line still shows the same short names.
 - `OptionsValidator.ThrowIfMissingRequired` and `OptionsValidator.ValidateValues` check the items of every list and dictionary of an options type. A validation mark on a list applies to each item. An error names an item by its path, such as `versions[0].hash`.
