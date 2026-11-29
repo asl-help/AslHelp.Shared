@@ -1,1 +1,1 @@
-broken.jsonc: The 'level' option has the unknown value 'verbose'. Use one of "trace", "debug", "information", "warning", "error", "off", "trce", "dbug", "info", "warn", "fail".
+broken.jsonc(3,12): 'level' must be one of trace, debug, information, warning, error, off, trce, dbug, info, warn, fail, not "verbose".

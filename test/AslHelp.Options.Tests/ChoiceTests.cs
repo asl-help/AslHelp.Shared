@@ -1,23 +1,47 @@
-using AslHelp.Options;
-using AslHelp.Options.Binding;
 using NUnit.Framework;
+using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace AslHelp.Tests.Options;
+namespace AslHelp.Options.Tests;
 
 [TestFixture]
 public class ChoiceTests
 {
+    // The names come in member order, followed by the aliases.
     [Test]
-    public void GetNames_AnEnumWithAnAlias_ListsTheKebabCaseNamesThenTheAlias()
+    public void GetNames_EnumWithAliases_ListsNamesThenAliases()
     {
         Assert.That(Choice.GetNames<Kind>(), Is.EqualTo(["first", "second-kind", "a"]));
     }
 
+    // The list is the cached one, so a caller can't change it.
+    [Test]
+    public void GetNames_Result_IsReadOnly()
+    {
+        Assert.That(((ICollection<string>)Choice.GetNames<Kind>()).IsReadOnly, Is.True);
+    }
+
+    // Two capitals at the start stay together, the way JsonNamingPolicy.KebabCaseLower writes them.
+    [Test]
+    public void GetNames_TwoCapitals_StayTogether()
+    {
+        Assert.That(Choice.GetNames<Server>(), Is.EqualTo(["http-server", "f-field"]));
+    }
+
+    // A JsonStringEnumMemberName takes the place of the kebab-case name.
+    [Test]
+    public void GetNames_MemberNameAttribute_ReplacesTheName()
+    {
+        Assert.That(Choice.GetNames<Renamed>(), Is.EqualTo(["one.two", "plain"]));
+    }
+
+    // A name reads in any ASCII letter case.
     [TestCase("second-kind")]
     [TestCase("Second-Kind")]
-    public void TryParse_ANameInAnyCase_FindsItsMember(string text)
+    [TestCase("SECOND-KIND")]
+    public void TryParse_NameInAnyCase_ReturnsTheMember(string text)
     {
         bool parsed = Choice.TryParse(text, out Kind kind);
 
@@ -28,72 +52,96 @@ public class ChoiceTests
         }
     }
 
-    [Test]
-    public void TryParse_AnAlias_FindsItsMember()
+    // An alias reads like a name, in any letter case.
+    [TestCase("a")]
+    [TestCase("A")]
+    public void TryParse_Alias_ReturnsTheMember(string text)
     {
-        Assert.That(Choice.TryParse("a", out Kind kind) && kind == Kind.First, Is.True);
+        Assert.That(Choice.TryParse(text, out Kind kind) && kind == Kind.First, Is.True);
     }
 
+    // The C# name isn't a name, since only the kebab-case form is.
     [Test]
-    public void TryParse_TheMemberNameWithoutKebabCase_IsNoSpelling()
+    public void TryParse_PascalCaseName_ReturnsFalse()
     {
-        Assert.That(Choice.TryParse("secondkind", out Kind _), Is.False);
+        Assert.That(Choice.TryParse("SecondKind", out Kind _), Is.False);
     }
 
-    [Test]
-    public void Deserialize_ASpelling_BindsTheMember()
+    // Only ASCII letters fold, so a non-ASCII letter has to match exactly on every OS and framework.
+    [TestCase("über", true)]
+    [TestCase("ÜBER", false)]
+    public void TryParse_NonAsciiLetter_MatchesExactlyOnly(string text, bool expected)
     {
-        Assert.That(JsonSerializer.Deserialize<Kind>("\"second-kind\"", OptionsBinder.Options), Is.EqualTo(Kind.SecondKind));
+        Assert.That(Choice.TryParse(text, out Umlaut _), Is.EqualTo(expected));
     }
 
+    // The folding ignores the culture, so a Turkish dotted I doesn't get in the way.
     [Test]
-    public void Deserialize_AnUnknownSpelling_ThrowsWithTheSpellings()
+    [SetCulture("tr-TR")]
+    public void TryParse_TurkishCulture_FoldsAsciiI()
+    {
+        Assert.That(Choice.TryParse("FIRST", out Kind kind) && kind == Kind.First, Is.True);
+    }
+
+    // A null text names no member, so it returns false like any other unknown text.
+    [Test]
+    public void TryParse_Null_ReturnsFalse()
+    {
+        bool parsed = Choice.TryParse(null, out Kind kind);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(parsed, Is.False);
+            Assert.That(kind, Is.Default);
+        }
+    }
+
+    // 2 names that only differ in letter case would read as 1, so the enum is refused.
+    [Test]
+    public void GetNames_NamesEqualIgnoringCase_Throws()
     {
         Assert.That(
-            () => JsonSerializer.Deserialize<Kind>("\"third\"", OptionsBinder.Options),
-            Throws.TypeOf<JsonException>().With.Message.EqualTo("'third' isn't one of \"first\", \"second-kind\", \"a\"."));
+            Choice.GetNames<Clashing>,
+            Throws.InvalidOperationException.With.Message.EqualTo("Clashing: the name 'http-server' clashes with 'http-server', because names match in any letter case."));
     }
 
-    // A number would bind whatever member has that value, which a document never means.
+    // An alias that matches a name in another letter case is refused too.
     [Test]
-    public void Deserialize_ANumber_Throws()
-    {
-        Assert.That(() => JsonSerializer.Deserialize<Kind>("1", OptionsBinder.Options), Throws.TypeOf<JsonException>());
-    }
-
-    [Test]
-    public void Deserialize_NullIntoANullableChoice_BindsNull()
-    {
-        Assert.That(JsonSerializer.Deserialize<Kind?>("null", OptionsBinder.Options), Is.Null);
-    }
-
-    // An enum that declares a converter of its own binds through it, so a spelling of that converter reads.
-    [Test]
-    public void Deserialize_AnEnumWithAConverterOfItsOwn_BindsThroughIt()
-    {
-        Assert.That(JsonSerializer.Deserialize<Owned>("\"SecondOwned\"", OptionsBinder.Options), Is.EqualTo(Owned.SecondOwned));
-    }
-
-    [Test]
-    public void Serialize_AMember_WritesItsKebabCaseName()
-    {
-        Assert.That(JsonSerializer.Serialize(Kind.SecondKind, OptionsBinder.Options), Is.EqualTo("\"second-kind\""));
-    }
-
-    // No spelling reads a value back that no member has, so writing one fails.
-    [Test]
-    public void Serialize_AValueNoMemberHas_Throws()
+    public void TryParse_AliasEqualToANameIgnoringCase_Throws()
     {
         Assert.That(
-            () => JsonSerializer.Serialize((Kind)5, OptionsBinder.Options),
-            Throws.TypeOf<JsonException>().With.Message.EqualTo("'5' isn't one of \"first\", \"second-kind\", \"a\"."));
+            () => Choice.TryParse("x", out AliasClash _),
+            Throws.InvalidOperationException.With.Message.EqualTo("AliasClash: the name 'Info' clashes with 'info', because names match in any letter case."));
     }
 
-    // Two capitals at the start stay together, the way `JsonNamingPolicy.KebabCaseLower` writes them.
+    // An empty alias could never be written in a document.
     [Test]
-    public void GetNames_AMemberOpeningWithTwoCapitals_KeepsThemTogether()
+    public void GetNames_EmptyAlias_Throws()
     {
-        Assert.That(Choice.GetNames<Field>(), Is.EqualTo(["f-field"]));
+        Assert.That(Choice.GetNames<EmptyAlias>, Throws.InvalidOperationException.With.Message.StartsWith("EmptyAlias.First: "));
+    }
+
+    // An empty name could never be written in a document either, on any framework.
+    [Test]
+    public void GetNames_EmptyName_Throws()
+    {
+        Assert.That(
+            Choice.GetNames<EmptyName>,
+            Throws.InvalidOperationException.With.Message.EqualTo("EmptyName.First: a name can't be empty or white space."));
+    }
+
+    // The form that names a member belongs on an option, not on the member itself.
+    [Test]
+    public void GetNames_AliasNamingAMemberOnTheEnum_Throws()
+    {
+        Assert.That(Choice.GetNames<MemberAlias>, Throws.InvalidOperationException.With.Message.StartsWith("MemberAlias.First: the alias 'f'"));
+    }
+
+    // An enum without members has nothing a document could write.
+    [Test]
+    public void GetNames_EnumWithoutMembers_Throws()
+    {
+        Assert.That(Choice.GetNames<Empty>, Throws.InvalidOperationException.With.Message.StartsWith("Empty: "));
     }
 
     private enum Kind
@@ -104,9 +152,61 @@ public class ChoiceTests
         SecondKind,
     }
 
-    private enum Field
+    private enum Server
     {
+        HTTPServer,
+
         FField,
+    }
+
+    private enum Renamed
+    {
+        [JsonStringEnumMemberName("one.two")]
+        OneTwo,
+
+        Plain,
+    }
+
+    private enum Umlaut
+    {
+        Über,
+    }
+
+    private enum Clashing
+    {
+        HTTPServer,
+
+        HttpServer,
+    }
+
+    private enum AliasClash
+    {
+        [ChoiceAlias("Info")]
+        Information,
+
+        Info,
+    }
+
+    private enum EmptyAlias
+    {
+        [ChoiceAlias(" ")]
+        First,
+    }
+
+    private enum EmptyName
+    {
+        [JsonStringEnumMemberName("")]
+        First,
+    }
+
+    private enum MemberAlias
+    {
+        [ChoiceAlias(First, "f")]
+        First,
+    }
+
+    private enum Empty
+    {
     }
 
     [JsonConverter(typeof(JsonStringEnumConverter))]

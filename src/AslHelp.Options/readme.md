@@ -14,10 +14,9 @@ dotnet add package AslHelp.Options
 
 ### Options
 
-An options type is a class marked `[Options]`. `OptionsBinder.Deserialize` binds a JSON document to it with camel case keys and refuses a key no member takes, so a typo fails instead of binding to nothing. An enum reads the kebab case name of each member, and an `int` reads a JSON number or a `"0x"` hex string:
+An options type is a plain class, record or struct. `OptionsReader.Read` reads a JSONC document into it and returns a `Result<T>`. Every type the options type reaches is read by the same rules, so there's nothing to mark:
 
 ```cs
-[Options]
 public sealed class Settings
 {
     public Level? Level { get; set; }
@@ -39,22 +38,21 @@ public enum Level
     Warning,
 }
 
-[Options]
 public sealed class Output
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("output.kind", "file")]
+    [RequiredWhen("kind", OutputKind.File)]
     public string? Path { get; set; }
 }
 
-[Options]
 [RequiredAnyOf("hash", "size")]
 public sealed class Target
 {
-    [Pattern("^[0-9a-fA-F]{64}$")]
+    [RegularExpression("[0-9a-fA-F]{64}")]
     public string? Hash { get; set; }
 
+    [Range(1, int.MaxValue)]
     public int? Size { get; set; }
 }
 ```
@@ -63,34 +61,77 @@ public sealed class Target
 {
   "level": "info",
   "size": "0x40",
-  "output": { "kind": "file", "path": "logs/run.log" },
+  "output:kind": "file",
+  "output:path": "logs/run.log",
   "targets": [{ "size": 4096 }],
 }
 ```
 
 ```cs
-using var document = JsonDocument.Parse(jsonc, new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-var settings = OptionsBinder.Deserialize<Settings>(document.RootElement, "$schema")!;
+var result = OptionsReader.Read<Settings>(File.ReadAllText(path), Path.GetFileName(path));
 
-OptionsValidator.ThrowIfMissingRequired(settings, "settings.jsonc");
-OptionsValidator.ValidateValues(settings, "settings.jsonc");
+if (!result.TryUnwrap(out var settings, out var error))
+{
+    Console.Error.WriteLine(error.Message);
+    return 1;
+}
 ```
 
-`ThrowIfMissingRequired` checks every `required` member, every `[RequiredWhen]` whose deciding option has one of the listed values and every `[RequiredAnyOf]`. `ValidateValues` checks every `[Pattern]` and every rule of your own that derives from `OptionValidationAttribute`. Both reach into sections and into the items of lists and dictionaries, nested ones too, and an error names the file and the path, such as `targets[0].hash`. A `[Pattern]` matches the way the JSON schema does, so `$` only matches at the end of the value.
+The read checks the whole document before it binds anything, and a failed read returns every problem at once as an `OptionsErrors`, one line per problem:
 
-`Choice.TryParse` reads an enum from text that doesn't come from a document. `[ChoiceAlias]` gives an enum member another spelling, such as `info` for `Level.Information`. `ColonKeys.Expand(node, typeof(Settings))` turns an `"output:kind"` key into the nested form before binding. It works in every object of an `[Options]` type and leaves the keys of a dictionary whole, so a key such as `C:\Games` stays one key.
+```
+settings.jsonc(3,12): 'level' must be one of debug, information, warning, info, not "verbose".
+settings.jsonc(5,3): 'outptu' isn't an option. Options: level, size, output, targets.
+settings.jsonc(1,1): 'size' is required.
+```
+
+Each `OptionsError` also has its `Kind`, its `Path` (such as `targets[0].hash`), its `Origin`, `Line` and `Column`. A read only throws for an invalid argument or an options type that's declared wrong, such as a `[Range]` on a string.
+
+These are the rules a document follows:
+
+- Keys are the camel case names of the members, or the names `[JsonPropertyName]` gives them, and they match exactly. A key that isn't an option is an error at every depth.
+- A key such as `"output:kind"` sets `kind` in the section `output`.
+- An integer takes a whole JSON number or a `"0x"` hex string such as `"0x40"`.
+- An enum takes the kebab case name of a member, such as `debug-game` for `DebugGame`, or an alias, in any ASCII letter case.
+
+The XML docs of `OptionsReader`, `OptionsSource` and the attributes have the rest of the rules. `Choice.TryParse` reads an enum from text that doesn't come from a document, and `HexNumber.TryParse` reads a whole number or a `"0x"` hex string.
+
+### Layered sources
+
+`OptionsReader.Read<T>` also takes several sources. The first is the base and each later one overrides it, such as a checked-in file and the flags of one run:
+
+```cs
+var result = OptionsReader.Read<Settings>(
+    OptionsSource.Json(File.ReadAllText(path), path),
+    OptionsSource.Text([new("size", "0x80"), new("output:kind", "console")], "command line"));
+```
+
+- A section merges member by member, and a dictionary entry by entry. Every other value, a list too, is replaced whole. `null` is a value, so it replaces the value below it.
+- A required member, `[RequiredWhen]` and `[RequiredAnyOf]` are judged on the merged result, so a member that only a flag sets counts as set.
+- Each error names the source its value is in: `command line: 'size' has the text "big", which isn't a whole number or a "0x" hex string.`
+- `OptionsSource.Json` takes the text, the UTF-8 bytes or a `JsonElement` of a document.
+- `OptionsSource.Text` takes colon keys from the root with text values, as a command line gives them. Each text is converted by the member its key reaches.
+- `OptionsSource.Object` takes the members of an instance that are set, which are the ones that aren't `null` and aren't an empty list or dictionary.
+
+### Several types in one document
+
+`OptionsReader.Read(types, source, overrides)` reads several options types that share the root object, such as the parts of a plugin, and returns a value of each in the order of the types. Each type takes the root keys it declares, and a root key that none of the types declares is an error. `OptionsSchemaExporter.Export(types, title)` exports the schema of such a document.
+
+```cs
+var result = OptionsReader.Read([typeof(PluginSettings), typeof(EngineSettings)], OptionsSource.Json(File.ReadAllText(path), path));
+```
 
 ### Schema export
 
-`OptionsSchemaExporter.Export` writes the JSON schema of an options type from the same contract the binder uses, so the schema and the binder never disagree about which keys exist:
+`OptionsSchemaExporter.Export<T>` writes the JSON schema of the documents `OptionsReader.Read<T>` reads, from the same contract the reader checks against:
 
 ```cs
-var schema = OptionsSchemaExporter.Export(typeof(Settings), "Widget settings", allowColonKeys: true);
+var schema = OptionsSchemaExporter.Export<Settings>("Widget settings");
 
 File.WriteAllText("settings.schema.json", schema.ToJsonString());
 ```
 
-The schema states the rules the validator checks: the spellings of each enum, both spellings of an `int`, the required options and the rules of the marks. A `[Description]` on a member becomes its `description`. A document points its editor at the file with `"$schema"`.
+Every document the reader takes validates against the schema, colon keys included. A `[Description]` on a member or a type becomes its `description`. A document points its editor at the file with `"$schema"`.
 
 ## License
 

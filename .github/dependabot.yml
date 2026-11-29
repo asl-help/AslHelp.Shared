@@ -35,3 +35,5 @@ updates:
       - dependency-name: System.Memory
       # Keeps System.Text.Json at the version LiveSplit ships, because a plugin in LiveSplit gets the copy LiveSplit loaded.
       - dependency-name: System.Text.Json
+      # Keeps JsonSchema.Net at 8.0.5, the last version under the MIT license. Later versions add a maintenance fee.
+      - dependency-name: JsonSchema.Net

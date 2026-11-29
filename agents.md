@@ -14,6 +14,8 @@ just check
 
 The `net4.8.1` tests only run on Windows. `just test` and `just check` run the options tests a third time, against the `netstandard2.0` asset of AslHelp.Options, because that's the asset AslHelp.Engines compiles against.
 
+`test/AslHelp.Options.Tests/expected/corpus.txt` has the kind, path, position and message of every error in the options corpus, and every run compares against it. The `.schema.json` files next to it have the exported schemas of 2 fixture types. When a case, a message or a schema changes on purpose, the failing run writes the new text into the test output folder, as `corpus.actual.txt` or under the name of the schema file. Check it, then copy it over the expected file.
+
 ## Layout
 
 The repo builds 3 packages, 1 project each:
@@ -30,6 +32,7 @@ AslHelp.Options references AslHelp.Results. Apart from that, the projects don't 
 - `readme.md`, `changelog.md` and this file change in the same commit as the code they describe.
 - Text a user reads goes in the project's `SR.resx`, sorted by key. Keep each generated class in the namespace named after its project, such as `AslHelp.Results.SR`, because ILRepack renames a second `SR` with the same full name and its lookup then fails.
 - `System.Memory` and `System.Text.Json` stay at the versions the master branch of LiveSplit ships, because a plugin in LiveSplit gets the copies LiveSplit loaded. Dependabot skips both, so raise them by hand when LiveSplit does.
+- JsonSchema.Net stays at 8.0.5, the last version under the MIT license, and Dependabot skips it. Only the options tests use it, to check that every document the reader takes validates against the exported schema.
 - Every asl-help library declares an error as a `sealed record` that derives from `ResultError`, with a private constructor that takes the message and a static factory method for each case, named after the case. Only an error that a per-tick path creates keeps its values in fields and formats its message when something reads it. The factories of an internal error type get a `<summary>` with one sentence and nothing more. A `file` case record gets no doc comment.
 - A `<param>` or `<typeparam>` can stay on one line while that line fits in the maximum line length of `.editorconfig`. Every other doc comment tag, such as `<summary>`, `<remarks>`, `<returns>`, `<value>` and `<exception>`, puts its opening tag, its text and its closing tag on lines of their own, however short the text is. The text is indented by 4 spaces after `///`.
 - Commit subjects are lowercase and imperative, with no body and no trailers.

@@ -1,0 +1,456 @@
+Int_Number | ok
+Int_WholeFraction | ok
+Int_Exponent | ok
+Int_ScaledFraction | ok
+Int_NegativeZero | ok
+Int_Fraction | InvalidNumber | i32 | 1,8 | 'i32' must be a whole number, not 1.5.
+Int_TinyFraction | InvalidNumber | i32 | 1,8 | 'i32' must be a whole number, not 1e-400.
+Int_HugeExponent | OutOfRange | i32 | 1,8 | 'i32' must be between -2147483648 and 2147483647, not 1e400.
+Int_Hex | ok
+Int_HexEitherDigitCase | ok
+Int_NegativeHex | ok
+Int_HexUpperPrefix | InvalidNumber | i32 | 1,8 | 'i32' has the text "0X40", which isn't a "0x" hex string.
+Int_HexNoDigits | InvalidNumber | i32 | 1,8 | 'i32' has the text "0x", which isn't a "0x" hex string.
+Int_HexBadDigit | InvalidNumber | i32 | 1,8 | 'i32' has the text "0x1G", which isn't a "0x" hex string.
+Int_HexPadded | InvalidNumber | i32 | 1,8 | 'i32' has the text " 0x1", which isn't a "0x" hex string.
+Int_HexEmpty | InvalidNumber | i32 | 1,8 | 'i32' has the text "", which isn't a "0x" hex string.
+Int_HexDecimal | InvalidNumber | i32 | 1,8 | 'i32' has the text "64", which isn't a "0x" hex string.
+Int_HexPastSigned | OutOfRange | i32 | 1,8 | 'i32' must be between -2147483648 and 2147483647, not 0xFFFFFFFF.
+Int_Hex17Digits | OutOfRange | u64 | 1,8 | 'u64' must be between 0 and 18446744073709551615, not 0x10000000000000000.
+Width_i8_Min | ok
+Width_i8_Max | ok
+Width_i8_BelowMin | OutOfRange | i8 | 1,7 | 'i8' must be between -128 and 127, not -129.
+Width_i8_AboveMax | OutOfRange | i8 | 1,7 | 'i8' must be between -128 and 127, not 128.
+Int_Wrong_String_i8 | InvalidNumber | i8 | 1,7 | 'i8' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_i8 | TypeMismatch | i8 | 1,7 | 'i8' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_i8 | TypeMismatch | i8 | 1,7 | 'i8' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_i8 | TypeMismatch | i8 | 1,7 | 'i8' must be a whole number or a "0x" hex string, not an object.
+Width_u8_Min | ok
+Width_u8_Max | ok
+Width_u8_BelowMin | OutOfRange | u8 | 1,7 | 'u8' must be between 0 and 255, not -1.
+Width_u8_AboveMax | OutOfRange | u8 | 1,7 | 'u8' must be between 0 and 255, not 256.
+Int_Wrong_String_u8 | InvalidNumber | u8 | 1,7 | 'u8' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_u8 | TypeMismatch | u8 | 1,7 | 'u8' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_u8 | TypeMismatch | u8 | 1,7 | 'u8' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_u8 | TypeMismatch | u8 | 1,7 | 'u8' must be a whole number or a "0x" hex string, not an object.
+Width_i16_Min | ok
+Width_i16_Max | ok
+Width_i16_BelowMin | OutOfRange | i16 | 1,8 | 'i16' must be between -32768 and 32767, not -32769.
+Width_i16_AboveMax | OutOfRange | i16 | 1,8 | 'i16' must be between -32768 and 32767, not 32768.
+Int_Wrong_String_i16 | InvalidNumber | i16 | 1,8 | 'i16' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_i16 | TypeMismatch | i16 | 1,8 | 'i16' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_i16 | TypeMismatch | i16 | 1,8 | 'i16' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_i16 | TypeMismatch | i16 | 1,8 | 'i16' must be a whole number or a "0x" hex string, not an object.
+Width_u16_Min | ok
+Width_u16_Max | ok
+Width_u16_BelowMin | OutOfRange | u16 | 1,8 | 'u16' must be between 0 and 65535, not -1.
+Width_u16_AboveMax | OutOfRange | u16 | 1,8 | 'u16' must be between 0 and 65535, not 65536.
+Int_Wrong_String_u16 | InvalidNumber | u16 | 1,8 | 'u16' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_u16 | TypeMismatch | u16 | 1,8 | 'u16' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_u16 | TypeMismatch | u16 | 1,8 | 'u16' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_u16 | TypeMismatch | u16 | 1,8 | 'u16' must be a whole number or a "0x" hex string, not an object.
+Width_i32_Min | ok
+Width_i32_Max | ok
+Width_i32_BelowMin | OutOfRange | i32 | 1,8 | 'i32' must be between -2147483648 and 2147483647, not -2147483649.
+Width_i32_AboveMax | OutOfRange | i32 | 1,8 | 'i32' must be between -2147483648 and 2147483647, not 2147483648.
+Int_Wrong_String_i32 | InvalidNumber | i32 | 1,8 | 'i32' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_i32 | TypeMismatch | i32 | 1,8 | 'i32' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_i32 | TypeMismatch | i32 | 1,8 | 'i32' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_i32 | TypeMismatch | i32 | 1,8 | 'i32' must be a whole number or a "0x" hex string, not an object.
+Width_u32_Min | ok
+Width_u32_Max | ok
+Width_u32_BelowMin | OutOfRange | u32 | 1,8 | 'u32' must be between 0 and 4294967295, not -1.
+Width_u32_AboveMax | OutOfRange | u32 | 1,8 | 'u32' must be between 0 and 4294967295, not 4294967296.
+Int_Wrong_String_u32 | InvalidNumber | u32 | 1,8 | 'u32' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_u32 | TypeMismatch | u32 | 1,8 | 'u32' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_u32 | TypeMismatch | u32 | 1,8 | 'u32' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_u32 | TypeMismatch | u32 | 1,8 | 'u32' must be a whole number or a "0x" hex string, not an object.
+Width_i64_Min | ok
+Width_i64_Max | ok
+Width_i64_BelowMin | OutOfRange | i64 | 1,8 | 'i64' must be between -9223372036854775808 and 9223372036854775807, not -9223372036854775809.
+Width_i64_AboveMax | OutOfRange | i64 | 1,8 | 'i64' must be between -9223372036854775808 and 9223372036854775807, not 9223372036854775808.
+Int_Wrong_String_i64 | InvalidNumber | i64 | 1,8 | 'i64' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_i64 | TypeMismatch | i64 | 1,8 | 'i64' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_i64 | TypeMismatch | i64 | 1,8 | 'i64' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_i64 | TypeMismatch | i64 | 1,8 | 'i64' must be a whole number or a "0x" hex string, not an object.
+Width_u64_Min | ok
+Width_u64_Max | ok
+Width_u64_BelowMin | OutOfRange | u64 | 1,8 | 'u64' must be between 0 and 18446744073709551615, not -1.
+Width_u64_AboveMax | OutOfRange | u64 | 1,8 | 'u64' must be between 0 and 18446744073709551615, not 18446744073709551616.
+Int_Wrong_String_u64 | InvalidNumber | u64 | 1,8 | 'u64' has the text "x", which isn't a "0x" hex string.
+Int_Wrong_Bool_u64 | TypeMismatch | u64 | 1,8 | 'u64' must be a whole number or a "0x" hex string, not a boolean.
+Int_Wrong_Array_u64 | TypeMismatch | u64 | 1,8 | 'u64' must be a whole number or a "0x" hex string, not a list.
+Int_Wrong_Object_u64 | TypeMismatch | u64 | 1,8 | 'u64' must be a whole number or a "0x" hex string, not an object.
+Unsigned_NegativeHex | InvalidNumber | u32 | 1,8 | 'u32' has the text "-0x1", which isn't a "0x" hex string.
+Unsigned_NegativeZeroHex | InvalidNumber | u8 | 1,7 | 'u8' has the text "-0x0", which isn't a "0x" hex string.
+Unsigned_NegativeNumber | OutOfRange | u16 | 1,8 | 'u16' must be between 0 and 65535, not -1.
+NInt_PastProcessWidth | ok
+NUInt_Hex | ok
+Int_Null | NullNotAllowed | i32 | 1,8 | 'i32' can't be null.
+IntNullable_Null | ok
+Double_Number | ok
+Double_Exponent | ok
+Double_NegativeExponent | ok
+Double_Hex | TypeMismatch | ratio | 1,10 | 'ratio' must be a number, not a string.
+Double_Bool | TypeMismatch | ratio | 1,10 | 'ratio' must be a number, not a boolean.
+DoubleNullable_Null | ok
+Double_Max | ok
+Double_Infinite | OutOfRange | ratio | 1,10 | 'ratio' must be between -1.7976931348623157E+308 and 1.7976931348623157E+308, not 1e400.
+Double_String | TypeMismatch | ratio | 1,10 | 'ratio' must be a number, not a string.
+Double_NaNString | TypeMismatch | ratio | 1,10 | 'ratio' must be a number, not a string.
+Float_PastMax | OutOfRange | single | 1,11 | 'single' must be between -3.4028235E+38 and 3.4028235E+38, not 1e40.
+Float_Max | ok
+Float_MaxAsDotNetWritesIt | ok
+Float_MaxAsDotNetFrameworkWritesIt | ok
+Float_ReadsAsTheMidpointToInfinity | OutOfRange | single | 1,11 | 'single' must be between -3.4028235E+38 and 3.4028235E+38, not 3.4028235677973366E+38.
+Float_RoundsToInfinity | OutOfRange | single | 1,11 | 'single' must be between -3.4028235E+38 and 3.4028235E+38, not 340282356779733661637539395458142568448.
+Double_PastMaxRoundingDown | OutOfRange | ratio | 1,10 | 'ratio' must be between -1.7976931348623157E+308 and 1.7976931348623157E+308, not 1.7976931348623158E+308.
+Decimal_PastMaxRoundingDown | OutOfRange | money | 1,10 | 'money' must be between -79228162514264337593543950335 and 79228162514264337593543950335, not 79228162514264337593543950335.4.
+Decimal_Max | ok
+Decimal_PastMax | OutOfRange | money | 1,10 | 'money' must be between -79228162514264337593543950335 and 79228162514264337593543950335, not 1e30.
+Decimal_Precise | ok
+Bool_True | ok
+Bool_String | TypeMismatch | enabled | 1,12 | 'enabled' must be true or false, not a string.
+Bool_Number | TypeMismatch | enabled | 1,12 | 'enabled' must be true or false, not a number.
+Bool_Null | NullNotAllowed | enabled | 1,12 | 'enabled' can't be null.
+BoolNullable_Null | ok
+Decimal_String | TypeMismatch | money | 1,10 | 'money' must be a number, not a string.
+Float_Array | TypeMismatch | single | 1,11 | 'single' must be a number, not a list.
+String_Text | ok
+String_Number | TypeMismatch | name | 1,9 | 'name' must be a string, not a number.
+String_Null | NullNotAllowed | name | 1,9 | 'name' can't be null.
+StringNullable_Null | ok
+String_Empty | ok
+String_Bool | TypeMismatch | name | 1,9 | 'name' must be a string, not a boolean.
+String_Object | TypeMismatch | name | 1,9 | 'name' must be a string, not an object.
+String_Surrogates | ok
+Leaf_DateTime_Good | ok
+Leaf_DateTime_Bad | InvalidValue | when | 1,9 | 'when' must be a date and time.
+Leaf_DateTime_DateOnly | ok
+Leaf_DateTime_Offset | ok
+Leaf_DateTime_Space | InvalidValue | when | 1,9 | 'when' must be a date and time.
+Leaf_DateTime_Hour24 | InvalidValue | when | 1,9 | 'when' must be a date and time.
+Leaf_DateTime_PastItsDays | InvalidValue | when | 1,9 | 'when' must be a date and time.
+Leaf_Guid_Good | ok
+Leaf_Guid_Bad | InvalidValue | id | 1,7 | 'id' must be a GUID.
+Leaf_Uri_Good | ok
+Leaf_TimeSpan_Good | ok
+Leaf_TimeSpan_Bad | InvalidValue | span | 1,9 | 'span' must be a time span.
+Leaf_Version_Good | ok
+Leaf_Version_Bad | InvalidValue | version | 1,12 | 'version' must be a version.
+Leaf_Bytes_Good | ok
+Leaf_Bytes_Bad | InvalidValue | bytes | 1,10 | 'bytes' must be Base64 text.
+Leaf_Char_Good | ok
+Leaf_Char_Bad | InvalidValue | letter | 1,11 | 'letter' must be a single character.
+Leaf_Number_Bad | InvalidValue | id | 1,7 | 'id' must be a GUID.
+Leaf_TimeSpan_ShortParts | InvalidValue | span | 1,9 | 'span' must be a time span.
+Leaf_TimeSpan_DaysOnly | InvalidValue | span | 1,9 | 'span' must be a time span.
+Leaf_TimeSpan_PastItsHours | InvalidValue | span | 1,9 | 'span' must be a time span.
+Leaf_Version_Sign | InvalidValue | version | 1,12 | 'version' must be a version.
+Leaf_Version_Space | InvalidValue | version | 1,12 | 'version' must be a version.
+Leaf_Bytes_Space | InvalidValue | bytes | 1,10 | 'bytes' must be Base64 text.
+Leaf_Bytes_NoPadding | InvalidValue | bytes | 1,10 | 'bytes' must be Base64 text.
+Leaf_Bytes_UnusedBitsSet | InvalidValue | bytes | 1,10 | 'bytes' must be Base64 text.
+Leaf_Bytes_UnusedBitsSetBeforeOnePad | InvalidValue | bytes | 1,10 | 'bytes' must be Base64 text.
+Leaf_Uri_Relative | ok
+Leaf_Char_TwoUnits | InvalidValue | letter | 1,11 | 'letter' must be a single character.
+Leaf_Char_Empty | InvalidValue | letter | 1,11 | 'letter' must be a single character.
+Leaf_Guid_Braces | InvalidValue | id | 1,7 | 'id' must be a GUID.
+Converter_Good | ok
+Converter_OwnMessage | InvalidValue | converted | 1,14 | my own message
+Converter_DefaultException | InvalidValue | converted | 1,14 | 'converted' has a value that its type doesn't take.
+Empty_MissingRequired | MissingRequired | size | 1,1 | 'size' is required.
+Required_ValueType_Present | ok
+CtorParameter_Missing | MissingRequired | a | 1,1 | 'a' is required.
+CtorParameter_DefaultUsed | ok
+SetsRequiredMembers_Missing | ok
+Null_IntoNonNullable_Int | NullNotAllowed | size | 1,9 | 'size' can't be null.
+Null_IntoNonNullable_Section | NullNotAllowed | output | 1,20 | 'output' can't be null.
+Null_IntoNonNullable_List | NullNotAllowed | versions | 1,22 | 'versions' can't be null.
+Null_IntoNonNullable_Dictionary | NullNotAllowed | named | 1,19 | 'named' can't be null.
+Null_IntoNonNullable_Enum | NullNotAllowed | level | 1,10 | 'level' can't be null.
+Null_IntoNullable_Enum | ok
+Unknown_Root | UnknownKey | sise | 1,2 | 'sise' isn't an option. Options: level, size, output, versions, named, any.
+Unknown_Nested | UnknownKey | output.knd | 1,21 | 'output.knd' isn't an option. Options of 'output': kind, path.
+Unknown_InListItem | UnknownKey | versions[0].hsh | 1,50 | 'versions[0].hsh' isn't an option. Options of 'versions[0]': hash, memorySize, version.
+Unknown_InListItem | MissingRequired | versions[0] | 1,23 | 'versions[0]' requires one of hash, memorySize.
+Unknown_InDictionaryValue | UnknownKey | named.a.hsh | 1,54 | 'named.a.hsh' isn't an option. Options of 'named.a': hash, memorySize, version.
+Unknown_WrongCase | UnknownKey | Size | 1,2 | 'Size' isn't an option. Options: level, size, output, versions, named, any.
+Unknown_WrongCase | MissingRequired | size | 1,1 | 'size' is required.
+Unknown_ComputedMember | UnknownKey | count | 1,2 | 'count' isn't an option. Options: section, numbers, map, preset.
+Unknown_GetterOnlyArray | UnknownKey | fixed | 1,2 | 'fixed' isn't an option. Options: section, numbers, map, preset.
+Unknown_ReplacedGetterOnly | UnknownKey | replaced | 1,2 | 'replaced' isn't an option. Options: section, numbers, map, preset.
+DuplicateKey_Root | DuplicateKey | size | 1,11 | 'size' is set twice.
+DuplicateKey_EscapedSpelling | DuplicateKey | size | 1,11 | 'size' is set twice.
+DuplicateKey_Nested | DuplicateKey | output.path | 1,46 | 'output.path' is set twice.
+DuplicateKey_InUntypedValue | DuplicateKey | any.a | 1,24 | 'any.a' is set twice.
+GetterOnlySection_Fills | ok
+GetterOnlyList_AddsAfterItsItems | ok
+GetterOnlyDictionary_Fills | ok
+GetterOnlyDictionary_ReplacesAnEntryItStartsWith | ok
+GetterOnlySection_Null | NullNotAllowed | section | 1,12 | 'section' can't be null.
+SettableList_ReplacesItsDefault | ok
+Struct_Root | ok
+Record_Root | ok
+Open_UnknownKeyIsKept | ok
+Skipping_UnknownKeyIsDropped | ok
+Skipping_DuplicateUnknownKey | DuplicateKey | zz | 1,9 | 'zz' is set twice.
+Skipping_DuplicateKeyInADroppedValue | DuplicateKey | zz.a | 1,14 | 'zz.a' is set twice.
+Order_KeyErrorAfterAValueError | InvalidNumber | size | 1,9 | 'size' has the text "x", which isn't a "0x" hex string.
+Order_KeyErrorAfterAValueError | UnknownKey | zz | 2,1 | 'zz' isn't an option. Options: level, size, output, versions, named, any.
+Order_InAListItem | TypeMismatch | versions[0].version | 1,34 | 'versions[0].version' must be a string, not a number.
+Order_InAListItem | UnknownKey | versions[0].zz | 1,36 | 'versions[0].zz' isn't an option. Options of 'versions[0]': hash, memorySize, version.
+Order_InAListItem | MissingRequired | versions[0] | 1,23 | 'versions[0]' requires one of hash, memorySize.
+Untyped_Values | ok
+Untyped_Null | ok
+Untyped_NullIntoAnElement | NullNotAllowed | element | 1,12 | 'element' can't be null.
+Untyped_NullItem | NullNotAllowed | items[0] | 1,11 | 'items[0]' can't be null.
+Converter_Null | NullNotAllowed | mode | 1,9 | 'mode' can't be null.
+Node_Object_TakesAnObject | ok
+Node_Object_Number | TypeMismatch | obj | 1,8 | 'obj' must be an object, not a number.
+Node_Array_Object | TypeMismatch | arr | 1,8 | 'arr' must be a list, not an object.
+Node_Value_Array | TypeMismatch | val | 1,8 | 'val' must be a string, a number, true or false, not a list.
+RecursiveType_ThreeLevels | ok
+RecursiveType_ErrorDeepInside | TypeMismatch | child.kids[1].child.name | 1,39 | 'child.kids[1].child.name' must be a string, not a number.
+Schema_Key_AtRoot | ok
+Schema_Key_NotAString | TypeMismatch | $schema | 1,12 | '$schema' must be a string, not a number.
+Schema_Key_Nested | UnknownKey | output.$schema | 1,21 | 'output.$schema' isn't an option. Options of 'output': kind, path.
+Root_Null | NullNotAllowed |  | 1,1 | The document can't be null.
+Root_Array | TypeMismatch |  | 1,1 | The document must be an object, not a list.
+Root_Scalar | TypeMismatch |  | 1,1 | The document must be an object, not a number.
+RootList_Type | ok
+RootNullableStruct_Null | ok
+Required_Nullable_Null | ok
+JsonRequired_Missing | MissingRequired | count | 1,1 | 'count' is required.
+Required_BothMissing_InDeclarationOrder | MissingRequired | name | 1,1 | 'name' is required.
+Required_BothMissing_InDeclarationOrder | MissingRequired | count | 1,1 | 'count' is required.
+CtorParameter_Null | NullNotAllowed | a | 1,6 | 'a' can't be null.
+Renamed_Key | ok
+Renamed_OldKey | UnknownKey | renamed | 1,2 | 'renamed' isn't an option. Options: renamed-key, hidden, init, point, plain, field.
+Included_Field | ok
+PrivateSetter_Included | ok
+InitOnly | ok
+Struct_Member | ok
+Struct_Member_Null | NullNotAllowed | point | 1,10 | 'point' can't be null.
+Unknown_IgnoredMember | UnknownKey | ignored | 1,2 | 'ignored' isn't an option. Options: renamed-key, hidden, init, point, plain, field.
+Unknown_GetterOnlyScalar | UnknownKey | fixed | 1,2 | 'fixed' isn't an option. Options: renamed-key, hidden, init, point, plain, field.
+NestedTypeWithoutAnyMark_IsChecked | UnknownKey | plain.b | 1,11 | 'plain.b' isn't an option. Options of 'plain': a.
+NestedTypeWithoutAnyMark_ValueChecked | InvalidNumber | plain.a | 1,15 | 'plain.a' has the text "x", which isn't a "0x" hex string.
+Unknown_TwoInOneObject_BothReported | UnknownKey | a | 1,11 | 'a' isn't an option. Options: level, size, output, versions, named, any.
+Unknown_TwoInOneObject_BothReported | UnknownKey | b | 1,17 | 'b' isn't an option. Options: level, size, output, versions, named, any.
+Section_NotAnObject | TypeMismatch | output | 1,20 | 'output' must be an object, not a list.
+Open_DuplicateUnknownKey | DuplicateKey | zz | 1,9 | 'zz' is set twice.
+Depth_SixtyFive | TooDeep | value[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0] | 1,73 | 'value[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0]' nests deeper than 64 levels.
+List_Items | ok
+List_NotAnArray | TypeMismatch | names | 1,10 | 'names' must be a list, not an object.
+List_ItemWrongType | TypeMismatch | names[1] | 1,15 | 'names[1]' must be a string, not a number.
+List_NullItem_Reference | NullNotAllowed | names[1] | 1,15 | 'names[1]' can't be null.
+List_NullItem_NullableValue | ok
+NestedLists_ItemError | InvalidNumber | grid[1][0] | 1,15 | 'grid[1][0]' has the text "x", which isn't a "0x" hex string.
+Array_Member | ok
+Set_RepeatedItem_TakenOnce | ok
+Set_ItemError_UsesTheDocumentIndex | InvalidNumber | set[2] | 1,13 | 'set[2]' has the text "x", which isn't a "0x" hex string.
+Dictionary_NullValue | ok
+InterfaceList_Settable | ok
+Dictionary_KeyWithDot | TypeMismatch | settings["a.b"] | 1,20 | 'settings["a.b"]' must be a string, not a number.
+Dictionary_KeyWithColon | TypeMismatch | settings["C:\\Games"] | 1,26 | 'settings["C:\\Games"]' must be a string, not a number.
+Dictionary_KeyOfDigits | TypeMismatch | settings["80"] | 1,19 | 'settings["80"]' must be a string, not a number.
+Key_Int_Decimal | ok
+Key_Int_Hex | ok
+Key_Int_Bad | InvalidNumber | ports.http | 1,11 | 'ports' has the key "http", which must be a whole number or a "0x" hex string.
+Key_Int_PastRange | OutOfRange | ports["4294967296"] | 1,11 | 'ports["4294967296"]' must be between -2147483648 and 2147483647, not 4294967296.
+Key_Int_TwoSpellings | DuplicateKey | ports.0x1 | 1,19 | 'ports.0x1' is set twice.
+Key_ULong_Max | ok
+Key_Enum_Name | ok
+Key_Enum_Alias | ok
+Key_Enum_OtherCase | ok
+Key_Enum_Unknown | UnknownChoice | levels.verbose | 1,12 | 'levels.verbose' must be one of trace, debug, information, debug-game, info, not "verbose".
+Key_Enum_NameAndAlias | DuplicateKey | levels.info | 1,28 | 'levels.info' is set twice.
+DictionaryOfLists_ItemError | InvalidNumber | map.a[2] | 1,18 | 'map.a[2]' has the text "x", which isn't a "0x" hex string.
+List_Empty | ok
+List_String | TypeMismatch | names | 1,10 | 'names' must be a list, not a string.
+Dictionary_Entries | ok
+Dictionary_NotAnObject | TypeMismatch | counts | 1,11 | 'counts' must be an object, not a list.
+Dictionary_DuplicateKey | DuplicateKey | counts.a | 1,18 | 'counts.a' is set twice.
+Dictionary_KeyWithBracket | TypeMismatch | settings["a[0]"] | 1,21 | 'settings["a[0]"]' must be a string, not a number.
+Dictionary_KeyWithQuote | TypeMismatch | settings["a\"b"] | 1,21 | 'settings["a\"b"]' must be a string, not a number.
+Key_Int_Fraction | InvalidNumber | ports["1.5"] | 1,11 | 'ports' has the key "1.5", which must be a whole number or a "0x" hex string.
+Key_Int_UpperHexPrefix | InvalidNumber | ports.0X10 | 1,11 | 'ports' has the key "0X10", which must be a whole number or a "0x" hex string.
+Key_Int_NegativeHex | ok
+Key_ULong_Negative | InvalidNumber | big.-0x1 | 1,9 | 'big' has the key "-0x1", which must be a whole number or a "0x" hex string.
+NestedLists_InnerNotAList | TypeMismatch | grid[1] | 1,14 | 'grid[1]' must be a list, not a number.
+Choice_Name | ok
+Choice_KebabName | ok
+Choice_Alias | ok
+Choice_UpperCase | ok
+Choice_MixedCase | ok
+Choice_AliasOtherCase | ok
+Choice_PascalName | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "DebugGame".
+Choice_NonAsciiLetter_Exact | ok
+Choice_NonAsciiLetter_OtherCase | UnknownChoice | umlaut | 1,11 | 'umlaut' must be one of über, not "ÜBER".
+Choice_Unknown | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "verbose".
+Choice_Number | TypeMismatch | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not a number.
+Choice_NumericString | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "3".
+ChoiceNullable_Null | ok
+Choice_MemberNameAttribute | ok
+Choice_TwoCapitals | ok
+Choice_ByteBacked | ok
+Flags_Array | ok
+Flags_Empty | ok
+Flags_Repeated | ok
+Flags_NamedCombination | ok
+Flags_ItemOtherCase | ok
+Flags_SingleString | TypeMismatch | sinks | 1,10 | 'sinks' must be a list of names, not a string.
+Flags_UnknownItem | UnknownChoice | sinks[1] | 1,18 | 'sinks[1]' must be one of none, console, file, both, pipe, not "disk".
+Flags_NullItem | TypeMismatch | sinks[0] | 1,11 | 'sinks[0]' must be one of none, console, file, both, pipe, not null.
+Choice_WithOwnConverter | ok
+ForeignAlias_Binds | ok
+ForeignAlias_NameStillBinds | ok
+ForeignAlias_NotOnTheUnmarkedOption | UnknownChoice | plain | 1,10 | 'plain' must be one of sunday, monday, tuesday, wednesday, thursday, friday, saturday, not "mon".
+ForeignAlias_OnNullable | ok
+ForeignAlias_OnListItems | ok
+ForeignAlias_OnDictionaryKey | ok
+ForeignAlias_OnARecordParameter | ok
+ForeignAlias_AddsToTheEnumsOwn | ok
+ForeignAlias_EnumsOwnStillBinds | ok
+ForeignAlias_UnknownOnListItem | UnknownChoice | days[1] | 1,16 | 'days[1]' must be one of sunday, monday, tuesday, wednesday, thursday, friday, saturday, mon, not "tue".
+ForeignAlias_UnknownDictionaryKey | UnknownChoice | byDay.tue | 1,11 | 'byDay.tue' must be one of sunday, monday, tuesday, wednesday, thursday, friday, saturday, mon, not "tue".
+Choice_Empty | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "".
+Choice_Padded | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not " trace".
+Choice_Array | TypeMismatch | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not a list.
+Flags_Number | TypeMismatch | sinks | 1,10 | 'sinks' must be a list of names, not a number.
+Flags_NumberItem | TypeMismatch | sinks[0] | 1,11 | 'sinks[0]' must be one of none, console, file, both, pipe, not a number.
+Choice_ByteBacked_OtherCase | ok
+Choice_WithOwnConverter_Bad | InvalidValue | owned | 1,10 | 'owned' has a value that its type doesn't take.
+Colon_OneLevel | ok
+Colon_TwoLevels | ok
+Colon_InAListItem | ok
+Colon_IntoDictionary_RestIsTheKey | ok
+Colon_DictionaryKeyStaysWhole | ok
+Colon_SectionBothWays_SpelledFirst | ColonKeyConflict | output | 1,23 | 'output' is set as a section and also through 'output:kind'.
+Colon_SectionBothWays_ColonFirst | ColonKeyConflict | output | 1,11 | 'output' is set as a section and also through 'output:kind'.
+Colon_SectionNullAndColon | ColonKeyConflict | output | 1,25 | 'output' is set as a section and also through 'output:kind'.
+Colon_LeafTwice | DuplicateKey | output.kind | 1,35 | 'output.kind' is set twice.
+Colon_ThroughScalar | InvalidColonKey | ["size:x"] | 1,2 | The key 'size:x' reaches into 'size', which isn't a section.
+Colon_ThroughList | InvalidColonKey | ["versions:0"] | 1,11 | The key 'versions:0' reaches into 'versions', which isn't a section.
+Colon_ThroughUntyped | InvalidColonKey | ["any:a"] | 1,11 | The key 'any:a' reaches into 'any', which isn't a section.
+Colon_EmptyName_Start | InvalidColonKey | [":a"] | 1,11 | The key ':a' has an empty name.
+Colon_EmptyName_End | InvalidColonKey | ["output:"] | 1,11 | The key 'output:' has an empty name.
+Colon_EmptyName_Middle | InvalidColonKey | ["output::kind"] | 1,11 | The key 'output::kind' has an empty name.
+Colon_UnknownFirstName | UnknownKey | outptu | 1,11 | 'outptu' isn't an option. Options: level, size, output, versions, named, any.
+Colon_UnknownLastName | UnknownKey | output.knd | 1,11 | 'output.knd' isn't an option. Options of 'output': kind, path.
+Colon_WrongCase | UnknownKey | Output | 1,11 | 'Output' isn't an option. Options: level, size, output, versions, named, any.
+Colon_InOpenObject_UnknownStaysWhole | ok
+Colon_InOpenObject_UnknownWithEmptyNameStaysWhole | ok
+Colon_InOpenObject_UnknownInAClosedSection | UnknownKey | inner.zz | 1,2 | 'inner.zz' isn't an option. Options of 'inner': a.
+Colon_InOpenObject_EmptyNameAfterAMember | InvalidColonKey | ["inner::a"] | 1,2 | The key 'inner::a' has an empty name.
+Colon_InOpenObject_IntoAScalar | InvalidColonKey | ["a:x"] | 1,2 | The key 'a:x' reaches into 'a', which isn't a section.
+Colon_UnknownFirstNameWithEmptyName | UnknownKey | zz | 1,11 | 'zz' isn't an option. Options: level, size, output, versions, named, any.
+Colon_IntoDictionary_RestWithEmptyNames | ok
+Colon_IntoDictionary_EmptyRest | InvalidColonKey | ["settings:"] | 1,2 | The key 'settings:' has an empty name.
+Colon_SectionMissingItsRequired | MissingRequired | output.path | 1,11 | 'output.path' is required when 'output.kind' is "file".
+RecursiveType_ColonOnce | ok
+RecursiveType_ColonReenters | InvalidColonKey | ["child:child:name"] | 1,2 | The key 'child:child:name' enters 'child' a second time. Spell the section out instead.
+Colon_ValueError_PathIsExpanded | UnknownChoice | output.kind | 1,25 | 'output.kind' must be one of console, file, not "disk".
+Colon_InsideASection | ok
+Colon_InADictionaryValue | ok
+Colon_InAListItemSection | ok
+Colon_TwoLevelsOfSections | ok
+Colon_TwoLevels_ConflictInside | ColonKeyConflict | holder.output | 1,2 | 'holder.output' is set as a section and also through 'holder:output:kind'.
+Colon_ThroughConverterMember | InvalidColonKey | ["converted:x"] | 1,2 | The key 'converted:x' reaches into 'converted', which isn't a section.
+Colon_ThroughLeaf | InvalidColonKey | ["when:x"] | 1,2 | The key 'when:x' reaches into 'when', which isn't a section.
+Colon_InOpenObject_KnownExpands | ok
+Colon_RequiredSectionSet | ok
+Colon_RequiredSectionMissing | MissingRequired | output | 1,1 | 'output' is required.
+Colon_SectionOfAnyOfMissingItsRequired | MissingRequired | holder.entry.version | 1,2 | 'holder.entry.version' is required.
+Colon_AnyOfThroughColons | MissingRequired | holder.entry | 1,2 | 'holder.entry' requires one of hash, memorySize.
+Colon_AnyOfThroughColons_Set | ok
+Colon_IntoDictionary_KeyTwice | DuplicateKey | settings.a | 1,19 | 'settings.a' is set twice.
+Colon_IntoDictionary_IntKeyChecked | InvalidNumber | ports.http | 1,2 | 'ports' has the key "http", which must be a whole number or a "0x" hex string.
+Colon_SeventySegments | InvalidColonKey | ["child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child"] | 1,2 | The key 'child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child' enters 'child' a second time. Spell the section out instead.
+Pattern_Match | ok
+Pattern_Mismatch | PatternMismatch | hash | 1,21 | 'hash' must match [0-9a-f]+.
+Pattern_TrailingLineBreak | PatternMismatch | hash | 1,21 | 'hash' must match [0-9a-f]+.
+Pattern_OnListItems | PatternMismatch | hashes[1] | 1,29 | 'hashes[1]' must match [0-9a-f]+.
+Pattern_Null | ok
+Range_Inside | ok
+Range_AtBounds | ok
+Range_Below | OutOfRange | size | 1,21 | 'size' must be between 1 and 10, not 0.
+Range_Hex | OutOfRange | size | 1,21 | 'size' must be between 1 and 10, not 0x0.
+Range_OnDouble | OutOfRange | ratio | 1,22 | 'ratio' must be between 0.1 and 2.5, not 2.6.
+StringLength_Inside | ok
+StringLength_TooLong | InvalidLength | name | 1,21 | 'name' must have 1 to 4 characters, not 5.
+StringLength_TooShort | InvalidLength | name | 1,21 | 'name' must have 1 to 4 characters, not 0.
+StringLength_CountsCodePoints | ok
+MinLength_List | InvalidLength | items | 1,22 | 'items' must have at least 1 item, not 0.
+MaxLength_List | InvalidLength | items | 1,22 | 'items' must have at most 3 items, not 4.
+Required_Missing | MissingRequired | title | 1,1 | 'title' is required.
+Required_Null | MissingRequired | title | 1,10 | 'title' is required.
+Required_EmptyString | MissingRequired | title | 1,10 | 'title' can't be empty.
+Required_SpacesOnly | MissingRequired | title | 1,10 | 'title' can't be empty.
+Required_NonBreakingSpace | ok
+RequiredWhen_Fires | MissingRequired | output.path | 1,20 | 'output.path' is required when 'output.kind' is "file".
+RequiredWhen_OtherValue | ok
+RequiredWhen_DeciderOtherCase_Fires | MissingRequired | output.path | 1,20 | 'output.path' is required when 'output.kind' is "file".
+RequiredWhen_DeciderMissing_DefaultDoesNot | ok
+RequiredWhen_TargetNull | MissingRequired | output.path | 1,42 | 'output.path' is required when 'output.kind' is "file".
+AnyOf_OneSet | ok
+AnyOf_NoneSet | MissingRequired | versions[0] | 1,23 | 'versions[0]' requires one of hash, memorySize.
+AnyOf_OnlyNulls | MissingRequired | versions[0] | 1,23 | 'versions[0]' requires one of hash, memorySize.
+AnyOf_InDictionaryValue | MissingRequired | named.a | 1,24 | 'named.a' requires one of hash, memorySize.
+Custom_Valid | ok
+Custom_Invalid | InvalidValue | even | 1,21 | 'even' must be even.
+Custom_NotRunOnABadValue | InvalidNumber | even | 1,21 | 'even' has the text "x", which isn't a "0x" hex string.
+Custom_NotRunOnNull | ok
+Custom_EveryShape_NotRunWhenAbsent | ok
+Custom_OnADictionary | InvalidValue | map | 1,8 | 'map' is refused.
+Custom_OnASection | InvalidValue | inner | 1,10 | 'inner' is refused.
+Custom_OnASectionThroughColonKeys | InvalidValue | inner | 1,2 | 'inner' is refused.
+Custom_OnAStruct | InvalidValue | point | 1,10 | 'point' is refused.
+Custom_OnAList | InvalidValue | list | 1,9 | 'list' is refused.
+Custom_NotRunOnABadSection | InvalidNumber | inner.a | 1,15 | 'inner.a' has the text "x", which isn't a "0x" hex string.
+Pattern_MustCoverTheValue | ok
+Pattern_AsciiDigits | ok
+Pattern_NonAsciiDigit | PatternMismatch | digits | 1,11 | 'digits' must match \d+.
+Pattern_CustomErrorMessage | PatternMismatch | lower | 1,10 | 'lower' must be lowercase.
+Pattern_Timeout_IsItsOwnKind | PatternTimeout | slow | 1,9 | 'slow' took too long to match (x+x+)+y.
+Range_Above | OutOfRange | size | 1,21 | 'size' must be between 1 and 10, not 11.
+Range_OnULongMax | OutOfRange | wide | 1,9 | 'wide' must be between 1 and 10, not 18446744073709551615.
+Range_OnULong_Inside | ok
+Range_OnNInt | OutOfRange | nativeSize | 1,15 | 'nativeSize' must be between 1 and 10, not 0.
+Range_OnDecimal_Inside | ok
+Range_OnDecimal_Above | OutOfRange | money | 1,10 | 'money' must be between 0.5 and 1.5, not 1.51.
+Range_OnDecimal_PastItsPrecisionBelowTheBound | OutOfRange | money | 1,10 | 'money' must be between 0.5 and 1.5, not 0.49999999999999999999999999999.
+Range_DoubleBoundsOnDecimal_TakeTheirOwnText | ok
+Range_DoubleBoundsOnDecimal_AtTheMaximum | ok
+Range_DoubleBoundsOnDecimal_JustAbove | OutOfRange | money | 1,10 | 'money' must be between 0.1 and 0.3, not 0.30000000000000001.
+Range_Double_JustBelowRoundingUp | OutOfRange | ratio | 1,10 | 'ratio' must be between 1.5 and 2.5, not 1.4999999999999999.
+Range_InfiniteMinimum_IsOpen | ok
+Range_InfiniteMinimum_KeepsTheMaximum | OutOfRange | atMost | 1,11 | 'atMost' must be at most 5, not 6.
+Range_UpToDoubleMax | ok
+Range_UpToDoubleMax_Negative | OutOfRange | notNegative | 1,16 | 'notNegative' must be between 0 and 1.7976931348623157E+308, not -1.
+Default_DoubleMax | ok
+Range_OnListItems | OutOfRange | sizes[1] | 1,13 | 'sizes[1]' must be between 1 and 10, not 11.
+Range_OnListItems | OutOfRange | sizes[2] | 1,16 | 'sizes[2]' must be between 1 and 10, not 0.
+MinLength_String | InvalidLength | code | 1,9 | 'code' must have at least 2 characters, not 1.
+MaxLength_String | InvalidLength | code | 1,9 | 'code' must have at most 3 characters, not 4.
+MinLength_String_Inside | ok
+MinLength_Dictionary | InvalidLength | tags | 1,9 | 'tags' must have at least 1 entry, not 0.
+MinLength_Set | InvalidLength | ids | 1,8 | 'ids' must have at least 1 item, not 0.
+MinLength_Dictionary_ThroughColonKeys | ok
+Required_AllowEmptyStrings | ok
+Required_AllowEmptyStrings_Missing | MissingRequired | note | 1,1 | 'note' is required.
+RequiredWhen_Alias | MissingRequired | a | 1,1 | 'a' is required when 'mode' is "information".
+RequiredWhen_Alias_Set | ok
+RequiredWhen_BoolDecider | MissingRequired | b | 1,1 | 'b' is required when 'flag' is true.
+RequiredWhen_BoolDecider_False | ok
+RequiredWhen_StringDecider | MissingRequired | c | 1,1 | 'c' is required when 'kind' is "x".
+RequiredWhen_StringDecider_OtherCase | ok
+RequiredWhen_DeciderNull | ok
+RequiredWhen_DeciderMissing_DefaultFires | MissingRequired | path | 1,1 | 'path' is required when 'kind' is "file".
+RequiredWhen_DeciderSet_OtherValue | ok
+RequiredWhen_InListItem | MissingRequired | items[1].output.path | 1,24 | 'items[1].output.path' is required when 'items[1].output.kind' is "file".
+AnyOf_ValueTypeMembers | ok
+AnyOf_ValueTypeMembers_NoneSet | MissingRequired |  | 1,1 | The document requires one of a, b.
+ParameterAttribute_OnARecord | OutOfRange | size | 1,9 | 'size' must be between 1 and 10, not 0.
+InheritedAttribute_OnAnOverride | OutOfRange | size | 1,9 | 'size' must be between 1 and 10, not 0.

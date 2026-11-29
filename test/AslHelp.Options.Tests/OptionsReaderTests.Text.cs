@@ -1,0 +1,256 @@
+using AslHelp.Options.Errors;
+using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace AslHelp.Options.Tests;
+
+public partial class OptionsReaderTests
+{
+    // A string member takes the text as it is, also text that looks like null or has quotes.
+    [TestCase("null")]
+    [TestCase("\"q\"")]
+    [TestCase("")]
+    public void Text_String_AsIs(string text)
+    {
+        Assert.That(FromText<Tool>(("output", text)).Unwrap().Output, Is.EqualTo(text));
+    }
+
+    // An integer takes a number in any JSON form or a hex string.
+    [TestCase("58", 58)]
+    [TestCase("0x3A", 58)]
+    [TestCase("1e2", 100)]
+    public void Text_Int_Reads(string text, int expected)
+    {
+        Assert.That(FromText<Tool>(("output", "x"), ("size", text)).Unwrap().Size, Is.EqualTo(expected));
+    }
+
+    // An integer in quotes, past its range or of another kind fails with the kind a document gets.
+    [TestCase("\"58\"", OptionsErrorKind.InvalidNumber)]
+    [TestCase("5000", OptionsErrorKind.OutOfRange)]
+    [TestCase("4294967296", OptionsErrorKind.OutOfRange)]
+    [TestCase("big", OptionsErrorKind.InvalidNumber)]
+    public void Text_Int_Fails(string text, OptionsErrorKind kind)
+    {
+        Assert.That(TextErrors<Tool>(("output", "x"), ("size", text)), Is.EqualTo([(kind, "size")]));
+    }
+
+    // A double takes only the number grammar of JSON.
+    [Test]
+    public void Text_Double()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("ratio", "1.5")).Unwrap().Ratio, Is.EqualTo(1.5));
+            Assert.That(TextErrors<Tool>(("output", "x"), ("ratio", "1,5")), Is.EqualTo([(OptionsErrorKind.InvalidNumber, "ratio")]));
+            Assert.That(TextErrors<Tool>(("output", "x"), ("ratio", "NaN")), Is.EqualTo([(OptionsErrorKind.InvalidNumber, "ratio")]));
+        }
+    }
+
+    // A bool takes true or false, exactly.
+    [Test]
+    public void Text_Bool()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("enabled", "true")).Unwrap().Enabled, Is.True);
+            Assert.That(FromText<Tool>(("output", "x"), ("enabled", "false")).Unwrap().Enabled, Is.False);
+            Assert.That(TextErrors<Tool>(("output", "x"), ("enabled", "yes")), Is.EqualTo([(OptionsErrorKind.TypeMismatch, "enabled")]));
+            Assert.That(TextErrors<Tool>(("output", "x"), ("enabled", "True")), Is.EqualTo([(OptionsErrorKind.TypeMismatch, "enabled")]));
+        }
+    }
+
+    // An enum takes a name or an alias in any letter case.
+    [Test]
+    public void Text_Choice()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("mode", "debug-game")).Unwrap().Mode, Is.EqualTo(Mode.DebugGame));
+            Assert.That(FromText<Tool>(("output", "x"), ("mode", "INFO")).Unwrap().Mode, Is.EqualTo(Mode.Information));
+            Assert.That(TextErrors<Tool>(("output", "x"), ("mode", "verbose")), Is.EqualTo([(OptionsErrorKind.UnknownChoice, "mode")]));
+        }
+    }
+
+    // A flags enum and a list of scalars take the key once per item, and replace the base list.
+    [Test]
+    public void Text_RepeatedKey_IsTheItems()
+    {
+        var tool = OptionsReader.Read<Tool>(
+            OptionsSource.Json("""{"output":"x","profiles":["base"]}""", "settings.jsonc"),
+            OptionsSource.Text([new("profiles", "a"), new("profiles", "b"), new("sinks", "console"), new("sinks", "pipe")], "command line")).Unwrap();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(tool.Profiles, Is.EqualTo(["a", "b"]));
+            Assert.That(tool.Sinks, Is.EqualTo(Sinks.Console | Sinks.Pipe));
+        }
+    }
+
+    // 1 pair is 1 item, and an item's error has its index.
+    [Test]
+    public void Text_List_OnceIsOneItem_AndErrorsHaveTheIndex()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("profiles", "a,b")).Unwrap().Profiles, Is.EqualTo(["a,b"]));
+            Assert.That(
+                TextErrors<Tool>(("output", "x"), ("sinks", "file"), ("sinks", "disk")),
+                Is.EqualTo([(OptionsErrorKind.UnknownChoice, "sinks[1]")]));
+        }
+    }
+
+    // Any other member given twice is set twice.
+    [Test]
+    public void Text_Scalar_Twice()
+    {
+        Assert.That(TextErrors<Tool>(("output", "a"), ("output", "b")), Is.EqualTo([(OptionsErrorKind.DuplicateKey, "output")]));
+    }
+
+    // A colon key reaches into a section or a dictionary.
+    [Test]
+    public void Text_ColonKeys()
+    {
+        var tool = FromText<Tool>(("output", "x"), ("log:level", "debug"), ("named:a", """{"version":"1","memorySize":2}""")).Unwrap();
+
+        Assert.That((tool.Log.Level, tool.Named["a"].MemorySize), Is.EqualTo(((Mode?)Mode.Debug, (int?)2)));
+    }
+
+    // A list index isn't a colon key.
+    [Test]
+    public void Text_ListIndexKey_IsInvalid()
+    {
+        Assert.That(
+            TextErrors<Tool>(("output", "x"), ("versions:0:hash", "a")),
+            Is.EqualTo([(OptionsErrorKind.InvalidColonKey, "[\"versions:0:hash\"]")]));
+    }
+
+    // A section or a list of sections takes JSON text, and bad JSON is a Syntax error at the member's path.
+    [Test]
+    public void Text_JsonText()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("log", """{"path":"p"}""")).Unwrap().Log.Path, Is.EqualTo("p"));
+            Assert.That(
+                FromText<Tool>(("output", "x"), ("versions", """[{"version":"1","memorySize":1}]""")).Unwrap().Versions,
+                Has.Count.EqualTo(1));
+            Assert.That(TextErrors<Tool>(("output", "x"), ("log", "{nope")), Is.EqualTo([(OptionsErrorKind.Syntax, "log")]));
+        }
+    }
+
+    // A leaf type takes the text as a JSON string.
+    [Test]
+    public void Text_Guid()
+    {
+        Assert.That(
+            FromText<Tool>(("output", "x"), ("id", "6f9619ff-8b86-d011-b42d-00cf4fc964ff")).Unwrap().Id,
+            Is.EqualTo(new Guid("6f9619ff-8b86-d011-b42d-00cf4fc964ff")));
+    }
+
+    // A null value in a pair is a JSON null, while the text "null" is text.
+    [Test]
+    public void Text_NullValue_IsJsonNull()
+    {
+        var tool = OptionsReader.Read<Tool>(
+            OptionsSource.Json("""{"output":"x","size":5}""", "settings.jsonc"),
+            OptionsSource.Text([new("size", null)], "command line")).Unwrap();
+
+        Assert.That(tool.Size, Is.Null);
+    }
+
+    // An unknown key and a key in the wrong case fail as in a document.
+    [Test]
+    public void Text_UnknownAndWrongCaseKeys()
+    {
+        Assert.That(
+            TextErrors<Tool>(("output", "x"), ("sise", "1"), ("Size", "1")),
+            Is.EqualTo([(OptionsErrorKind.UnknownKey, "sise"), (OptionsErrorKind.UnknownKey, "Size")]));
+    }
+
+    // A scalar given as text has the kind, path and message of its JSON form.
+    [TestCase("i32", "1.5", "1.5")]
+    [TestCase("u8", "256", "256")]
+    [TestCase("single", "1e40", "1e40")]
+    [TestCase("money", "1e30", "1e30")]
+    public void Text_Messages_EqualTheJsonOnes(string key, string text, string json)
+    {
+        var fromJson = ((OptionsErrors)OptionsReader.Read<Scalars>($$"""{"{{key}}":{{json}}}""", "x").UnwrapErr()).Errors.Single();
+        var fromText = ((OptionsErrors)OptionsReader.Read<Scalars>(OptionsSource.Text([new(key, text)], "x")).UnwrapErr()).Errors.Single();
+
+        Assert.That((fromText.Kind, fromText.Path, fromText.Message), Is.EqualTo((fromJson.Kind, fromJson.Path, fromJson.Message)));
+    }
+
+    // A text that isn't the JSON a scalar takes has an error about the text, not about a JSON string.
+    [TestCase("i32", "0X40", OptionsErrorKind.InvalidNumber, "'i32' has the text \"0X40\", which isn't a whole number or a \"0x\" hex string.")]
+    [TestCase("u32", "+58", OptionsErrorKind.InvalidNumber, "'u32' has the text \"+58\", which isn't a whole number or a \"0x\" hex string.")]
+    [TestCase("ratio", "1,5", OptionsErrorKind.InvalidNumber, "'ratio' has the text \"1,5\", which isn't a number.")]
+    [TestCase("money", "NaN", OptionsErrorKind.InvalidNumber, "'money' has the text \"NaN\", which isn't a number.")]
+    [TestCase("enabled", "yes", OptionsErrorKind.TypeMismatch, "'enabled' must be true or false, not \"yes\".")]
+    public void Text_Messages_TalkAboutTheText(string key, string text, OptionsErrorKind kind, string message)
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<Scalars>(OptionsSource.Text([new(key, text)], "x")).UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Kind, error.Message), Is.EqualTo((kind, message)));
+    }
+
+    // A null value in the pair is null for any member, a list and a flags enum included.
+    [Test]
+    public void Text_NullValue_IsNullForAListAndFlags()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TextErrors<Tool>(("output", "x"), ("profiles", null)), Is.EqualTo([(OptionsErrorKind.NullNotAllowed, "profiles")]));
+            Assert.That(TextErrors<Tool>(("output", "x"), ("sinks", null)), Is.EqualTo([(OptionsErrorKind.NullNotAllowed, "sinks")]));
+            Assert.That(FromText<Flags>(("output", "x"), ("profiles", null)).Unwrap().Profiles, Is.Null);
+        }
+    }
+
+    // Half of a surrogate pair in a key or a text is the error the same escape is in a document.
+    [Test]
+    public void Text_UnpairedSurrogate_IsSyntax()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                TextErrors<Tool>(("output", "a\ud800")),
+                Is.EqualTo([(OptionsErrorKind.Syntax, "output"), (OptionsErrorKind.MissingRequired, "output")]));
+            Assert.That(TextErrors<Tool>(("output", "x"), ("\udc00", "y")), Is.EqualTo([(OptionsErrorKind.Syntax, "")]));
+        }
+    }
+
+    // Text converts the same under the Turkish culture.
+    [Test]
+    [SetCulture("tr-TR")]
+    public void Text_UnderTurkishCulture_Same()
+    {
+        Assert.That(FromText<Tool>(("output", "x"), ("mode", "INFO"), ("ratio", "1.5")).Unwrap().Ratio, Is.EqualTo(1.5));
+    }
+
+    // JSON text of a pair that escapes half a surrogate pair or nests too deep gets the error a document gets for it.
+    [Test]
+    public void Text_JsonTextWithAnUnpairedSurrogateOrTooDeep_IsAnError()
+    {
+        string deep = new string('[', 5000) + new string(']', 5000);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                TextErrors<Widget>(("size", "1"), ("output", """{"path":"\ud800"}""")),
+                Is.EqualTo([(OptionsErrorKind.Syntax, "output.path")]));
+            Assert.That(TextErrors<Widget>(("size", "1"), ("any", deep)).Select(static error => error.Kind), Is.EqualTo([OptionsErrorKind.TooDeep]));
+        }
+    }
+
+    private static Result<T> FromText<T>(params (string Key, string? Text)[] pairs)
+    {
+        return OptionsReader.Read<T>(
+            OptionsSource.Text([.. pairs.Select(static pair => new KeyValuePair<string, string?>(pair.Key, pair.Text))], "command line"));
+    }
+
+    private static (OptionsErrorKind Kind, string Path)[] TextErrors<T>(params (string Key, string? Text)[] pairs)
+    {
+        return [.. ((OptionsErrors)FromText<T>(pairs).UnwrapErr()).Errors.Select(static error => (error.Kind, error.Path))];
+    }
+}

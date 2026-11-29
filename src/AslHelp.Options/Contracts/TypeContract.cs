@@ -1,0 +1,377 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
+
+namespace AslHelp.Options.Contracts;
+
+/// <summary>
+///     What a document may write for 1 .NET type, built once from the System.Text.Json metadata of the type.
+/// </summary>
+/// <remarks>
+///     A contract describes the type without <see langword="null"/>. Whether a value can be <see langword="null"/> is a
+///     property of the member, item or root that has the value.
+/// </remarks>
+internal abstract class TypeContract
+{
+    private protected TypeContract(Type type)
+    {
+        Type = type;
+    }
+
+    public Type Type { get; }
+
+    /// <summary>
+    ///     Returns the contract with the aliases an option adds to the enum in its type, or <see langword="null"/> when
+    ///     its type has no enum.
+    /// </summary>
+    public virtual TypeContract? WithOptionAliases(
+        IReadOnlyList<ChoiceAliasAttribute> aliases,
+        string optionLabel)
+    {
+        return null;
+    }
+}
+
+/// <summary>
+///     A section: a JSON object whose keys are the options of a .NET type.
+/// </summary>
+internal sealed class ObjectContract : TypeContract
+{
+    private readonly Dictionary<string, MemberContract> _membersByKey = [with(StringComparer.Ordinal)];
+
+    public ObjectContract(
+        Type type,
+        JsonTypeInfo? typeInfo) : base(type)
+    {
+        TypeInfo = typeInfo;
+    }
+
+    /// <summary>
+    ///     The members that a document has to set at least one of, from <see cref="RequiredAnyOfAttribute"/>.
+    /// </summary>
+    public IReadOnlyList<MemberContract> AnyOf { get; private set; } = [];
+
+    /// <summary>
+    ///     The groups of members that a document has to set at least one of: one per type, since the root of several
+    ///     types has the groups of each.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<MemberContract>> AnyOfGroups { get; private set; } = [];
+
+    public string? Description { get; private set; }
+
+    /// <summary>
+    ///     Whether an unknown key is no error: it goes into the extension data or is dropped.
+    /// </summary>
+    public bool IsOpen => KeepsUnknownKeys || DropsUnknownKeys;
+
+    /// <summary>
+    ///     Whether an unknown key goes into the <c>[JsonExtensionData]</c> member.
+    /// </summary>
+    public bool KeepsUnknownKeys { get; private set; }
+
+    /// <summary>
+    ///     Whether an unknown key is dropped, because the type is marked <c>[JsonUnmappedMemberHandling(Skip)]</c>.
+    /// </summary>
+    public bool DropsUnknownKeys { get; private set; }
+
+    /// <summary>
+    ///     The keys of the members joined by commas, in declaration order, for the message of an unknown key.
+    /// </summary>
+    public string KeyList { get; private set; } = "";
+
+    /// <summary>
+    ///     The members in declaration order.
+    /// </summary>
+    public IReadOnlyList<MemberContract> Members { get; private set; } = [];
+
+    /// <summary>
+    ///     The metadata of the type, or <see langword="null"/> for the root of several types.
+    /// </summary>
+    public JsonTypeInfo? TypeInfo { get; }
+
+    /// <summary>
+    ///     Returns the root object of several types, which has the members and the rules of each.
+    /// </summary>
+    public static ObjectContract Combine(IReadOnlyList<ObjectContract> parts)
+    {
+        ObjectContract combined = new(typeof(object), typeInfo: null);
+        combined.Complete(
+            [.. parts.SelectMany(static part => part.Members)],
+            [],
+            description: null,
+            keepsUnknownKeys: false,
+            dropsUnknownKeys: false);
+        combined.AnyOfGroups = [.. parts.SelectMany(static part => part.AnyOfGroups)];
+
+        return combined;
+    }
+
+    public bool TryGetMember(
+        string key,
+        out MemberContract member)
+    {
+        return _membersByKey.TryGetValue(key, out member!);
+    }
+
+    // Fills the contract after its members were built, which may have needed this contract for a recursive type.
+    internal void Complete(
+        IReadOnlyList<MemberContract> members,
+        IReadOnlyList<MemberContract> anyOf,
+        string? description,
+        bool keepsUnknownKeys,
+        bool dropsUnknownKeys)
+    {
+        Members = members;
+        AnyOf = anyOf;
+        AnyOfGroups = anyOf.Count > 0 ? [anyOf] : [];
+        Description = description;
+        KeepsUnknownKeys = keepsUnknownKeys;
+        DropsUnknownKeys = dropsUnknownKeys;
+        KeyList = string.Join(", ", members.Select(static member => member.Key));
+
+        foreach (var member in members)
+        {
+            _membersByKey.Add(member.Key, member);
+        }
+    }
+}
+
+/// <summary>
+///     A list or a dictionary, which is built before its items, so an item type can reach the collection again.
+/// </summary>
+internal abstract class CollectionContract(Type type) : TypeContract(type)
+{
+    /// <summary>
+    ///     Whether the items reach this collection again, as in <c>class Node : List&lt;Node&gt;</c>.
+    /// </summary>
+    public bool IsRecursive { get; internal set; }
+
+    /// <summary>
+    ///     Whether the contract of the items is set.
+    /// </summary>
+    public abstract bool IsComplete { get; }
+}
+
+/// <summary>
+///     A JSON array: an array, a list, a set or another collection that System.Text.Json fills item by item.
+/// </summary>
+internal sealed class ListContract(Type type) : CollectionContract(type)
+{
+    public override bool IsComplete => Item is not null;
+
+    public TypeContract Item { get; private set; } = null!;
+
+    /// <summary>
+    ///     Whether an item may be <see langword="null"/>, which only a <see cref="Nullable{T}"/> item type allows.
+    /// </summary>
+    public bool ItemIsNullable { get; private set; }
+
+    public override TypeContract? WithOptionAliases(
+        IReadOnlyList<ChoiceAliasAttribute> aliases,
+        string optionLabel)
+    {
+        // The items of a recursive list are lists again, so no enum is ever reached.
+        if (IsRecursive || Item.WithOptionAliases(aliases, optionLabel) is not { } item)
+        {
+            return null;
+        }
+
+        ListContract list = new(Type);
+        list.Complete(item, ItemIsNullable);
+
+        return list;
+    }
+
+    internal void Complete(
+        TypeContract item,
+        bool itemIsNullable)
+    {
+        Item = item;
+        ItemIsNullable = itemIsNullable;
+    }
+}
+
+/// <summary>
+///     A JSON object whose keys are the keys of a dictionary, never split at a colon.
+/// </summary>
+/// <param name="type">The dictionary type.</param>
+/// <param name="key">
+///     The contract of the key: a <see cref="StringContract"/>, an <see cref="IntegerContract"/> or a <see cref="ChoiceContract"/>.
+/// </param>
+internal sealed class DictionaryContract(
+    Type type,
+    TypeContract key) : CollectionContract(type)
+{
+    public override bool IsComplete => Value is not null;
+
+    public TypeContract Key { get; } = key;
+
+    public TypeContract Value { get; private set; } = null!;
+
+    public bool ValueIsNullable { get; private set; }
+
+    public override TypeContract? WithOptionAliases(
+        IReadOnlyList<ChoiceAliasAttribute> aliases,
+        string optionLabel)
+    {
+        // The values of a recursive dictionary reach it again, so its aliases can't be copied into a new contract.
+        if (IsRecursive)
+        {
+            return null;
+        }
+
+        var key = Key.WithOptionAliases(aliases, optionLabel);
+        var value = Value.WithOptionAliases(aliases, optionLabel);
+
+        if (key is null && value is null)
+        {
+            return null;
+        }
+
+        DictionaryContract dictionary = new(Type, key ?? Key);
+        dictionary.Complete(value ?? Value, ValueIsNullable);
+
+        return dictionary;
+    }
+
+    internal void Complete(
+        TypeContract value,
+        bool valueIsNullable)
+    {
+        Value = value;
+        ValueIsNullable = valueIsNullable;
+    }
+}
+
+/// <summary>
+///     An integer type, from <see cref="sbyte"/> to <see cref="ulong"/>, <see cref="nint"/> and <see cref="nuint"/>.
+/// </summary>
+internal sealed class IntegerContract(
+    Type type,
+    long minimum,
+    ulong maximum) : TypeContract(type)
+{
+    public bool IsSigned => Minimum < 0;
+
+    public ulong Maximum { get; } = maximum;
+
+    public long Minimum { get; } = minimum;
+}
+
+/// <summary>
+///     A <see cref="double"/> or a <see cref="float"/>.
+/// </summary>
+internal sealed class FloatContract(
+    Type type,
+    bool isSingle) : TypeContract(type)
+{
+    public bool IsSingle { get; } = isSingle;
+}
+
+internal sealed class DecimalContract() : TypeContract(typeof(decimal));
+
+internal sealed class BoolContract() : TypeContract(typeof(bool));
+
+internal sealed class StringContract() : TypeContract(typeof(string));
+
+/// <summary>
+///     An enum without a converter of its own, read by its names and aliases.
+/// </summary>
+internal sealed class ChoiceContract(
+    Type type,
+    ChoiceNames names) : TypeContract(type)
+{
+    public ChoiceNames Names { get; } = names;
+
+    public override TypeContract? WithOptionAliases(
+        IReadOnlyList<ChoiceAliasAttribute> aliases,
+        string optionLabel)
+    {
+        return new ChoiceContract(Type, Names.WithOptionAliases(aliases, optionLabel));
+    }
+}
+
+/// <summary>
+///     An untyped value: <see cref="object"/>, <see cref="System.Text.Json.JsonElement"/> or a <see cref="System.Text.Json.Nodes.JsonNode"/>.
+/// </summary>
+/// <param name="type">The type of the value.</param>
+/// <param name="kind">
+///     The kinds of JSON value the type takes. <see cref="System.Text.Json.Nodes.JsonObject"/>,
+///     <see cref="System.Text.Json.Nodes.JsonArray"/> and <see cref="System.Text.Json.Nodes.JsonValue"/> each take
+///     fewer kinds than <see cref="System.Text.Json.Nodes.JsonNode"/>.
+/// </param>
+internal sealed class AnyContract(
+    Type type,
+    AnyKind kind) : TypeContract(type)
+{
+    public AnyKind Kind { get; } = kind;
+}
+
+/// <summary>
+///     The kinds of JSON value an <see cref="AnyContract"/> takes.
+/// </summary>
+internal enum AnyKind
+{
+    /// <summary>
+    ///     Every kind.
+    /// </summary>
+    Any,
+
+    /// <summary>
+    ///     Only an object.
+    /// </summary>
+    Object,
+
+    /// <summary>
+    ///     Only an array.
+    /// </summary>
+    Array,
+
+    /// <summary>
+    ///     A string, a number, <see langword="true"/> or <see langword="false"/>.
+    /// </summary>
+    Value,
+}
+
+/// <summary>
+///     A value that System.Text.Json reads itself, through a built-in converter or one the author declares.
+/// </summary>
+/// <param name="type">The type of the value.</param>
+/// <param name="valueTypeInfo">The metadata that reads the value, with the author's converter when there is one.</param>
+/// <param name="form">What the value has to look like, or <see langword="null"/> for a converter of the author.</param>
+internal sealed class LeafContract(
+    Type type,
+    JsonTypeInfo valueTypeInfo,
+    LeafForm? form) : TypeContract(type)
+{
+    public LeafForm? Form { get; } = form;
+
+    public bool HasAuthorConverter => Form is null;
+
+    public JsonTypeInfo ValueTypeInfo { get; } = valueTypeInfo;
+}
+
+/// <summary>
+///     What the string of a type that System.Text.Json reads itself has to look like, in the reader and in the schema.
+/// </summary>
+/// <param name="Expected">What the value has to be in a message, such as <c>a date and time</c>.</param>
+/// <param name="Pattern">
+///     The pattern the whole string has to match, read the same way by .NET and by JavaScript, or
+///     <see langword="null"/> when <paramref name="Format"/> describes the string.
+/// </param>
+/// <param name="Format">The JSON Schema <c>format</c>, or <see langword="null"/>.</param>
+/// <param name="ContentEncoding">The JSON Schema <c>contentEncoding</c>, or <see langword="null"/>.</param>
+/// <remarks>
+///     The pattern is checked before System.Text.Json reads the value, so both the reader and the schema refuse a
+///     string that System.Text.Json reads differently on .NET and on .NET Framework, such as Base64 text with spaces.
+/// </remarks>
+internal sealed record LeafForm(
+    string Expected,
+    string? Pattern,
+    string? Format,
+    string? ContentEncoding = null)
+{
+    public Regex? Regex { get; } = Pattern is null ? null : new($"^(?:{Pattern})\\z", RegexOptions.ECMAScript | RegexOptions.CultureInvariant);
+}

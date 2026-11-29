@@ -8,7 +8,9 @@ Arguments:
   <input>  The settings document to read. [default: inputs/settings.jsonc]
 
 Options:
-  --schema        Print the JSON schema of the settings instead of reading a document.
-  -?, -h, --help  Show help and usage information
-  --version       Show version information
+  --schema                     Print the JSON schema of the settings instead of reading a document.
+  --size <size>                Overrides the size in the document.
+  --output:kind <output:kind>  Overrides the output kind in the document.
+  -?, -h, --help               Show help and usage information
+  --version                    Show version information
 

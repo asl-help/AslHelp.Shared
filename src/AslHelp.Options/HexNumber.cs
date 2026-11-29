@@ -1,132 +1,119 @@
+using AslHelp.Options.Reading;
 using System;
-using System.Globalization;
 using System.Text.Json;
 
 namespace AslHelp.Options;
 
 /// <summary>
-///     Provides methods that read a 32-bit integer written as a JSON number or as a <c>"0x"</c> hex string.
+///     Provides methods that read an integer written as a JSON number or as a <c>"0x"</c> hex string.
 /// </summary>
 /// <remarks>
 ///     JSON has no hex literal, so a document writes a hex value as a string such as <c>"0x4D0"</c> or <c>"-0x10"</c>.
-///     Both spellings take the range of <see cref="int"/>, so a hex value past <c>0x7FFFFFFF</c> fails instead of
-///     reading as a negative number.
+///     The prefix has to be lowercase, while the digits can be in either case. A hex value takes the same range as a
+///     number, so a value past the range fails instead of wrapping around to a negative number.
 /// </remarks>
 public static class HexNumber
 {
-    private const string Prefix = "0x";
-
     /// <summary>
-    ///     Converts a <c>"0x"</c> hex string to the integer it spells.
+    ///     Converts the text of a whole number or of a <c>"0x"</c> hex string to the integer it stands for, as a text
+    ///     value of <see cref="OptionsSource.Text"/> for an integer option is read.
     /// </summary>
-    /// <param name="text">The text to convert, such as <c>"0x4D0"</c> or <c>"-0x10"</c>.</param>
-    /// <param name="label">The name of the value in an error, such as <c>"The offset 'size'"</c>.</param>
+    /// <param name="text">The text to convert, such as <c>1232</c>, <c>0x4D0</c> or <c>-0x10</c>.</param>
+    /// <param name="value">
+    ///     When this method returns, the integer that <paramref name="text"/> stands for, if the conversion succeeded;
+    ///     otherwise, 0.
+    /// </param>
     /// <returns>
-    ///     The integer <paramref name="text"/> spells.
+    ///     <see langword="true"/> if <paramref name="text"/> is a JSON number with a whole value, such as <c>16</c> or
+    ///     <c>1.6e1</c>, or a hex string, within the range of <see cref="long"/>; otherwise, <see langword="false"/>,
+    ///     also when <paramref name="text"/> is <see langword="null"/>.
     /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="text"/> or <paramref name="label"/> is <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="JsonException">
-    ///     <paramref name="text"/> isn't a <c>"0x"</c> hex string.
-    ///     <para>-or-</para>
-    ///     <paramref name="text"/> is outside the range of <see cref="int"/>.
-    /// </exception>
-    public static int Parse(string text, string label)
+    public static bool TryParse(
+        string? text,
+        out long value)
     {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(label);
+        if (text is null)
+        {
+            value = 0;
+            return false;
+        }
 
-        return TryParse(text, out int value, out bool isOutOfRange)
-            ? value
-            : throw new JsonException(isOutOfRange ? SR.FormatHexNumberOutOfRange(label, text) : SR.FormatHexNumberInvalid(label, text));
+        var span = text.AsSpan();
+        bool isHex = span.StartsWith("0x".AsSpan(), StringComparison.Ordinal) || span.StartsWith("-0x".AsSpan(), StringComparison.Ordinal);
+
+        return isHex ? TryParseHex(text, out value) : TryParseNumber(span, out value);
     }
 
     /// <summary>
-    ///     Converts a JSON number or a <c>"0x"</c> hex string to the integer it spells.
+    ///     Converts a JSON number or a <c>"0x"</c> hex string to the integer it stands for.
     /// </summary>
     /// <param name="element">The element to convert.</param>
-    /// <param name="label">The name of the value in an error, such as <c>"The offset 'size'"</c>.</param>
+    /// <param name="value">
+    ///     When this method returns, the integer that <paramref name="element"/> stands for, if the conversion
+    ///     succeeded; otherwise, 0.
+    /// </param>
     /// <returns>
-    ///     The integer <paramref name="element"/> spells.
+    ///     <see langword="true"/> if <paramref name="element"/> is a number with a whole value, such as <c>16</c> or
+    ///     <c>1.6e1</c>, or a hex string, within the range of <see cref="long"/>; otherwise, <see langword="false"/>.
     /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="label"/> is <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="JsonException">
-    ///     <paramref name="element"/> is neither a number nor a <c>"0x"</c> hex string.
-    ///     <para>-or-</para>
-    ///     <paramref name="element"/> is a number with a fractional part.
-    ///     <para>-or-</para>
-    ///     <paramref name="element"/> is outside the range of <see cref="int"/>.
-    /// </exception>
-    public static int Parse(JsonElement element, string label)
+    public static bool TryParse(
+        JsonElement element,
+        out long value)
     {
-        ArgumentNullException.ThrowIfNull(label);
-
-        return element.ValueKind switch
+        switch (element.ValueKind)
         {
-            JsonValueKind.Number => element.TryGetInt32(out int number)
-                ? number
-                : throw new JsonException(IsFraction(element)
-                    ? SR.FormatHexNumberNotWhole(label, element.GetRawText())
-                    : SR.FormatHexNumberOutOfRange(label, element.GetRawText())),
-            JsonValueKind.String => Parse(element.GetString()!, label),
-            _ => throw new JsonException(SR.FormatHexNumberNotANumberOrString(label)),
-        };
-    }
-
-    // Checks whether a JSON number that doesn't read as an int has a fractional part, which tells a value such as 1.5
-    // apart from a whole number past the range of int. A number too large for a decimal is whole.
-    internal static bool IsFraction(JsonElement number)
-    {
-        return number.TryGetDecimal(out decimal value) && IsFraction(value);
-    }
-
-    internal static bool IsFraction(decimal number)
-    {
-        return decimal.Truncate(number) != number;
-    }
-
-    // Accepts exactly what the schema allows, which is `^-?0x[a-fA-F0-9]+$`.
-    internal static bool TryParse(string text, out int value, out bool isOutOfRange)
-    {
-        value = 0;
-        isOutOfRange = false;
-
-        bool isNegative = text.StartsWith('-', StringComparison.Ordinal);
-        int start = isNegative ? 1 : 0;
-
-        if (string.CompareOrdinal(text, start, Prefix, 0, Prefix.Length) != 0
-            || text.Length == start + Prefix.Length
-            || !IsHex(text, start + Prefix.Length))
-        {
-            return false;
-        }
-
-        // Reads into a long and checks the range, so a value past the range of int fails instead of wrapping.
-        if (!long.TryParse(text[(start + Prefix.Length)..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long magnitude)
-            || magnitude < 0
-            || (isNegative ? -magnitude : magnitude) is < int.MinValue or > int.MaxValue)
-        {
-            isOutOfRange = true;
-            return false;
-        }
-
-        value = (int)(isNegative ? -magnitude : magnitude);
-        return true;
-    }
-
-    private static bool IsHex(string text, int start)
-    {
-        for (int i = start; i < text.Length; i++)
-        {
-            if (!Uri.IsHexDigit(text[i]))
+            case JsonValueKind.Number:
             {
+                return TryParseNumber(element.GetRawText().AsSpan(), out value);
+            }
+            case JsonValueKind.String:
+            {
+                return TryParseHex(ReadString(element), out value);
+            }
+            default:
+            {
+                value = 0;
                 return false;
             }
         }
+    }
 
-        return true;
+    // A string with an escape of an unpaired surrogate can't be decoded, so it's no hex string either.
+    private static string? ReadString(JsonElement element)
+    {
+        try
+        {
+            return element.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryParseHex(
+        string? text,
+        out long value)
+    {
+        WholeNumber number = default;
+        return Finish(text is not null && WholeNumber.TryReadHex(text.AsSpan(), out number) == WholeNumberStatus.Ok, number, out value);
+    }
+
+    private static bool TryParseNumber(
+        ReadOnlySpan<char> text,
+        out long value)
+    {
+        return Finish(WholeNumber.TryReadNumber(text, out var number) == WholeNumberStatus.Ok, number, out value);
+    }
+
+    private static bool Finish(
+        bool isRead,
+        WholeNumber number,
+        out long value)
+    {
+        bool fits = isRead && number.IsBetween(long.MinValue, long.MaxValue);
+        value = fits ? number.ToInt64() : 0;
+
+        return fits;
     }
 }

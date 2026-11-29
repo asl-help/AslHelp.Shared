@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "x",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "i8": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "u8": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "i16": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "u16": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "i32": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "u32": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "i64": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "u64": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "native": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "nativeUnsigned": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "i32Nullable": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ratio": {
+      "type": "number",
+      "minimum": -1.7976931348623157E+308,
+      "maximum": 1.7976931348623157E+308,
+      "default": 0
+    },
+    "ratioNullable": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": -1.7976931348623157E+308,
+          "maximum": 1.7976931348623157E+308
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "single": {
+      "type": "number",
+      "exclusiveMinimum": -3.4028235677973366E+38,
+      "exclusiveMaximum": 3.4028235677973366E+38,
+      "default": 0
+    },
+    "money": {
+      "type": "number",
+      "minimum": -79228162514264337593543950335,
+      "maximum": 79228162514264337593543950335,
+      "default": 0
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "enabledNullable": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "type": "string",
+      "default": ""
+    },
+    "nameNullable": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}
