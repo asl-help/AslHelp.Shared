@@ -12,82 +12,361 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="ChoiceNotAString" xml:space="preserve">
-    <value>The value isn't a string. Use one of {0}.</value>
+  <data name="BoundAbove" xml:space="preserve">
+    <value>greater than {0}</value>
   </data>
-  <data name="ChoiceSchemaDescription" xml:space="preserve">
-    <value>A spelling matches ignoring case.</value>
+  <data name="BoundAtLeast" xml:space="preserve">
+    <value>at least {0}</value>
+  </data>
+  <data name="BoundAtMost" xml:space="preserve">
+    <value>at most {0}</value>
+  </data>
+  <data name="BoundBelow" xml:space="preserve">
+    <value>less than {0}</value>
+  </data>
+  <data name="BoundsBetween" xml:space="preserve">
+    <value>between {0} and {1}</value>
+  </data>
+  <data name="BoundsBoth" xml:space="preserve">
+    <value>{0} and {1}</value>
+  </data>
+  <data name="BoundsDecimal" xml:space="preserve">
+    <value>between -79228162514264337593543950335 and 79228162514264337593543950335</value>
+  </data>
+  <data name="BoundsDouble" xml:space="preserve">
+    <value>between -1.7976931348623157E+308 and 1.7976931348623157E+308</value>
+  </data>
+  <data name="BoundsSingle" xml:space="preserve">
+    <value>between -3.4028235E+38 and 3.4028235E+38</value>
   </data>
   <data name="ColonKeyConflict" xml:space="preserve">
-    <value>The key '{0}' sets '{1}', which '{2}' already sets.</value>
+    <value>{0} is set as a section and also through '{1}'.</value>
   </data>
-  <data name="ColonKeyMissingName" xml:space="preserve">
-    <value>The key '{0}' is missing a name around a ':'.</value>
+  <data name="ColonKeyEmptyName" xml:space="preserve">
+    <value>The key '{0}' has an empty name.</value>
   </data>
-  <data name="ColonKeyParentNotObject" xml:space="preserve">
-    <value>The key '{0}' reaches into '{1}', whose value is not an object.</value>
+  <data name="ColonKeyNotSection" xml:space="preserve">
+    <value>The key '{0}' reaches into '{1}', which isn't a section.</value>
   </data>
-  <data name="ColonKeyTooDeep" xml:space="preserve">
-    <value>The key '{0}' has more than {1} names.</value>
+  <data name="ColonKeyReentersType" xml:space="preserve">
+    <value>The key '{0}' enters '{1}' a second time. Spell the section out instead.</value>
   </data>
-  <data name="DocumentTooDeep" xml:space="preserve">
-    <value>The document nests deeper than {0} levels.</value>
+  <data name="ContractAbstractType" xml:space="preserve">
+    <value>{0}: {1} is an interface or an abstract type without a converter, so there's nothing to create.</value>
   </data>
-  <data name="HexNumberInvalid" xml:space="preserve">
-    <value>{0} '{1}' isn't a hex number with a 0x prefix.</value>
+  <data name="ContractAliasEmpty" xml:space="preserve">
+    <value>{0}: an alias can't be empty or white space.</value>
   </data>
-  <data name="HexNumberNotANumberOrString" xml:space="preserve">
-    <value>{0} isn't a number or a 0x hex string.</value>
+  <data name="ContractAliasMemberNotInEnum" xml:space="preserve">
+    <value>{0}: the alias names '{1}', which isn't a member of {2}.</value>
   </data>
-  <data name="HexNumberNotWhole" xml:space="preserve">
-    <value>{0} '{1}' isn't a whole number.</value>
+  <data name="ContractAliasNeedsMember" xml:space="preserve">
+    <value>{0}: the alias '{1}' needs to name the enum member it stands for, because it's placed on an option.</value>
   </data>
-  <data name="HexNumberOutOfRange" xml:space="preserve">
-    <value>{0} '{1}' doesn't fit in a 32-bit integer.</value>
+  <data name="ContractAliasOnNonChoice" xml:space="preserve">
+    <value>{0}: [ChoiceAlias] needs an option of an enum type, or a list, set or dictionary of one.</value>
   </data>
-  <data name="MemberNotFound" xml:space="preserve">
-    <value>{0} doesn't have a member the document calls '{1}'.</value>
+  <data name="ContractAliasWithMemberOnEnum" xml:space="preserve">
+    <value>{0}: the alias '{1}' can't name a member, because it's placed on the member itself.</value>
   </data>
-  <data name="PatternInvalid" xml:space="preserve">
-    <value>'{0}' isn't a valid regular expression. {1}</value>
+  <data name="ContractChoiceNameClash" xml:space="preserve">
+    <value>{0}: the name '{1}' clashes with '{2}', because names match in any letter case.</value>
+  </data>
+  <data name="ContractChoiceNameEmpty" xml:space="preserve">
+    <value>{0}: a name can't be empty or white space.</value>
+  </data>
+  <data name="ContractConstructorThrows" xml:space="preserve">
+    <value>{0}: the constructor throws on a new instance. {1}</value>
+  </data>
+  <data name="ContractDictionaryKeyType" xml:space="preserve">
+    <value>{0}: a dictionary key has to be a string, an integer or a non-flags enum, not {1}.</value>
+  </data>
+  <data name="ContractEnumWithoutMembers" xml:space="preserve">
+    <value>{0}: an enum needs at least one member to be read as a choice.</value>
+  </data>
+  <data name="ContractGetterReturnsNull" xml:space="preserve">
+    <value>{0}: the getter returns null on a new instance, so there's no object to fill.</value>
+  </data>
+  <data name="ContractGetterThrows" xml:space="preserve">
+    <value>{0}: the getter throws on a new instance. {1}</value>
+  </data>
+  <data name="ContractKeyEmpty" xml:space="preserve">
+    <value>{0}: the key can't be empty.</value>
+  </data>
+  <data name="ContractKeyWithColon" xml:space="preserve">
+    <value>{0}: the key '{1}' can't have a ':' in it, because colon keys are split there.</value>
+  </data>
+  <data name="ContractLengthsContradict" xml:space="preserve">
+    <value>{0}: the length rules can't all be met.</value>
+  </data>
+  <data name="ContractLengthsInvalid" xml:space="preserve">
+    <value>{0}: the lengths of [{1}] can't be negative, and the minimum can't be above the maximum.</value>
+  </data>
+  <data name="ContractNumberHandling" xml:space="preserve">
+    <value>{0}: only JsonNumberHandling.Strict is supported.</value>
+  </data>
+  <data name="ContractObjectSourcePopulatedMember" xml:space="preserve">
+    <value>{0}: give it a setter to read it from an object, because the items it starts with can't be told from set items.</value>
+  </data>
+  <data name="ContractObjectSourceValueMember" xml:space="preserve">
+    <value>{0}: declare it nullable to read it from an object, because its default can't be told from a set value.</value>
+  </data>
+  <data name="ContractPartNotAnObject" xml:space="preserve">
+    <value>{0}: a type of a read of several types has to be an object.</value>
+  </data>
+  <data name="ContractPartOpen" xml:space="preserve">
+    <value>{0}: a type of a read of several types can't keep or drop unknown keys.</value>
+  </data>
+  <data name="ContractPartRepeated" xml:space="preserve">
+    <value>{0}: the read lists the type more than once.</value>
+  </data>
+  <data name="ContractPartSharedKey" xml:space="preserve">
+    <value>{0}: the key '{1}' is also a key of {2}.</value>
+  </data>
+  <data name="ContractPatternDialect" xml:space="preserve">
+    <value>{0}: the pattern '{1}' uses '{2}', which JavaScript reads differently.</value>
+  </data>
+  <data name="ContractPatternEmpty" xml:space="preserve">
+    <value>{0}: the pattern of [RegularExpression] can't be empty.</value>
+  </data>
+  <data name="ContractPatternInvalid" xml:space="preserve">
+    <value>{0}: '{1}' isn't a valid regular expression. {2}</value>
+  </data>
+  <data name="ContractPolymorphicType" xml:space="preserve">
+    <value>{0}: {1} is polymorphic, which options don't support.</value>
+  </data>
+  <data name="ContractPopulatedReadOnly" xml:space="preserve">
+    <value>{0}: the getter returns an array or a read-only collection, which a document can't fill.</value>
+  </data>
+  <data name="ContractRangeBoundsInvalid" xml:space="preserve">
+    <value>{0}: the bounds of [Range] have to be numbers.</value>
+  </data>
+  <data name="ContractRangeMinimumAboveMaximum" xml:space="preserve">
+    <value>{0}: the minimum of [Range] is above its maximum.</value>
+  </data>
+  <data name="ContractRefusedBySerializer" xml:space="preserve">
+    <value>{0}: System.Text.Json can't read the type. {1}</value>
+  </data>
+  <data name="ContractRequiredAnyOfRepeated" xml:space="preserve">
+    <value>{0}: [RequiredAnyOf] lists '{1}' more than once.</value>
+  </data>
+  <data name="ContractRequiredAnyOfTooFew" xml:space="preserve">
+    <value>{0}: [RequiredAnyOf] needs at least two keys.</value>
+  </data>
+  <data name="ContractRequiredAnyOfUnknownKey" xml:space="preserve">
+    <value>{0}: [RequiredAnyOf] names '{1}', which isn't an option of the type.</value>
+  </data>
+  <data name="ContractRequiredWhenDefaultUnknown" xml:space="preserve">
+    <value>{0}: [RequiredWhen] can't read the default of '{1}', because the type has no parameterless constructor.</value>
+  </data>
+  <data name="ContractRequiredWhenNoValues" xml:space="preserve">
+    <value>{0}: [RequiredWhen] needs at least one value.</value>
+  </data>
+  <data name="ContractRequiredWhenRepeated" xml:space="preserve">
+    <value>{0}: [RequiredWhen] lists '{1}' more than once.</value>
+  </data>
+  <data name="ContractRequiredWhenSelf" xml:space="preserve">
+    <value>{0}: [RequiredWhen] can't name the option it's placed on.</value>
+  </data>
+  <data name="ContractRequiredWhenSiblingType" xml:space="preserve">
+    <value>{0}: the sibling '{1}' that [RequiredWhen] names has to be a non-flags enum, a bool or a string.</value>
+  </data>
+  <data name="ContractRequiredWhenUnknownSibling" xml:space="preserve">
+    <value>{0}: [RequiredWhen] names '{1}', which isn't a sibling option.</value>
+  </data>
+  <data name="ContractRequiredWhenValueNotMember" xml:space="preserve">
+    <value>{0}: the value '{1}' of [RequiredWhen] isn't a member of {2}.</value>
+  </data>
+  <data name="ContractRequiredWhenValueType" xml:space="preserve">
+    <value>{0}: the value '{1}' of [RequiredWhen] doesn't have the type of '{2}'.</value>
+  </data>
+  <data name="ContractRuleDoesNotFit" xml:space="preserve">
+    <value>{0}: [{1}] doesn't fit an option of type {2}.</value>
+  </data>
+  <data name="ContractTupleType" xml:space="preserve">
+    <value>{0}: {1} is a tuple, which has no options. Declare a type with properties instead.</value>
+  </data>
+  <data name="ContractUnsupportedType" xml:space="preserve">
+    <value>{0}: {1} can't be read from an options document.</value>
+  </data>
+  <data name="CountAtLeast" xml:space="preserve">
+    <value>at least {0} {1}</value>
+  </data>
+  <data name="CountAtMost" xml:space="preserve">
+    <value>at most {0} {1}</value>
+  </data>
+  <data name="CountBetween" xml:space="preserve">
+    <value>{0} to {1} {2}</value>
+  </data>
+  <data name="DefaultElement" xml:space="preserve">
+    <value>The element is the default value, which has no JSON in it.</value>
+  </data>
+  <data name="DuplicateKey" xml:space="preserve">
+    <value>{0} is set twice.</value>
+  </data>
+  <data name="Empty" xml:space="preserve">
+    <value>{0} can't be empty.</value>
+  </data>
+  <data name="ExpectBoolean" xml:space="preserve">
+    <value>true or false</value>
+  </data>
+  <data name="ExpectChoice" xml:space="preserve">
+    <value>one of {0}</value>
+  </data>
+  <data name="ExpectFlags" xml:space="preserve">
+    <value>a list of names</value>
+  </data>
+  <data name="ExpectScalar" xml:space="preserve">
+    <value>a string, a number, true or false</value>
+  </data>
+  <data name="ExpectWholeNumber" xml:space="preserve">
+    <value>a whole number or a "0x" hex string</value>
+  </data>
+  <data name="InvalidHex" xml:space="preserve">
+    <value>{0} has the text "{1}", which isn't a "0x" hex string.</value>
+  </data>
+  <data name="InvalidKey" xml:space="preserve">
+    <value>{0} has the key "{1}", which must be a whole number or a "0x" hex string.</value>
+  </data>
+  <data name="InvalidLeaf" xml:space="preserve">
+    <value>{0} must be {1}.</value>
+  </data>
+  <data name="InvalidLength" xml:space="preserve">
+    <value>{0} must have {1}, not {2}.</value>
+  </data>
+  <data name="InvalidNumber" xml:space="preserve">
+    <value>{0} has the text "{1}", which isn't a number.</value>
+  </data>
+  <data name="InvalidUtf8" xml:space="preserve">
+    <value>The text isn't valid UTF-8.</value>
+  </data>
+  <data name="InvalidValue" xml:space="preserve">
+    <value>{0} has a value that its type doesn't take.</value>
+  </data>
+  <data name="InvalidWholeText" xml:space="preserve">
+    <value>{0} has the text "{1}", which isn't a whole number or a "0x" hex string.</value>
+  </data>
+  <data name="KindArray" xml:space="preserve">
+    <value>a list</value>
+  </data>
+  <data name="KindBoolean" xml:space="preserve">
+    <value>a boolean</value>
+  </data>
+  <data name="KindNull" xml:space="preserve">
+    <value>null</value>
+  </data>
+  <data name="KindNumber" xml:space="preserve">
+    <value>a number</value>
+  </data>
+  <data name="KindObject" xml:space="preserve">
+    <value>an object</value>
+  </data>
+  <data name="KindString" xml:space="preserve">
+    <value>a string</value>
+  </data>
+  <data name="LeafBytes" xml:space="preserve">
+    <value>Base64 text</value>
+  </data>
+  <data name="LeafChar" xml:space="preserve">
+    <value>a single character</value>
+  </data>
+  <data name="LeafDateTime" xml:space="preserve">
+    <value>a date and time</value>
+  </data>
+  <data name="LeafGuid" xml:space="preserve">
+    <value>a GUID</value>
+  </data>
+  <data name="LeafTimeSpan" xml:space="preserve">
+    <value>a time span</value>
+  </data>
+  <data name="LeafUri" xml:space="preserve">
+    <value>a URI</value>
+  </data>
+  <data name="LeafVersion" xml:space="preserve">
+    <value>a version</value>
+  </data>
+  <data name="MissingAnyOf" xml:space="preserve">
+    <value>{0} requires one of {1}.</value>
+  </data>
+  <data name="MissingRequired" xml:space="preserve">
+    <value>{0} is required.</value>
+  </data>
+  <data name="MissingRequiredWhen" xml:space="preserve">
+    <value>{0} is required when '{1}' is {2}.</value>
+  </data>
+  <data name="NotWhole" xml:space="preserve">
+    <value>{0} must be a whole number, not {1}.</value>
+  </data>
+  <data name="NullNotAllowed" xml:space="preserve">
+    <value>{0} can't be null.</value>
+  </data>
+  <data name="OutOfRange" xml:space="preserve">
+    <value>{0} must be {1}, not {2}.</value>
   </data>
   <data name="PatternMismatch" xml:space="preserve">
-    <value>{0} declares the '{1}' value '{2}', which doesn't match the pattern '{3}'.</value>
+    <value>{0} must match {1}.</value>
   </data>
-  <data name="RequiredAnyOfMissing" xml:space="preserve">
-    <value>{0} doesn't declare any of {1}.</value>
+  <data name="PatternTimeout" xml:space="preserve">
+    <value>{0} took too long to match {1}.</value>
   </data>
-  <data name="RequiredValueMissing" xml:space="preserve">
-    <value>{0} doesn't declare '{1}'.</value>
+  <data name="SourceInstanceType" xml:space="preserve">
+    <value>The source '{0}' has an instance of {1}, which isn't a type the read binds.</value>
+  </data>
+  <data name="SourceNull" xml:space="preserve">
+    <value>A source can't be null.</value>
+  </data>
+  <data name="TextKeyNull" xml:space="preserve">
+    <value>A key of a text source can't be null.</value>
+  </data>
+  <data name="TheDocument" xml:space="preserve">
+    <value>The document</value>
+  </data>
+  <data name="TooDeep" xml:space="preserve">
+    <value>{0} nests deeper than {1} levels.</value>
+  </data>
+  <data name="TypeMismatch" xml:space="preserve">
+    <value>{0} must be {1}, not {2}.</value>
+  </data>
+  <data name="TypeNull" xml:space="preserve">
+    <value>A type of the read can't be null.</value>
+  </data>
+  <data name="TypesEmpty" xml:space="preserve">
+    <value>A read of several types needs at least one type.</value>
+  </data>
+  <data name="UnitCharacter" xml:space="preserve">
+    <value>character</value>
+  </data>
+  <data name="UnitCharacters" xml:space="preserve">
+    <value>characters</value>
+  </data>
+  <data name="UnitEntries" xml:space="preserve">
+    <value>entries</value>
+  </data>
+  <data name="UnitEntry" xml:space="preserve">
+    <value>entry</value>
+  </data>
+  <data name="UnitItem" xml:space="preserve">
+    <value>item</value>
+  </data>
+  <data name="UnitItems" xml:space="preserve">
+    <value>items</value>
   </data>
   <data name="UnknownChoice" xml:space="preserve">
-    <value>'{0}' isn't one of {1}.</value>
+    <value>{0} must be one of {1}, not "{2}".</value>
   </data>
-  <data name="UnknownChoiceValue" xml:space="preserve">
-    <value>The '{0}' option has the unknown value '{1}'. Use one of {2}.</value>
+  <data name="UnknownKey" xml:space="preserve">
+    <value>{0} isn't an option. Options of '{1}': {2}.</value>
   </data>
-  <data name="UnknownOption" xml:space="preserve">
-    <value>The '{0}' object has an unknown option '{1}'. Use one of {2}.</value>
+  <data name="UnknownKeyNoOptions" xml:space="preserve">
+    <value>{0} isn't an option, because '{1}' has no options.</value>
   </data>
-  <data name="UnknownRootOption" xml:space="preserve">
-    <value>The document has an unknown option '{0}'. Use one of {1}.</value>
+  <data name="UnknownRootKey" xml:space="preserve">
+    <value>{0} isn't an option. Options: {1}.</value>
   </data>
-  <data name="WholeNumberInvalid" xml:space="preserve">
-    <value>'{0}' isn't a whole number or a 0x hex string.</value>
+  <data name="UnknownRootKeyNoOptions" xml:space="preserve">
+    <value>{0} isn't an option, because the document has no options.</value>
   </data>
-  <data name="WholeNumberNotANumberOrString" xml:space="preserve">
-    <value>The value isn't a whole number or a 0x hex string.</value>
-  </data>
-  <data name="WholeNumberOptionInvalid" xml:space="preserve">
-    <value>The '{0}' option has the value '{1}', which isn't a whole number or a 0x hex string.</value>
-  </data>
-  <data name="WholeNumberOptionNotANumberOrString" xml:space="preserve">
-    <value>The '{0}' option isn't a whole number or a 0x hex string.</value>
-  </data>
-  <data name="WholeNumberOptionOutOfRange" xml:space="preserve">
-    <value>The '{0}' option has the value '{1}', which doesn't fit in a 32-bit integer.</value>
-  </data>
-  <data name="WholeNumberOutOfRange" xml:space="preserve">
-    <value>'{0}' doesn't fit in a 32-bit integer.</value>
+  <data name="UnpairedSurrogate" xml:space="preserve">
+    <value>The text has an unpaired surrogate.</value>
   </data>
 </root>

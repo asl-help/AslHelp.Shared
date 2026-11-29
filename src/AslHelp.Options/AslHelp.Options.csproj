@@ -1,16 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFrameworks>netstandard2.0;net4.8.1;net11.0</TargetFrameworks>
   </PropertyGroup>
 
   <PropertyGroup>
     <MeziantouPolyfill_IncludedPolyfills>
       M:System.ArgumentNullException.ThrowIfNull(System.Object,System.String);
       M:System.Collections.Generic.KeyValuePair`2.Deconstruct(`0@,`1@);
+      M:System.String.Contains(System.Char,System.StringComparison);
+      M:System.String.EndsWith(System.Char,System.StringComparison);
+      M:System.String.IndexOf(System.Char,System.Int32,System.StringComparison);
+      M:System.String.IndexOf(System.Char,System.StringComparison);
+      M:System.String.Replace(System.String,System.String,System.StringComparison);
+      M:System.String.StartsWith(System.Char,System.StringComparison);
       T:System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute;
       T:System.Diagnostics.CodeAnalysis.NotNullAttribute;
       T:System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;
+      T:System.HashCode;
       T:System.Index;
       T:System.Range;
       T:System.Runtime.CompilerServices.CallerArgumentExpressionAttribute;
@@ -21,7 +28,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="$(SrcPath)/AslHelp.Results/AslHelp.Results.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' != 'net11.0'">
     <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <PackageReference Include="System.ComponentModel.Annotations" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net4.8.1'">
+    <Reference Include="System.ComponentModel.DataAnnotations" />
   </ItemGroup>
 
 </Project>

@@ -7,6 +7,7 @@ root = false
 dotnet_diagnostic.CS1591.severity = none # Missing XML comment for publicly visible type or member
 
 # CA
+dotnet_diagnostic.CA1062.severity = none # Validate arguments of public methods
 dotnet_diagnostic.CA1515.severity = none # Consider making public types internal
 dotnet_diagnostic.CA1707.severity = none # Identifiers should not contain underscores
 dotnet_diagnostic.CA2000.severity = none # Dispose objects before losing scope

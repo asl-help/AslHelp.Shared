@@ -4,13 +4,13 @@
 #:property PublishAot=false
 #:include Settings.cs
 
-using AslHelp.Options.Binding;
-using AslHelp.Options.Schema;
+using AslHelp.Options;
 using System;
+using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
+using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 Argument<FileInfo> input = new("input")
 {
@@ -23,55 +23,62 @@ Option<bool> schema = new("--schema")
     Description = "Print the JSON schema of the settings instead of reading a document.",
 };
 
-RootCommand root = [with("Reads a JSONC settings document, checks it and prints what it bound."), input, schema];
+Option<string?> size = new("--size")
+{
+    Description = "Overrides the size in the document.",
+};
 
-root.SetAction(result => result.GetValue(schema) ? printSchema() : print(result.GetValue(input)!.FullName));
+Option<string?> outputKind = new("--output:kind")
+{
+    Description = "Overrides the output kind in the document.",
+};
+
+RootCommand root = [with("Reads a JSONC settings document, checks it and prints what it bound."), input, schema, size, outputKind];
+
+root.SetAction(result => result.GetValue(schema) ? printSchema() : print(result.GetValue(input)!.FullName, flags(result)));
 
 return root.Parse(args).Invoke();
 
 static int printSchema()
 {
-    Console.WriteLine(OptionsSchemaExporter.Export(typeof(Settings), "Sample settings", allowColonKeys: true));
+    JsonSerializerOptions indented = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
+    Console.WriteLine(OptionsSchemaExporter.Export<Settings>("Sample settings").ToJsonString(indented));
 
     return 0;
 }
 
-static int print(string path)
+// Passes each flag that's given as a text value, keyed by its name without the dashes.
+List<KeyValuePair<string, string?>> flags(ParseResult result)
 {
-    try
+    List<KeyValuePair<string, string?>> values = [];
+
+    foreach (var option in new[] { size, outputKind })
     {
-        var settings = load(path);
-
-        Console.WriteLine($"level:  {settings.Level}");
-        Console.WriteLine($"size:   {settings.Size} (0x{settings.Size:X})");
-        Console.WriteLine($"output: {settings.Output.Kind}, {settings.Output.Path ?? "no path"}");
-
-        return 0;
+        if (result.GetValue(option) is { } text)
+        {
+            values.Add(new(option.Name.TrimStart('-'), text));
+        }
     }
-    catch (JsonException e)
+
+    return values;
+}
+
+static int print(string path, List<KeyValuePair<string, string?>> flags)
+{
+    var result = OptionsReader.Read<Settings>(
+        OptionsSource.Json(File.ReadAllText(path), Path.GetFileName(path)),
+        OptionsSource.Text(flags, "command line"));
+
+    if (!result.TryUnwrap(out var settings, out var error))
     {
-        Console.Error.WriteLine($"{Path.GetFileName(path)}: {e.Message}");
+        Console.Error.WriteLine(error.Message);
 
         return 1;
     }
-}
 
-// Reads the document, expands its colon keys, binds it and checks the bound values.
-static Settings load(string path)
-{
-    var node = JsonNode.Parse(
-        File.ReadAllText(path),
-        documentOptions: new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+    Console.WriteLine($"level:  {settings.Level}");
+    Console.WriteLine($"size:   {settings.Size} (0x{settings.Size:X})");
+    Console.WriteLine($"output: {settings.Output.Kind}, {settings.Output.Path ?? "no path"}");
 
-    ColonKeys.Expand(node, typeof(Settings));
-
-    var root = JsonSerializer.SerializeToElement(node);
-    var settings = OptionsBinder.Deserialize<Settings>(root, "$schema") ?? throw new JsonException("The document is null.");
-
-    string name = Path.GetFileName(path);
-
-    OptionsValidator.ValidateValues(settings, name);
-    OptionsValidator.ThrowIfMissingRequired(settings, name);
-
-    return settings;
+    return 0;
 }

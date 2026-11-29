@@ -1,0 +1,264 @@
+using System;
+using System.Globalization;
+
+namespace AslHelp.Options.Reading;
+
+/// <summary>
+///     Compares numbers written as decimal text, exactly as written, and writes .NET numbers as such text.
+/// </summary>
+/// <remarks>
+///     A text is a JSON number or the invariant text of a .NET number: an optional sign, digits with an optional
+///     fraction, and an optional exponent. A JSON Schema validator compares the numbers of a document against the
+///     bounds of a schema the same way, so a bound applies to exactly the documents the schema takes.
+/// </remarks>
+internal static class ExactNumber
+{
+    // An exponent this large is past every bound, so a larger one compares the same.
+    private const long ExponentLimit = 1_000_000_000_000;
+
+    /// <summary>
+    ///     Returns a negative number, zero or a positive number as <paramref name="left"/> is less than, equal to or
+    ///     greater than <paramref name="right"/>.
+    /// </summary>
+    public static int Compare(
+        string left,
+        string right)
+    {
+        var a = Parsed.From(left);
+        var b = Parsed.From(right);
+
+        if (a.Sign != b.Sign)
+        {
+            return a.Sign.CompareTo(b.Sign);
+        }
+
+        int magnitude = CompareMagnitude(a, b);
+        return a.Sign < 0 ? -magnitude : magnitude;
+    }
+
+    /// <summary>
+    ///     Compares the absolute values of two texts.
+    /// </summary>
+    public static int CompareMagnitude(
+        string left,
+        string right)
+    {
+        return CompareMagnitude(Parsed.From(left), Parsed.From(right));
+    }
+
+    /// <summary>
+    ///     Returns the shortest text from 15 digits up that reads back as the same finite double.
+    /// </summary>
+    /// <remarks>
+    ///     "R" gives the shortest text on .NET and up to 17 digits on .NET Framework, so it isn't used.
+    /// </remarks>
+    public static string Text(double number)
+    {
+        for (int digits = 15; digits < 17; digits++)
+        {
+            string text = number.ToString(Format(digits), CultureInfo.InvariantCulture);
+
+            // .NET Framework fails to parse a text past the range, such as the 15 digits of double.MaxValue.
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double back) && back == number)
+            {
+                return text;
+            }
+        }
+
+        return number.ToString("G17", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    ///     Returns the shortest text from 6 digits up that reads back as the same finite float.
+    /// </summary>
+    public static string Text(float number)
+    {
+        for (int digits = 6; digits < 9; digits++)
+        {
+            string text = number.ToString(Format(digits), CultureInfo.InvariantCulture);
+
+            if (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float back) && back == number)
+            {
+                return text;
+            }
+        }
+
+        return number.ToString("G9", CultureInfo.InvariantCulture);
+    }
+
+    private static int CompareMagnitude(
+        Parsed a,
+        Parsed b)
+    {
+        if (a.Sign == 0 || b.Sign == 0)
+        {
+            return Math.Abs(a.Sign).CompareTo(Math.Abs(b.Sign));
+        }
+
+        if (a.Exponent != b.Exponent)
+        {
+            return a.Exponent.CompareTo(b.Exponent);
+        }
+
+        for (int i = 0; i < Math.Max(a.DigitCount, b.DigitCount); i++)
+        {
+            int difference = a.DigitAt(i) - b.DigitAt(i);
+
+            if (difference != 0)
+            {
+                return difference;
+            }
+        }
+
+        return 0;
+    }
+
+    private static string Format(int digits)
+    {
+        return "G" + digits.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    ///     A number as 0.d1d2…dn × 10^<see cref="Exponent"/>, with d1 not 0 and dn not 0.
+    /// </summary>
+    private readonly struct Parsed
+    {
+        private readonly string _text;
+        private readonly int _integerStart;
+        private readonly int _integerLength;
+        private readonly int _fractionStart;
+        private readonly int _first;
+
+        private Parsed(
+            string text,
+            int integerStart,
+            int integerLength,
+            int fractionStart,
+            int first,
+            int digitCount,
+            long exponent,
+            int sign)
+        {
+            _text = text;
+            _integerStart = integerStart;
+            _integerLength = integerLength;
+            _fractionStart = fractionStart;
+            _first = first;
+            DigitCount = digitCount;
+            Exponent = exponent;
+            Sign = sign;
+        }
+
+        /// <summary>
+        ///     The number of significant digits.
+        /// </summary>
+        public int DigitCount { get; }
+
+        public long Exponent { get; }
+
+        /// <summary>
+        ///     -1, 0 or 1.
+        /// </summary>
+        public int Sign { get; }
+
+        public static Parsed From(string text)
+        {
+            int i = 0;
+            bool isNegative = i < text.Length && text[i] == '-';
+
+            if (i < text.Length && text[i] is '-' or '+')
+            {
+                i++;
+            }
+
+            int integerStart = i;
+            i = SkipDigits(text, i);
+            int integerLength = i - integerStart;
+            int fractionStart = i;
+            int fractionLength = 0;
+
+            if (i < text.Length && text[i] == '.')
+            {
+                fractionStart = ++i;
+                i = SkipDigits(text, i);
+                fractionLength = i - fractionStart;
+            }
+
+            long exponent = 0;
+
+            if (i < text.Length && text[i] is 'e' or 'E')
+            {
+                i++;
+                bool isNegativeExponent = i < text.Length && text[i] == '-';
+
+                if (i < text.Length && text[i] is '-' or '+')
+                {
+                    i++;
+                }
+
+                for (; i < text.Length && text[i] is >= '0' and <= '9'; i++)
+                {
+                    exponent = Math.Min((exponent * 10) + (text[i] - '0'), ExponentLimit);
+                }
+
+                exponent = isNegativeExponent ? -exponent : exponent;
+            }
+
+            Parsed digits = new(text, integerStart, integerLength, fractionStart, 0, integerLength + fractionLength, 0, 0);
+            int first = 0;
+
+            while (first < digits.DigitCount && digits.RawDigitAt(first) == '0')
+            {
+                first++;
+            }
+
+            if (first == digits.DigitCount)
+            {
+                return default;
+            }
+
+            int last = digits.DigitCount - 1;
+
+            while (digits.RawDigitAt(last) == '0')
+            {
+                last--;
+            }
+
+            return new(
+                text,
+                integerStart,
+                integerLength,
+                fractionStart,
+                first,
+                last - first + 1,
+                integerLength - first + exponent,
+                isNegative ? -1 : 1);
+        }
+
+        /// <summary>
+        ///     Returns the significant digit at the index, or 0 past the last one.
+        /// </summary>
+        public int DigitAt(int index)
+        {
+            return index < DigitCount ? RawDigitAt(_first + index) - '0' : 0;
+        }
+
+        private static int SkipDigits(
+            string text,
+            int i)
+        {
+            while (i < text.Length && text[i] is >= '0' and <= '9')
+            {
+                i++;
+            }
+
+            return i;
+        }
+
+        // Reads the digits of the integer part and the fraction as one run.
+        private char RawDigitAt(int index)
+        {
+            return index < _integerLength ? _text[_integerStart + index] : _text[_fractionStart + index - _integerLength];
+        }
+    }
+}

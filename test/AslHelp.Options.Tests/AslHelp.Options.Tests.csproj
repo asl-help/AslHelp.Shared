@@ -3,14 +3,19 @@
   <PropertyGroup>
     <TargetFrameworks>net11.0</TargetFrameworks>
     <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('Windows'))">net4.8.1;net11.0</TargetFrameworks>
+  </PropertyGroup>
 
-    <RootNamespace>AslHelp.Tests</RootNamespace>
+  <!-- With -p:OptionsAsset=netstandard2.0 the tests run against that asset of AslHelp.Options, in an output of their own. -->
+  <PropertyGroup Condition="'$(OptionsAsset)' != ''">
+    <ArtifactsPivots>$(Configuration.ToLowerInvariant())_$(TargetFramework)_options-$(OptionsAsset)</ArtifactsPivots>
   </PropertyGroup>
 
   <PropertyGroup>
     <MeziantouPolyfill_IncludedPolyfills>
+      M:System.String.Replace(System.String,System.String,System.StringComparison);
       T:System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute;
       T:System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute;
+      T:System.Runtime.CompilerServices.IsExternalInit;
       T:System.Runtime.CompilerServices.RequiredMemberAttribute;
     </MeziantouPolyfill_IncludedPolyfills>
   </PropertyGroup>
@@ -19,12 +24,25 @@
     <ProjectReference Include="$(SrcPath)/AslHelp.Options/AslHelp.Options.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(OptionsAsset)' != ''">
+    <ProjectReference Update="$(SrcPath)/AslHelp.Options/AslHelp.Options.csproj" SetTargetFramework="TargetFramework=$(OptionsAsset)" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit.Analyzers" />
     <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net4.8.1'">
+    <Reference Include="System.ComponentModel.DataAnnotations" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="expected/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

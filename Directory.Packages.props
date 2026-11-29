@@ -8,6 +8,7 @@
   <!-- Shared package versions. -->
   <ItemGroup>
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
     <PackageVersion Include="System.Text.Json" Version="10.0.8" />
   </ItemGroup>
@@ -15,6 +16,7 @@
   <!-- Test package versions. -->
   <ItemGroup>
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+    <PackageVersion Include="JsonSchema.Net" Version="8.0.5" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="NUnit" Version="5.0.0" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
