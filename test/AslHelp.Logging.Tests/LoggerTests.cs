@@ -2,6 +2,7 @@ using NUnit.Framework;
 using System;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace AslHelp.Logging.Tests;
 
@@ -202,6 +203,104 @@ public partial class LoggerTests
         int[] depths = [1, 0];
 
         Assert.That(sink.Events.Select(static e => e.Indent), Is.EqualTo(depths));
+    }
+
+    // A script disposes its scopes by hand, so it can dispose the outer one first, which closes the inner one with it.
+    [Test]
+    public void BeginScope_OuterDisposedBeforeInner_LeavesNoIndent()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        var outer = logger.BeginScope();
+        var inner = logger.BeginScope();
+
+        outer.Dispose();
+        logger.Log(Event(LogLevel.Information, "after outer"));
+
+        inner.Dispose();
+        logger.Log(Event(LogLevel.Information, "after inner"));
+
+        int[] depths = [0, 0];
+
+        Assert.That(sink.Events.Select(static e => e.Indent), Is.EqualTo(depths));
+    }
+
+    // Disposing an inner scope after its outer one doesn't close a scope that was opened after the outer one.
+    [Test]
+    public void BeginScope_InnerDisposedAfterItsOuter_KeepsALaterScopeOpen()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        var outer = logger.BeginScope();
+        var inner = logger.BeginScope();
+        outer.Dispose();
+
+        using (logger.BeginScope())
+        {
+            inner.Dispose();
+            logger.Log(Event(LogLevel.Information, "later"));
+        }
+
+        Assert.That(sink.Events.Single().Indent, Is.EqualTo(1));
+    }
+
+    // A stale inner scope doesn't close the newer scopes, even when they reach as deep as it did.
+    [Test]
+    public void BeginScope_InnerDisposedAfterNewerScopes_KeepsThemOpen()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        var outer = logger.BeginScope();
+        var inner = logger.BeginScope();
+        outer.Dispose();
+
+        using (logger.BeginScope())
+        using (logger.BeginScope())
+        {
+            inner.Dispose();
+            logger.Log(Event(LogLevel.Information, "later"));
+        }
+
+        Assert.That(sink.Events.Single().Indent, Is.EqualTo(2));
+    }
+
+    // Disposing a scope on another flow only closes it there, so the flow that opened it can still close it.
+    [Test]
+    public async Task BeginScope_DisposedOnAnotherFlowFirst_ClosesOnItsOwnFlow()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        var scope = logger.BeginScope();
+        await Task.Run(scope.Dispose);
+
+        scope.Dispose();
+        logger.Log(Event(LogLevel.Information, "after"));
+
+        Assert.That(sink.Events.Single().Indent, Is.Zero);
+    }
+
+    // Work started inside a scope starts at the depth of the scope.
+    [Test]
+    public async Task Log_InATaskStartedInsideAScope_IsIndented()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        using (logger.BeginScope())
+        {
+            await Task.Run(() => logger.Log(Event(LogLevel.Information, "task")));
+        }
+
+        Assert.That(sink.Events.Single().Indent, Is.EqualTo(1));
     }
 
     // A sink that formats later reads the depth from the event, so closing the scope first doesn't change the line.

@@ -67,6 +67,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** the `ExceptionError(exception, message)` constructor.
 - **Breaking:** `LazyKeyedCollection<TKey, TValue>` and `IReadOnlyKeyedCollection<TKey, TValue>`.
 
+### Fixed
+- Disposing a scope also closes the scopes opened inside it, so a script that disposes the outer scope first doesn't leave every later line indented.
+
 ## [0.1.0-alpha.3] - 2026-11-26
 
 ### Changed

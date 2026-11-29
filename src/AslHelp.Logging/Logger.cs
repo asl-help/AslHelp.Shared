@@ -20,6 +20,10 @@ public sealed class Logger : IDisposable
     // The number of open scopes of the current async flow, so a scope indents only the lines of the code it encloses.
     private readonly AsyncLocal<int> _depth = new();
 
+    // The innermost open scope of the current async flow, linked to the scopes around it, so a scope only closes while
+    // it's still open on the flow that disposes it.
+    private readonly AsyncLocal<Scope?> _innermost = new();
+
     // Read without the lock on every line, so it's volatile. Written only under `_lock`.
     private volatile LogLevel _minimumLevel = LogLevel.Off;
 
@@ -55,16 +59,25 @@ public sealed class Logger : IDisposable
     ///     The scope. Disposing it a second time does nothing.
     /// </returns>
     /// <remarks>
-    ///     The depth belongs to the current async flow, so a line another thread writes while the scope is open isn't
-    ///     indented. Work that is started inside the scope starts at the depth of the scope.
+    ///     <para>
+    ///         The depth belongs to the current async flow, so a line another thread writes while the scope is open
+    ///         isn't indented. Work that is started inside the scope starts at the depth of the scope. Dispose the
+    ///         scope on the flow that opened it, because disposing it on another flow only closes it there.
+    ///     </para>
+    ///     <para>
+    ///         Disposing a scope also closes the scopes opened inside it, and disposing a scope that an outer scope
+    ///         already closed does nothing, even after newer scopes were opened. That way scopes disposed out of order
+    ///         never leave the lines after them indented and never close a scope they don't enclose.
+    ///     </para>
     /// </remarks>
     public IDisposable BeginScope()
     {
-        int depth = _depth.Value;
+        Scope scope = new(this, _innermost.Value, _depth.Value);
 
-        _depth.Value = depth + 1;
+        _innermost.Value = scope;
+        _depth.Value = scope.Depth + 1;
 
-        return new Scope(this, depth);
+        return scope;
     }
 
     /// <summary>
@@ -278,9 +291,20 @@ public sealed class Logger : IDisposable
         Log(new LogEvent(level, message ?? "", memberName, filePath, lineNumber));
     }
 
-    internal void EndScope(int depth)
+    // Closes the scope and every scope inside it, but only while the scope is still open on the current flow. A scope
+    // that an outer scope already closed, or that was opened on another flow, isn't on the chain, so nothing changes.
+    internal void EndScope(Scope scope)
     {
-        _depth.Value = depth;
+        for (var open = _innermost.Value; open is not null; open = open.Outer)
+        {
+            if (open == scope)
+            {
+                _innermost.Value = scope.Outer;
+                _depth.Value = scope.Depth;
+
+                return;
+            }
+        }
     }
 
     private static LogLevel GetMinimumLevel((ILogSink Sink, LogLevel MinimumLevel)[] sinks)
@@ -306,17 +330,23 @@ file sealed class NullScope : IDisposable
     public void Dispose() { }
 }
 
-file sealed class Scope(
+/// <summary>
+///     An open scope, linked to the scope around it on the flow that opened it.
+/// </summary>
+internal sealed class Scope(
     Logger logger,
+    Scope? outer,
     int depth) : IDisposable
 {
-    private int _isDisposed;
+    /// <summary>
+    ///     The depth of the flow before the scope was opened.
+    /// </summary>
+    public int Depth { get; } = depth;
+
+    public Scope? Outer { get; } = outer;
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _isDisposed, 1) == 0)
-        {
-            logger.EndScope(depth);
-        }
+        logger.EndScope(this);
     }
 }
