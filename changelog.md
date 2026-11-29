@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+## [0.1.0-preview.1] - 2026-11-29
+
 ### Added
 - `OptionsReader.Read<T>` reads a JSONC string, UTF-8 bytes or a `JsonElement` into an options type. It checks the whole document before it binds and returns a `Result<T>`. A failed read has every problem of the document in an `OptionsErrors`, and each `OptionsError` has its kind, path, origin, line and column.
 - `OptionsReader.Read<T>(source, overrides)` reads layered sources, where each later source overrides the earlier ones. A section merges member by member and a dictionary entry by entry, and required members are judged on the merged result. `OptionsSource.Json` takes a document, `OptionsSource.Text` takes keys and text values from a command line, and `OptionsSource.Object` takes the members of an instance that are set.
@@ -121,7 +123,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `Result` and `Result<TValue>` for operations that fail without throwing, with `ResultError` as the base type for their errors.
 - `ExceptionError` for returning a caught exception as a failure.
 
-[Unreleased]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-alpha.3...HEAD
+[Unreleased]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-preview.1...HEAD
+[0.1.0-preview.1]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-alpha.3...0.1.0-preview.1
 [0.1.0-alpha.3]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-alpha.2...0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-alpha.1...0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/asl-help/AslHelp.Shared/releases/tag/0.1.0-alpha.1
