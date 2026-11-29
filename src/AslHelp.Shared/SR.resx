@@ -12,11 +12,8 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="CapabilityUnavailable" xml:space="preserve">
-    <value>The options declare the {0} unavailable: {1}</value>
-  </data>
-  <data name="ChoiceListLastSeparator" xml:space="preserve">
-    <value> or </value>
+  <data name="ChoiceNotAString" xml:space="preserve">
+    <value>The value isn't a string. Use one of {0}.</value>
   </data>
   <data name="ChoiceSchemaDescription" xml:space="preserve">
     <value>A spelling matches ignoring case.</value>
@@ -30,70 +27,76 @@
   <data name="ColonKeyParentNotObject" xml:space="preserve">
     <value>The key '{0}' reaches into '{1}', whose value is not an object.</value>
   </data>
-  <data name="DocumentObjectName" xml:space="preserve">
-    <value>document</value>
+  <data name="ColonKeyTooDeep" xml:space="preserve">
+    <value>The key '{0}' has more than {1} names.</value>
   </data>
-  <data name="HexNumberTooLarge" xml:space="preserve">
-    <value>{0} '{1}' is past 0x7FFFFFFF, the largest offset an option can have.</value>
+  <data name="DocumentTooDeep" xml:space="preserve">
+    <value>The document nests deeper than {0} levels.</value>
   </data>
-  <data name="HexPrefixMissing" xml:space="preserve">
-    <value>{0} must be a number or have a 0x prefix. Was '{1}'.</value>
+  <data name="HexNumberInvalid" xml:space="preserve">
+    <value>{0} '{1}' isn't a hex number with a 0x prefix.</value>
+  </data>
+  <data name="HexNumberNotANumberOrString" xml:space="preserve">
+    <value>{0} isn't a number or a 0x hex string.</value>
+  </data>
+  <data name="HexNumberNotWhole" xml:space="preserve">
+    <value>{0} '{1}' isn't a whole number.</value>
+  </data>
+  <data name="HexNumberOutOfRange" xml:space="preserve">
+    <value>{0} '{1}' doesn't fit in a 32-bit integer.</value>
   </data>
   <data name="LogLinesDropped" xml:space="preserve">
     <value>The log dropped {0} lines, because the disk fell behind.</value>
   </data>
-  <data name="MemberLookupRequiresKey" xml:space="preserve">
-    <value>A member is found by at least one key.</value>
-  </data>
   <data name="MemberNotFound" xml:space="preserve">
     <value>{0} doesn't have a member the document calls '{1}'.</value>
   </data>
-  <data name="MemberNotReadable" xml:space="preserve">
-    <value>'{0}' cannot be read.</value>
+  <data name="PatternInvalid" xml:space="preserve">
+    <value>'{0}' isn't a valid regular expression. {1}</value>
   </data>
-  <data name="MemberNotWritable" xml:space="preserve">
-    <value>'{0}' cannot be set.</value>
+  <data name="PatternMismatch" xml:space="preserve">
+    <value>{0} declares the '{1}' value '{2}', which doesn't match the pattern '{3}'.</value>
   </data>
-  <data name="NotAHexNumber" xml:space="preserve">
-    <value>{0} '{1}' is not a hex number.</value>
-  </data>
-  <data name="NotANumberOrHexString" xml:space="preserve">
-    <value>{0} must be a number or a hex string.</value>
-  </data>
-  <data name="NumberOutOfRange" xml:space="preserve">
-    <value>{0} {1} does not fit a 32-bit integer.</value>
+  <data name="RequiredAnyOfMissing" xml:space="preserve">
+    <value>{0} doesn't declare any of {1}.</value>
   </data>
   <data name="RequiredValueMissing" xml:space="preserve">
     <value>{0} doesn't declare '{1}'.</value>
   </data>
-  <data name="SectionMissing" xml:space="preserve">
-    <value>'{0}' doesn't have a section.</value>
-  </data>
   <data name="SinksFailedToDispose" xml:space="preserve">
     <value>One or more log sinks threw while they were disposed.</value>
   </data>
-  <data name="UnavailableMissingState" xml:space="preserve">
-    <value>{0} declares 'unavailable.{1}' without a state or a reason.</value>
-  </data>
-  <data name="UnknownCapability" xml:space="preserve">
-    <value>{0} declares '{1}' unavailable, which isn't a capability it has. Use {2}.</value>
+  <data name="UnknownChoice" xml:space="preserve">
+    <value>'{0}' isn't one of {1}.</value>
   </data>
   <data name="UnknownChoiceValue" xml:space="preserve">
-    <value>{0} declares the unknown '{1}' value '{2}', expected {3}.</value>
+    <value>The '{0}' option has the unknown value '{1}'. Use one of {2}.</value>
   </data>
   <data name="UnknownOption" xml:space="preserve">
-    <value>The '{0}' object has an unknown option '{1}'. Use {2}.</value>
+    <value>The '{0}' object has an unknown option '{1}'. Use one of {2}.</value>
+  </data>
+  <data name="UnknownRootOption" xml:space="preserve">
+    <value>The document has an unknown option '{0}'. Use one of {1}.</value>
   </data>
   <data name="UnwrapErrOnSuccess" xml:space="preserve">
     <value>The result is a success and has no error.</value>
   </data>
-  <data name="ValueLookupRequiresKey" xml:space="preserve">
-    <value>A value is read by at least one key.</value>
-  </data>
   <data name="WholeNumberInvalid" xml:space="preserve">
-    <value>A whole number is a json number or a '0x' hex string.</value>
+    <value>'{0}' isn't a whole number or a 0x hex string.</value>
   </data>
-  <data name="WholeNumberLabel" xml:space="preserve">
-    <value>A whole number</value>
+  <data name="WholeNumberNotANumberOrString" xml:space="preserve">
+    <value>The value isn't a whole number or a 0x hex string.</value>
+  </data>
+  <data name="WholeNumberOptionInvalid" xml:space="preserve">
+    <value>The '{0}' option has the value '{1}', which isn't a whole number or a 0x hex string.</value>
+  </data>
+  <data name="WholeNumberOptionNotANumberOrString" xml:space="preserve">
+    <value>The '{0}' option isn't a whole number or a 0x hex string.</value>
+  </data>
+  <data name="WholeNumberOptionOutOfRange" xml:space="preserve">
+    <value>The '{0}' option has the value '{1}', which doesn't fit in a 32-bit integer.</value>
+  </data>
+  <data name="WholeNumberOutOfRange" xml:space="preserve">
+    <value>'{0}' doesn't fit in a 32-bit integer.</value>
   </data>
 </root>

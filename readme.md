@@ -118,28 +118,38 @@ A line looks like `[2026-10-28 12:00:00.000] [info] Found level 3.`. At `LogLeve
 
 ### Options
 
-An options type is a class marked `[Options]`. `OptionsBinder.Deserialize` binds a JSONC document to it with camel case keys and refuses a key no member takes, so a typo fails instead of binding to nothing. A whole number reads as a JSON number or a `"0x"` hex string:
+An options type is a class marked `[Options]`. `OptionsBinder.Deserialize` binds a JSON document to it with camel case keys and refuses a key no member takes, so a typo fails instead of binding to nothing. An enum reads the kebab case name of each member, and an `int` reads a JSON number or a `"0x"` hex string:
 
 ```cs
 [Options]
 public sealed class Settings
 {
-    [Choice(typeof(LogLevel))]
-    public string? Level { get; set; }
+    public LogLevel? Level { get; set; }
 
     public required int Size { get; set; }
 
     public Output Output { get; set; } = new();
+
+    public List<Target> Targets { get; set; } = [];
 }
 
 [Options]
 public sealed class Output
 {
-    [Choice(typeof(OutputKind))]
-    public string Kind { get; set; } = "console";
+    public OutputKind Kind { get; set; }
 
     [RequiredWhen("output.kind", "file")]
     public string? Path { get; set; }
+}
+
+[Options]
+[RequiredAnyOf("hash", "size")]
+public sealed class Target
+{
+    [Pattern("^[0-9a-fA-F]{64}$")]
+    public string? Hash { get; set; }
+
+    public int? Size { get; set; }
 }
 ```
 
@@ -148,40 +158,21 @@ public sealed class Output
   "level": "info",
   "size": "0x40",
   "output": { "kind": "file", "path": "logs/run.log" },
+  "targets": [{ "size": 4096 }],
 }
 ```
 
 ```cs
-var settings = OptionsBinder.Deserialize<Settings>(jsonc, "$schema")!;
+using var document = JsonDocument.Parse(jsonc, new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+var settings = OptionsBinder.Deserialize<Settings>(document.RootElement, "$schema")!;
 
-OptionsValidator.ValidateValues(settings, "settings.jsonc");
 OptionsValidator.ThrowIfMissingRequired(settings, "settings.jsonc");
+OptionsValidator.ValidateValues(settings, "settings.jsonc");
 ```
 
-`[Choice]` accepts the kebab case name of each enum member, ignoring case, plus any `[ChoiceAlias]` on a member. `ValidateValues` runs every such mark and reports a bad value with the file and the option's path. `ThrowIfMissingRequired` checks every `required` member and every `[RequiredWhen]` whose deciding option has 1 of the listed values. `ColonKeys.Expand` turns an `"output:kind"` key into the nested form before binding. A check of your own derives from `OptionValidationAttribute` and overrides `Validate` and `WriteSchema`.
+`ThrowIfMissingRequired` checks every `required` member, every `[RequiredWhen]` whose deciding option has one of the listed values and every `[RequiredAnyOf]`. `ValidateValues` checks every `[Pattern]` and every rule of your own that derives from `OptionValidationAttribute`. Both reach into sections and into the items of lists and dictionaries, nested ones too, and an error names the file and the path, such as `targets[0].hash`. A `[Pattern]` matches the way the JSON schema does, so `$` only matches at the end of the value.
 
-### Capabilities
-
-An options document may lack a value because the build it describes has no such thing. `[Capability]` groups the options one feature reads. A document declares the feature unavailable with a reason. The required check then passes over those options:
-
-```cs
-[Options]
-public sealed class Widget
-{
-    [Capability("draw")]
-    public required int? Canvas { get; set; }
-}
-
-var unavailable = new Dictionary<string, UnavailableCapability>
-{
-    ["draw"] = new() { State = "not-applicable", Reason = "This build has no canvas." },
-};
-
-OptionsValidator.ThrowIfMissingRequired(widget, "widget.jsonc", unavailable);
-UnavailableCapability.ThrowIfUnavailable(unavailable, "draw", "canvas");
-```
-
-`State` is `not-applicable` when the build lacks the thing or `unresolved` when no one has measured it yet. `UnavailableCapability.Validate` returns a `Result` with the reason instead of throwing. An option marked with 2 capabilities is only passed over when both are unavailable.
+`Choice.TryParse` reads an enum from text that doesn't come from a document. `[ChoiceAlias]` gives an enum member another spelling, such as `info` for `LogLevel.Information`. `ColonKeys.Expand(node, typeof(Settings))` turns an `"output:kind"` key into the nested form before binding. It works in every object of an `[Options]` type and leaves the keys of a dictionary whole, so a key such as `C:\Games` stays one key.
 
 ### Schema export
 
@@ -190,10 +181,10 @@ UnavailableCapability.ThrowIfUnavailable(unavailable, "draw", "canvas");
 ```cs
 var schema = OptionsSchemaExporter.Export(typeof(Settings), "Widget settings", allowColonKeys: true);
 
-File.WriteAllText("settings.schema.json", OptionsSchemaExporter.Minify(schema));
+File.WriteAllText("settings.schema.json", schema.ToJsonString());
 ```
 
-A `[Description]` on a member becomes its `description`. A `[Choice]` lists its spellings, a whole number allows both of its spellings and a type with a public static `WriteSchema(Utf8JsonWriter)` or `WriteRules(Utf8JsonWriter)` method adds its own. A document points its editor at the file with `"$schema"`.
+The schema states the rules the validator checks: the spellings of each enum, both spellings of an `int`, the required options and the rules of the marks. A `[Description]` on a member becomes its `description`. A document points its editor at the file with `"$schema"`.
 
 ## Contributing
 

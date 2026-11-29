@@ -3,8 +3,7 @@ using System;
 namespace AslHelp.Options;
 
 /// <summary>
-///     Registers another spelling <see cref="Choice.Parse{TEnum}(string, string, string)"/> accepts for the member it
-///     marks, alongside its own kebab case name.
+///     Specifies another spelling an options document can use for an enum member, beside its kebab-case name.
 /// </summary>
 /// <param name="alias">The other spelling.</param>
 [AttributeUsage(AttributeTargets.Field, AllowMultiple = false, Inherited = false)]

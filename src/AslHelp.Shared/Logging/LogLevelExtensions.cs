@@ -1,3 +1,5 @@
+using AslHelp.Options;
+
 namespace AslHelp.Logging;
 
 /// <summary>
@@ -5,24 +7,33 @@ namespace AslHelp.Logging;
 /// </summary>
 internal static class LogLevelExtensions
 {
+    private const string OffName = "off ";
+
+    // Takes the names from the aliases on `LogLevel`, so a formatted line shows the same name an options file accepts.
+    private static readonly string[] _shortNames = CreateShortNames();
+
     /// <summary>
-    ///     Gets the 4-character tag a formatted line shows for <paramref name="level"/>.
+    ///     Returns the four-character name a formatted line shows for a level.
     /// </summary>
-    /// <param name="level">The level.</param>
+    /// <param name="level">The level to name.</param>
     /// <returns>
-    ///     The tag, such as <c>info</c>. <c>off </c> for <see cref="LogLevel.Off"/> and for a value that isn't a
+    ///     The name, such as <c>info</c>, or <c>off </c> for <see cref="LogLevel.Off"/> and for a value that isn't a
     ///     defined level.
     /// </returns>
     public static string ToShortName(this LogLevel level)
     {
-        return level switch
+        return (uint)level < (uint)_shortNames.Length ? _shortNames[(int)level] : OffName;
+    }
+
+    private static string[] CreateShortNames()
+    {
+        string[] names = new string[(int)LogLevel.Off];
+
+        for (int i = 0; i < names.Length; i++)
         {
-            LogLevel.Trace => "trce",
-            LogLevel.Debug => "dbug",
-            LogLevel.Information => "info",
-            LogLevel.Warning => "warn",
-            LogLevel.Error => "fail",
-            _ => "off ",
-        };
+            names[i] = Choice.GetAlias((LogLevel)i) ?? OffName;
+        }
+
+        return names;
     }
 }

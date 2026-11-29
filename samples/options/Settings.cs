@@ -6,10 +6,8 @@ using System.ComponentModel;
 internal sealed class Settings
 {
     [Description("The lowest level to log.")]
-    [Choice(typeof(LogLevel))]
-    public string? Level { get; set; }
+    public LogLevel? Level { get; set; }
 
-    [System.Text.Json.Serialization.JsonConverter(typeof(HexNumberConverter))]
     [Description("The buffer size in bytes.")]
     public required int Size { get; set; }
 
@@ -21,8 +19,7 @@ internal sealed class Settings
 internal sealed class Output
 {
     [Description("The kind of output.")]
-    [Choice(typeof(OutputKind))]
-    public string Kind { get; set; } = "console";
+    public OutputKind Kind { get; set; } = OutputKind.Console;
 
     [Description("The file to write to.")]
     [RequiredWhen("output.kind", "file")]

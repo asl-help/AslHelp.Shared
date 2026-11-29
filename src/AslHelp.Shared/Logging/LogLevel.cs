@@ -5,6 +5,10 @@ namespace AslHelp.Logging;
 /// <summary>
 ///     Specifies how severe a log line is.
 /// </summary>
+/// <remarks>
+///     The alias of each level is the name a formatted line shows. An options file accepts it beside the kebab-case
+///     name.
+/// </remarks>
 public enum LogLevel
 {
     /// <summary>

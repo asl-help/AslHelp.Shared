@@ -1,12 +1,7 @@
-using AslHelp.Options;
 using AslHelp.Options.Binding;
-using AslHelp.Options.Capabilities;
 using NUnit.Framework;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using static AslHelp.Tests.Options.Binding.OptionsFixtures;
 
 namespace AslHelp.Tests.Options.Binding;
 
@@ -24,72 +19,56 @@ public class OptionsContractTests
     }
 
     [Test]
-    public void GetMembers_ASectionAndALeaf_AreToldApartWithTheirMarks()
+    public void GetMembers_ASectionALeafAndAListOfOptions_AreToldApart()
     {
-        var members = OptionsContract.GetMembers(typeof(FixtureWidget)).ToDictionary(static member => member.Key);
+        var widget = OptionsContract.GetMembers(typeof(FixtureWidget)).ToDictionary(static member => member.Key);
+        var catalog = OptionsContract.GetMembers(typeof(FixtureCatalog)).ToDictionary(static member => member.Key);
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(members["parts"].IsSection, Is.True);
-            Assert.That(members["parts"].Capabilities, Is.EqualTo(["draw"]));
-            Assert.That(members["count"].IsSection, Is.False);
-            Assert.That(members["count"].IsRequired, Is.True);
-            Assert.That(members["count"].Capabilities, Is.EqualTo(["draw", "save"]));
-            Assert.That(members["kind"].IsRequired, Is.False);
-            Assert.That(members["size"].Type, Is.EqualTo(typeof(int?)));
+            Assert.That(OptionsContract.GetContract(widget["parts"].Type).IsOptions, Is.True);
+            Assert.That(OptionsContract.GetContract(widget["size"].Type).IsOptions, Is.False);
+            Assert.That(widget["size"].IsRequired, Is.True);
+            Assert.That(widget["kind"].IsRequired, Is.False);
+            Assert.That(OptionsContract.GetContract(catalog["entries"].Type).HoldsOptions, Is.True);
+            Assert.That(OptionsContract.GetContract(catalog["named"].Type).HoldsOptions, Is.True);
+            Assert.That(OptionsContract.GetContract(catalog["tags"].Type).HoldsOptions, Is.False);
+            Assert.That(OptionsContract.GetContract(catalog["tags"].Type).ItemType, Is.EqualTo(typeof(string)));
+        }
+    }
+
+    // The innermost item type decides, so a list of lists of sections nests each section.
+    [Test]
+    public void GetContract_NestedListsOfOptions_HoldOptions()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OptionsContract.GetContract(typeof(List<List<FixtureEntry>>)).HoldsOptions, Is.True);
+            Assert.That(OptionsContract.GetContract(typeof(Dictionary<string, List<FixtureEntry>>)).HoldsOptions, Is.True);
+            Assert.That(OptionsContract.GetContract(typeof(List<List<string>>)).HoldsOptions, Is.False);
+        }
+    }
+
+    // The extension data member holds the keys no member takes, so it's no option of its own.
+    [Test]
+    public void GetMembers_ATypeWithExtensionData_LeavesTheExtensionDataMemberOut()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OptionsContract.GetMembers(typeof(FixtureOpen)).Select(static member => member.Key), Is.EqualTo(["retained"]));
+            Assert.That(OptionsContract.TryGetMember(typeof(FixtureOpen), "additionalProperties", out _), Is.False);
         }
     }
 
     [Test]
-    public void GetMember_APathThroughASection_FindsTheLeafByItsDocumentKeys()
+    public void TryGetMember_ARenamedKey_FindsTheMember()
     {
-        var member = OptionsContract.GetMember(typeof(FixtureWidget), "parts", "full_width");
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(member.Key, Is.EqualTo("full_width"));
-            Assert.That(member.IsRequired, Is.True);
-        }
-    }
-
-    [Test]
-    public void GetMember_AKeyTheTypeDoesNotBind_ThrowsWithTheTypeAndTheKey()
-    {
-        Assert.That(
-            () => OptionsContract.GetMember(typeof(FixtureWidget), "parts", "Width"),
-            Throws.InvalidOperationException.With.Message.EqualTo("FixtureParts doesn't have a member the document calls 'Width'."));
+        Assert.That(OptionsContract.TryGetMember(typeof(FixtureParts), "full_width", out var member) && member.Key == "full_width", Is.True);
     }
 
     [Test]
     public void TryGetMember_AKeyTheTypeDoesNotBind_ReturnsFalse()
     {
         Assert.That(OptionsContract.TryGetMember(typeof(FixtureWidget), "Size", out _), Is.False);
-    }
-
-    [Test]
-    public void GetValue_APathThroughASection_ReadsTheLeafAndSetWritesIt()
-    {
-        FixtureWidget widget = new() { Size = 8, Count = 0x10, Parts = { Width = 0x20 } };
-        var member = OptionsContract.GetMember(typeof(FixtureWidget), "parts", "full_width");
-
-        member.Set(widget.Parts, 0x30);
-
-        Assert.That(OptionsContract.GetValue(widget, "parts", "full_width"), Is.EqualTo(0x30));
-    }
-
-    [Test]
-    public void Set_AMemberWithoutASetter_ThrowsSayingTheKey()
-    {
-        FixtureWidget widget = new() { Size = 8, Count = 0x10 };
-
-        Assert.That(
-            () => OptionsContract.GetMember(typeof(FixtureWidget), "parts").Set(widget, new FixtureParts()),
-            Throws.InvalidOperationException.With.Message.EqualTo("'parts' cannot be set."));
-    }
-
-    [Test]
-    public void GetCapabilities_AWidget_ListsWhatItsMembersMark()
-    {
-        Assert.That(OptionsContract.GetCapabilities(typeof(FixtureWidget)), Is.EqualTo(["draw", "save"]));
     }
 }

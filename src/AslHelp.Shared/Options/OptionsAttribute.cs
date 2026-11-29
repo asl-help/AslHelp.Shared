@@ -3,14 +3,12 @@ using System;
 namespace AslHelp.Options;
 
 /// <summary>
-///     Marks an options type: hand-written source declaring which options exist and what they default to.
+///     Specifies that a type declares options, which an options document binds to.
 /// </summary>
 /// <remarks>
-///     Membership follows the serializer's own rules: public instance properties, fields opted in with
-///     <c>[JsonInclude]</c>, <c>[JsonIgnore]</c> excluding and <c>[JsonPropertyName]</c> renaming. A member whose type
-///     is itself marked nests as a section. Any other member is a leaf, whose type must be serializable or have a
-///     converter. The generator emits the type's <c>Shape</c>, which reports an unknown option together with the
-///     options that exist.
+///     The members follow the rules of the serializer: public instance properties, fields opted in with
+///     <c>[JsonInclude]</c>, members left out with <c>[JsonIgnore]</c> and keys renamed with <c>[JsonPropertyName]</c>.
+///     A member whose type is marked too nests as a section. A list or a dictionary of a marked type nests each item.
 /// </remarks>
 [AttributeUsage(
     AttributeTargets.Class | AttributeTargets.Struct,

@@ -1,325 +1,389 @@
 using AslHelp.Options;
-using AslHelp.Options.Capabilities;
 using System;
-using System.Collections.Concurrent;
+using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 namespace AslHelp.Options.Binding;
 
 /// <summary>
-///     Provides checks of an options object graph against its contract: required leaves, marked values and document
-///     keys.
+///     Provides methods that validate bound options against the rules their types declare.
 /// </summary>
+/// <remarks>
+///     Both methods enumerate the sections of an options object and the items of every list or dictionary of an options
+///     type, through any nested lists and dictionaries, so a rule declared on an item type holds for every item. An
+///     error gives the origin and the full path of the value, such as <c>versions[0].hash</c>.
+/// </remarks>
 public static class OptionsValidator
 {
     /// <summary>
-    ///     Checks that every required leaf has a value. A leaf is required when it is declared
-    ///     <see langword="required"/> or marked <see cref="RequiredWhenAttribute"/> with its deciding option set to 1 of
-    ///     the mark's values. The error gives the origin and full option path of a leaf without a value.
+    ///     Validates that every required option has a value.
     /// </summary>
-    /// <param name="options">The object to check.</param>
-    /// <param name="origin">Where the values came from, written into the error.</param>
+    /// <param name="options">The options to validate.</param>
+    /// <param name="origin">Where the options came from, written into the error, such as <c>"The options file"</c>.</param>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="options"/> is <see langword="null"/>.
+    ///     <paramref name="options"/> or <paramref name="origin"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     A <see cref="RequiredWhenAttribute"/> or a <see cref="RequiredAnyOfAttribute"/> names a key no member
+    ///     binds.
     /// </exception>
     /// <exception cref="JsonException">
-    ///     A required leaf has no value.
+    ///     A required option has no value.
     /// </exception>
+    /// <remarks>
+    ///     An option is required when it's declared <see langword="required"/> or marked with a
+    ///     <see cref="RequiredWhenAttribute"/> whose deciding option has one of its values. An object of a type marked
+    ///     with a <see cref="RequiredAnyOfAttribute"/> must set at least one of its options. A <c>null</c> item of a list
+    ///     or a dictionary counts as an object that sets nothing.
+    /// </remarks>
     public static void ThrowIfMissingRequired(object options, string origin)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(origin);
 
-        ThrowIfMissingRequired(options, origin, "", options);
+        ThrowIfMissingRequired(options, options.GetType(), origin, "", options);
     }
 
     /// <summary>
-    ///     Checks that every required leaf has a value, passing over the leaves of every capability the options declare
-    ///     unavailable. A leaf is required when it is declared <see langword="required"/> or marked
-    ///     <see cref="RequiredWhenAttribute"/> with its deciding option set to 1 of the mark's values.
+    ///     Validates every option value against the <see cref="OptionValidationAttribute"/> marks of its member.
     /// </summary>
-    /// <param name="options">The object to check.</param>
-    /// <param name="origin">Where the values came from, written into the error.</param>
-    /// <param name="unavailable">The capabilities the options declare they cannot serve, by key.</param>
+    /// <param name="options">The options to validate.</param>
+    /// <param name="origin">Where the options came from, written into the error, such as <c>"The options file"</c>.</param>
     /// <exception cref="ArgumentNullException">
-    ///     <paramref name="options"/> is <see langword="null"/>.
+    ///     <paramref name="options"/> or <paramref name="origin"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="JsonException">
-    ///     A required leaf has no value. A declared capability is none the options mark. A declaration has no state,
-    ///     has a state that is not a <see cref="CapabilityState"/> spelling or has no reason.
+    ///     A value doesn't follow a rule of its member.
     /// </exception>
-    public static void ThrowIfMissingRequired(object options, string origin, IReadOnlyDictionary<string, UnavailableCapability>? unavailable)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-
-        if (unavailable is null || unavailable.Count == 0)
-        {
-            ThrowIfMissingRequired(options, origin, "", options);
-
-            return;
-        }
-
-        var known = OptionsContract.GetCapabilities(options.GetType());
-
-        foreach (var pair in unavailable)
-        {
-            string capability = pair.Key;
-
-            if (pair.Value is not { } declared)
-            {
-                throw new JsonException(SR.FormatUnavailableMissingState(origin, capability));
-            }
-
-            if (!known.Contains(capability))
-            {
-                throw new JsonException(
-                    SR.FormatUnknownCapability(origin, capability, string.Join(", ", known)));
-            }
-
-            ThrowIfMissingRequired(declared, origin, $"unavailable.{capability}", declared);
-            _ = Choice.Parse<CapabilityState>(declared.State!, origin, $"unavailable.{capability}.state");
-        }
-
-        ThrowIfMissingRequired(options, origin, "", options, [.. unavailable.Keys]);
-    }
-
-    /// <summary>
-    ///     Lists every required leaf that has no value. A leaf is required when it is declared
-    ///     <see langword="required"/> or marked <see cref="RequiredWhenAttribute"/> with its deciding option set to 1 of
-    ///     the mark's values.
-    /// </summary>
-    /// <param name="options">The object to check.</param>
-    /// <returns>
-    ///     Each leaf's path from the root, its keys joined by dots, in the order the types declare them.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="options"/> is <see langword="null"/>.
-    /// </exception>
-    public static IReadOnlyList<string> GetUnsetKeys(object options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-
-        List<string> unset = [];
-        CollectUnsetKeys(options, "", options, unavailable: null, unset);
-
-        return unset;
-    }
-
-    /// <summary>
-    ///     Checks that every key in <paramref name="element"/> is one the serializer binds into
-    ///     <paramref name="type"/>. The error for an unknown key lists the keys that exist.
-    /// </summary>
     /// <remarks>
-    ///     Every object the serializer binds is checked by its own type, down through list items and dictionary values.
-    ///     A value a converter binds is left to the converter. An object with an extension data member takes any key,
-    ///     as the serializer does. The type's own validation checks the values that go there.
+    ///     An option without a value passes, because the reader decides what an unset option means, so a sparse
+    ///     document is validated as readily as a whole one. A mark on a list or a dictionary applies to each item, and
+    ///     on nested lists and dictionaries to each innermost item.
     /// </remarks>
-    /// <param name="element">The document or the part of the document the type binds.</param>
-    /// <param name="type">The type the document binds to.</param>
-    /// <param name="options">The serializer options the document binds through.</param>
-    /// <param name="objectName">
-    ///     The name of the object, written into the error. A nested object goes by the key it sits under.
-    /// </param>
-    /// <param name="envelope">The keys the document adds around the type at its root, such as <c>$schema</c>.</param>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="type"/>, <paramref name="options"/>, <paramref name="objectName"/> or
-    ///     <paramref name="envelope"/> is <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="JsonException">
-    ///     A key is no member the type binds.
-    /// </exception>
-    public static void ValidateKeys(
-        JsonElement element,
-        Type type,
-        JsonSerializerOptions options,
-        string objectName,
-        params string[] envelope)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(objectName);
-        ArgumentNullException.ThrowIfNull(envelope);
-
-        Validate(element, options.GetTypeInfo(type), options, objectName, envelope);
-    }
-
-    /// <summary>
-    ///     Checks every option marked with an <see cref="OptionValidationAttribute"/> that has a value, including the
-    ///     options of every section. The error gives the origin and full option path of a value that does not fit.
-    /// </summary>
-    /// <remarks>
-    ///     An option left unset passes, since the reader decides what an unset option means, so a sparse set of
-    ///     overrides is checked as readily as a whole document.
-    /// </remarks>
-    /// <param name="options">The object to check.</param>
-    /// <param name="origin">Where the values came from, written into the error.</param>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="options"/> is <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="JsonException">
-    ///     A marked option has a value its mark refuses.
-    /// </exception>
     public static void ValidateValues(object options, string origin)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(origin);
 
         ValidateValues(options, origin, "");
     }
 
-    private static void Validate(JsonElement element, JsonTypeInfo info, JsonSerializerOptions options, string objectName, string[] envelope)
+    // Checks that every key in `element` is one the serializer binds into `type`, down through the items of lists and
+    // dictionaries, and that every choice and every whole number reads. A value a converter of its own binds is left
+    // to the converter. An object with an extension data member takes any key, as the serializer does.
+    internal static void ValidateKeys(JsonElement element, Type type, params string[] envelope)
     {
-        // Leaves a value of another shape for the serializer to refuse. A value the serializer reads whole or through a
-        // converter has no keys to check.
-        if (info.Kind is JsonTypeInfoKind.Object && element.ValueKind is JsonValueKind.Object)
-        {
-            ValidateObject(element, info, options, objectName, envelope);
-        }
-        else if (info.Kind is JsonTypeInfoKind.Enumerable && element.ValueKind is JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                Validate(item, options.GetTypeInfo(info.ElementType!), options, objectName, []);
-            }
-        }
-        else if (info.Kind is JsonTypeInfoKind.Dictionary && element.ValueKind is JsonValueKind.Object)
-        {
-            foreach (var entry in element.EnumerateObject())
-            {
-                Validate(entry.Value, options.GetTypeInfo(info.ElementType!), options, entry.Name, []);
-            }
-        }
+        ValidateElement(element, OptionsContract.GetContract(type), "", envelope);
     }
 
-    private static void ValidateObject(JsonElement element, JsonTypeInfo info, JsonSerializerOptions options, string objectName, string[] envelope)
+    private static void ThrowIfMissingRequired(object? options, Type type, string origin, string path, object root)
     {
-        var (byName, isOpen, displayList) = ObjectKeys.Get(info);
+        var contract = OptionsContract.GetContract(type);
 
-        foreach (var property in element.EnumerateObject())
+        foreach (var member in contract.Members)
         {
-            if (byName.TryGetValue(property.Name, out var member))
+            if (!member.CanGet)
             {
-                // A member with a converter of its own binds whatever the converter takes.
-                if (member.CustomConverter is null)
+                continue;
+            }
+
+            string memberPath = Join(path, member.Key);
+
+            if ((options is null ? null : member.Get(options)) is not { } value)
+            {
+                if (member.IsRequired || IsRequiredBy(root, member.RequiredWhen))
                 {
-                    Validate(property.Value, options.GetTypeInfo(member.PropertyType), options, property.Name, []);
+                    throw new JsonException(SR.FormatRequiredValueMissing(origin, memberPath));
                 }
 
                 continue;
             }
 
-            if (!isOpen && Array.IndexOf(envelope, property.Name) < 0)
-            {
-                throw new JsonException(SR.FormatUnknownOption(objectName, property.Name, displayList));
-            }
+            ThrowIfMissingRequiredBelow(value, OptionsContract.GetContract(member.Type), origin, memberPath, root);
         }
-    }
 
-    private static void ThrowIfMissingRequired(object options, string origin, string path, object root, ICollection<string>? unavailable = null)
-    {
-        List<string> unset = [];
-        CollectUnsetKeys(options, path, root, unavailable, unset);
-
-        if (unset.Count > 0)
+        if (contract.AnyOf is { } anyOf && !SetsAny(options, anyOf.Keys))
         {
-            throw new JsonException(SR.FormatRequiredValueMissing(origin, unset[0]));
+            string keys = string.Join(", ", anyOf.Keys.Select(key => $"'{Join(path, key)}'"));
+
+            throw new JsonException(SR.FormatRequiredAnyOfMissing(origin, keys));
         }
     }
 
-    private static void CollectUnsetKeys(object options, string path, object root, ICollection<string>? unavailable, List<string> unset)
+    // Checks a section, or each item of a list or a dictionary that holds sections, as deep as the lists nest.
+    private static void ThrowIfMissingRequiredBelow(object? value, TypeContract contract, string origin, string path, object root)
     {
-        foreach (var member in OptionsContract.GetMembers(options.GetType()))
+        if (contract.IsOptions)
         {
-            string at = path.Length == 0 ? member.Key : $"{path}.{member.Key}";
+            ThrowIfMissingRequired(value, value?.GetType() ?? contract.Type, origin, path, root);
+            return;
+        }
 
-            if (!member.CanGet || (unavailable is not null && member.Capabilities is { Count: > 0 } marked && marked.All(unavailable.Contains)))
-            {
-                continue;
-            }
+        if (value is null || !contract.HoldsOptions)
+        {
+            return;
+        }
 
-            if (member.IsSection)
-            {
-                if (member.Get(options) is { } section)
-                {
-                    CollectUnsetKeys(section, at, root, unavailable, unset);
-                }
+        var itemContract = OptionsContract.GetContract(contract.ItemType!);
 
-                continue;
-            }
-
-            if ((member.IsRequired || IsRequiredBy(root, member.RequiredWhen)) && member.Get(options) is null)
-            {
-                unset.Add(at);
-            }
+        foreach (var (itemPath, item) in EnumerateItems(value, path))
+        {
+            ThrowIfMissingRequiredBelow(item, itemContract, origin, itemPath, root);
         }
     }
 
-    // Checks whether the deciding option of a conditional mark has 1 of the values that make the member required.
-    private static bool IsRequiredBy(object root, RequiredWhenAttribute? when)
+    private static string Join(string path, string key)
     {
-        return when is not null
-            && OptionsContract.GetValue(root, when.Option.Split('.')) is string value
-            && when.Values.Any(required => string.Equals(required, value, StringComparison.OrdinalIgnoreCase));
+        return path.Length == 0 ? key : $"{path}.{key}";
+    }
+
+    // Checks whether the deciding option of a `[RequiredWhen]` has one of the values that make the member required.
+    // A choice compares by member, so an alias reads the same as the name of the member.
+    private static bool IsRequiredBy(object root, RequiredWhenAttribute? requiredWhen)
+    {
+        if (requiredWhen is null)
+        {
+            return false;
+        }
+
+        object? value = root;
+
+        foreach (string key in requiredWhen.Option.Split('.'))
+        {
+            if (value is null)
+            {
+                return false;
+            }
+
+            value = GetValue(value, key);
+        }
+
+        return value switch
+        {
+            string text => requiredWhen.Values.Any(required => string.Equals(required, text, StringComparison.OrdinalIgnoreCase)),
+            Enum choice => requiredWhen.Values.Any(required => Choice.TryParse(choice.GetType(), required, out object? member) && member.Equals(choice)),
+            _ => false,
+        };
+    }
+
+    private static object? GetValue(object options, string key)
+    {
+        var type = options.GetType();
+
+        if (!OptionsContract.TryGetMember(type, key, out var member))
+        {
+            throw new InvalidOperationException(SR.FormatMemberNotFound(type.Name, key));
+        }
+
+        return member.CanGet ? member.Get(options) : null;
+    }
+
+    private static IEnumerable<(string Path, object? Item)> EnumerateItems(object collection, string path)
+    {
+        if (collection is IDictionary dictionary)
+        {
+            foreach (DictionaryEntry entry in dictionary)
+            {
+                yield return (Join(path, Convert.ToString(entry.Key, CultureInfo.InvariantCulture)!), entry.Value);
+            }
+
+            yield break;
+        }
+
+        int index = 0;
+
+        foreach (object? item in (IEnumerable)collection)
+        {
+            yield return ($"{path}[{index++}]", item);
+        }
+    }
+
+    private static bool SetsAny(object? options, IReadOnlyList<string> keys)
+    {
+        return options is not null && keys.Any(key => GetValue(options, key) is not null);
     }
 
     private static void ValidateValues(object options, string origin, string path)
     {
         foreach (var member in OptionsContract.GetMembers(options.GetType()))
         {
-            string at = path.Length == 0 ? member.Key : $"{path}.{member.Key}";
-
-            if (!member.CanGet)
+            if (!member.CanGet || member.Get(options) is not { } value)
             {
                 continue;
             }
 
-            if (member.IsSection)
+            ValidateValue(member, value, OptionsContract.GetContract(member.Type), origin, Join(path, member.Key));
+        }
+    }
+
+    // Validates a section, a single value or each item of a list or a dictionary, as deep as the lists nest.
+    private static void ValidateValue(OptionMember member, object value, TypeContract contract, string origin, string path)
+    {
+        if (contract.IsOptions)
+        {
+            ValidateValues(value, origin, path);
+            return;
+        }
+
+        if (contract.ItemType is null)
+        {
+            foreach (var validator in member.Validators)
             {
-                if (member.Get(options) is { } section)
+                validator.Validate(value, origin, path);
+            }
+
+            return;
+        }
+
+        if (member.Validators.Count == 0 && !contract.HoldsOptions)
+        {
+            return;
+        }
+
+        var itemContract = OptionsContract.GetContract(contract.ItemType);
+
+        foreach (var (itemPath, item) in EnumerateItems(value, path))
+        {
+            if (item is not null)
+            {
+                ValidateValue(member, item, itemContract, origin, itemPath);
+            }
+        }
+    }
+
+    private static void ValidateElement(JsonElement element, TypeContract contract, string path, string[] envelope)
+    {
+        // Leaves a value of another shape for the serializer to refuse. A value the serializer reads whole or through a
+        // converter has no keys to check.
+        switch (contract.Kind, element.ValueKind)
+        {
+            case (JsonTypeInfoKind.Object, JsonValueKind.Object):
+            {
+                ValidateObject(element, contract, path, envelope);
+                break;
+            }
+            case (JsonTypeInfoKind.Enumerable, JsonValueKind.Array):
+            {
+                var itemContract = OptionsContract.GetContract(contract.ItemType!);
+
+                if (IsChecked(itemContract))
                 {
-                    ValidateValues(section, origin, at);
+                    int index = 0;
+
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        ValidateElement(item, itemContract, $"{path}[{index++}]", []);
+                    }
+                }
+
+                break;
+            }
+            case (JsonTypeInfoKind.Dictionary, JsonValueKind.Object):
+            {
+                var itemContract = OptionsContract.GetContract(contract.ItemType!);
+
+                if (IsChecked(itemContract))
+                {
+                    foreach (var entry in element.EnumerateObject())
+                    {
+                        ValidateElement(entry.Value, itemContract, Join(path, entry.Name), []);
+                    }
+                }
+
+                break;
+            }
+            case (_, JsonValueKind.String) when contract.IsChoice:
+            {
+                ValidateChoice(element.GetString()!, contract, path);
+                break;
+            }
+            case (_, not JsonValueKind.Null) when contract.IsWholeNumber:
+            {
+                ValidateWholeNumber(element, path);
+                break;
+            }
+        }
+    }
+
+    // Checks whether a value of the type has anything to check, so the items of a list of plain values are skipped.
+    private static bool IsChecked(TypeContract contract)
+    {
+        return contract.Kind is not JsonTypeInfoKind.None || contract.IsChoice || contract.IsWholeNumber;
+    }
+
+    private static void ValidateObject(JsonElement element, TypeContract contract, string path, string[] envelope)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (contract.MembersByKey.TryGetValue(property.Name, out var member))
+            {
+                // A member with a converter of its own binds whatever the converter takes.
+                if (!member.HasCustomConverter)
+                {
+                    ValidateElement(property.Value, OptionsContract.GetContract(member.Type), Join(path, property.Name), []);
                 }
 
                 continue;
             }
 
-            if (member.Validator is { } validator && member.Get(options) is { } value)
+            if (!contract.IsOpen && Array.IndexOf(envelope, property.Name) < 0)
             {
-                validator.Validate(value, origin, at);
+                throw new JsonException(path.Length == 0
+                    ? SR.FormatUnknownRootOption(property.Name, contract.KeyList)
+                    : SR.FormatUnknownOption(path, property.Name, contract.KeyList));
             }
         }
     }
-}
 
-file sealed record ObjectKeys(
-    Dictionary<string, JsonPropertyInfo> ByName,
-    bool IsOpen,
-    string DisplayList)
-{
-    // Maps each object type to its members by key, whether the type takes unknown keys and the keys a refusal lists. A
-    // weak table lets the entries go with the options a caller made, however many the caller makes.
-    private static readonly ConditionalWeakTable<JsonTypeInfo, ObjectKeys> _keys = new();
-
-    public static ObjectKeys Get(JsonTypeInfo info)
+    private static void ValidateChoice(string text, TypeContract contract, string path)
     {
-        return _keys.GetValue(info, static info => Create(info));
-    }
+        var enumType = contract.Type;
 
-    private static ObjectKeys Create(JsonTypeInfo info)
-    {
-        var members = OptionsContract.GetBoundProperties(info).ToList();
-        Dictionary<string, JsonPropertyInfo> named = [with(StringComparer.Ordinal)];
-
-        foreach (var member in members)
+        if (!Choice.TryParse(enumType, text, out _))
         {
-            if (!member.IsExtensionData && !named.ContainsKey(member.Name))
+            throw new JsonException(SR.FormatUnknownChoiceValue(path, text, Choice.GetDisplayList(enumType)));
+        }
+    }
+
+    // Reads the value the way the converter does, so the error names the option the converter can't name.
+    private static void ValidateWholeNumber(JsonElement element, string path)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Number:
             {
-                named[member.Name] = member;
+                if (!element.TryGetInt32(out _))
+                {
+                    string text = element.GetRawText();
+
+                    throw new JsonException(HexNumber.IsFraction(element)
+                        ? SR.FormatWholeNumberOptionInvalid(path, text)
+                        : SR.FormatWholeNumberOptionOutOfRange(path, text));
+                }
+
+                break;
+            }
+            case JsonValueKind.String:
+            {
+                string text = element.GetString()!;
+
+                if (!HexNumber.TryParse(text, out _, out bool isOutOfRange))
+                {
+                    throw new JsonException(isOutOfRange
+                        ? SR.FormatWholeNumberOptionOutOfRange(path, text)
+                        : SR.FormatWholeNumberOptionInvalid(path, text));
+                }
+
+                break;
+            }
+            default:
+            {
+                throw new JsonException(SR.FormatWholeNumberOptionNotANumberOrString(path));
             }
         }
-
-        return new(named, members.Any(static member => member.IsExtensionData), string.Join(", ", named.Keys));
     }
 }

@@ -1,30 +1,51 @@
+using AslHelp.Options.Binding;
 using System;
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace AslHelp.Options;
 
 /// <summary>
-///     Binds a whole number written as a JSON number or as a <c>"0x"</c> hex string.
+///     Provides a converter that binds a 32-bit integer written as a JSON number or as a <c>"0x"</c> hex string.
 /// </summary>
-public sealed class HexNumberConverter : JsonConverter<int>
+/// <remarks>
+///     The errors leave out the path of the value, because the converter doesn't get it. The binder checks every whole
+///     number of a document with its path before the converter runs.
+/// </remarks>
+internal sealed class HexNumberConverter : JsonConverter<int>
 {
     /// <inheritdoc/>
     public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Number)
         {
-            return reader.GetInt32();
+            if (reader.TryGetInt32(out int number))
+            {
+                return number;
+            }
+
+            string raw = GetRawText(ref reader);
+
+            throw new JsonException(reader.TryGetDecimal(out decimal fraction) && HexNumber.IsFraction(fraction)
+                ? SR.FormatWholeNumberInvalid(raw)
+                : SR.FormatWholeNumberOutOfRange(raw));
         }
 
-        // Leaves the value's path out of the error because the converter serves whole documents and doesn't get the
-        // path. The code that reads a user's file appends the path.
         if (reader.TokenType != JsonTokenType.String)
         {
-            throw new JsonException(SR.WholeNumberInvalid);
+            throw new JsonException(SR.WholeNumberNotANumberOrString);
         }
 
-        return HexNumber.Parse(reader.GetString()!, SR.WholeNumberLabel);
+        string text = reader.GetString()!;
+
+        if (HexNumber.TryParse(text, out int value, out bool isOutOfRange))
+        {
+            return value;
+        }
+
+        throw new JsonException(isOutOfRange ? SR.FormatWholeNumberOutOfRange(text) : SR.FormatWholeNumberInvalid(text));
     }
 
     /// <inheritdoc/>
@@ -32,6 +53,18 @@ public sealed class HexNumberConverter : JsonConverter<int>
     {
         ArgumentNullException.ThrowIfNull(writer);
 
-        writer.WriteStringValue($"0x{value:X}");
+        writer.WriteStringValue(value < 0 ? $"-0x{-(long)value:X}" : $"0x{value:X}");
+    }
+
+    // Checks whether the binder reads a value of `type` through this converter, which it does for every `int`, since
+    // an `int` can't declare a converter of its own.
+    internal static bool Binds(Type type)
+    {
+        return OptionsContract.GetUnderlyingType(type) == typeof(int);
+    }
+
+    private static string GetRawText(ref Utf8JsonReader reader)
+    {
+        return Encoding.UTF8.GetString(reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan.ToArray());
     }
 }

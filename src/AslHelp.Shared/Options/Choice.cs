@@ -1,155 +1,151 @@
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
 
 namespace AslHelp.Options;
 
 /// <summary>
-///     Parses a choice option: a string whose accepted spellings are the kebab case of an enum's member names, matched
-///     ignoring case, plus whatever a member's own <see cref="ChoiceAliasAttribute"/> adds.
+///     Provides methods that read and name the members of an enum the way an options document spells them.
 /// </summary>
 /// <remarks>
-///     Throws a <see cref="JsonException"/> that lists every valid spelling for a value no spelling matches, so every
-///     options file reports a wrong choice the same way.
+///     A member is spelled as the kebab case of its name, such as <c>debug-game</c> for <c>DebugGame</c>, or as the
+///     alias a <see cref="ChoiceAliasAttribute"/> on the member adds. A spelling matches ignoring case. An options type
+///     declares a choice as a property of the enum type, which the binder reads through these spellings.
 /// </remarks>
 public static class Choice
 {
-    private static readonly ConcurrentDictionary<Type, (object Member, string Alias)[]> _aliases = new();
-
-    /// <summary>Parses <paramref name="value"/> as a <typeparamref name="TEnum"/> spelling.</summary>
-    /// <typeparam name="TEnum">The enum whose members are the accepted choices.</typeparam>
-    /// <param name="value">The spelling a source set.</param>
-    /// <param name="origin">Where the value came from, written into the error.</param>
-    /// <param name="path">The option's path, written into the error.</param>
-    /// <returns>
-    ///     The chosen member.
-    /// </returns>
-    /// <exception cref="JsonException">
-    ///     <paramref name="value"/> is none of the spellings.
-    /// </exception>
-    public static TEnum Parse<TEnum>(string value, string origin, string path)
-        where TEnum : struct, Enum
-    {
-        return (TEnum)Parse(typeof(TEnum), value, origin, path);
-    }
-
     /// <summary>
-    ///     Lists the spellings <see cref="Parse{TEnum}(string, string, string)"/> accepts, in the enum's own order.
+    ///     Returns every spelling of the members of an enum.
     /// </summary>
-    /// <typeparam name="TEnum">The enum whose members are the accepted choices.</typeparam>
+    /// <typeparam name="TEnum">The enum whose members are the choices.</typeparam>
     /// <returns>
-    ///     Each member's name in kebab case.
+    ///     The kebab-case name of each member, in the order of the enum, followed by the aliases.
     /// </returns>
     public static string[] GetNames<TEnum>()
         where TEnum : struct, Enum
     {
-        return GetNames(typeof(TEnum));
+        return [.. GetNames(typeof(TEnum))];
     }
 
     /// <summary>
-    ///     Gets the extra spellings the enum's members' own <see cref="ChoiceAliasAttribute"/> add, in the enum's own
-    ///     order, cached per <typeparamref name="TEnum"/>.
+    ///     Converts a spelling to the enum member it names.
     /// </summary>
-    /// <typeparam name="TEnum">The enum whose members are the accepted choices.</typeparam>
+    /// <typeparam name="TEnum">The enum whose members are the choices.</typeparam>
+    /// <param name="text">The spelling to convert.</param>
+    /// <param name="value">
+    ///     When this method returns, the member <paramref name="text"/> names, if it names one; otherwise, the default
+    ///     value of <typeparamref name="TEnum"/>.
+    /// </param>
     /// <returns>
-    ///     Each member's registered alias, if it has one.
+    ///     <see langword="true"/> if <paramref name="text"/> names a member; otherwise, <see langword="false"/>.
     /// </returns>
-    public static string[] GetAliases<TEnum>()
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="text"/> is <see langword="null"/>.
+    /// </exception>
+    public static bool TryParse<TEnum>(string text, out TEnum value)
         where TEnum : struct, Enum
     {
-        return GetAliases(typeof(TEnum));
+        ArgumentNullException.ThrowIfNull(text);
+
+        if (TryParse(typeof(TEnum), text, out object? member))
+        {
+            value = (TEnum)member;
+            return true;
+        }
+
+        value = default;
+        return false;
     }
 
-    // Parses a spelling of an enum known only at run time, as a marked option is checked.
-    internal static object Parse(Type enumType, string value, string origin, string path)
+    internal static string? GetAlias<TEnum>(TEnum value)
+        where TEnum : struct, Enum
     {
-        ArgumentNullException.ThrowIfNull(value);
-
-        foreach (object member in Enum.GetValues(enumType))
-        {
-            if (string.Equals(value, ToKebabCase(member.ToString()), StringComparison.OrdinalIgnoreCase))
-            {
-                return member;
-            }
-        }
-
-        foreach (var (member, alias) in GetAliasedMembers(enumType))
-        {
-            if (string.Equals(value, alias, StringComparison.OrdinalIgnoreCase))
-            {
-                return member;
-            }
-        }
-
-        throw new JsonException(SR.FormatUnknownChoiceValue(origin, path, value, FormatList(enumType)));
+        return ChoiceNames.Get(typeof(TEnum)).Aliases.FirstOrDefault(alias => value.Equals(alias.Value)).Name;
     }
 
-    // Lists the spellings of an enum known only at run time, as a schema writes them.
+    internal static string GetDisplayList(Type enumType)
+    {
+        return ChoiceNames.Get(enumType).DisplayList;
+    }
+
+    // Returns the kebab-case name of a member, or null for a value no member of the enum has.
+    internal static string? GetName(Type enumType, object value)
+    {
+        var names = ChoiceNames.Get(enumType);
+        int index = Array.IndexOf(names.Values, value);
+
+        return index >= 0 ? names.Spellings[index] : null;
+    }
+
+    // Returns the cached spellings, which a caller must not change.
     internal static string[] GetNames(Type enumType)
     {
-        string[] names = Enum.GetNames(enumType);
-
-        for (int i = 0; i < names.Length; i++)
-        {
-            names[i] = ToKebabCase(names[i]);
-        }
-
-        return names;
+        return ChoiceNames.Get(enumType).Spellings;
     }
 
-    // Lists the aliases of an enum known only at run time, as a schema writes them.
-    internal static string[] GetAliases(Type enumType)
+    internal static bool TryParse(Type enumType, string text, [NotNullWhen(true)] out object? value)
     {
-        return [.. GetAliasedMembers(enumType).Select(static a => a.Alias)];
-    }
+        var names = ChoiceNames.Get(enumType);
 
-    private static string FormatList(Type enumType)
-    {
-        string[] spellings = [.. GetNames(enumType), .. GetAliases(enumType)];
-
-        StringBuilder listed = new();
-
-        for (int i = 0; i < spellings.Length; i++)
+        for (int i = 0; i < names.Values.Length; i++)
         {
-            if (i > 0)
+            if (string.Equals(text, names.Spellings[i], StringComparison.OrdinalIgnoreCase))
             {
-                listed.Append(i == spellings.Length - 1 ? SR.ChoiceListLastSeparator : ", ");
+                value = names.Values[i];
+                return true;
             }
-
-            listed.Append('"').Append(spellings[i]).Append('"');
         }
 
-        return listed.ToString();
-    }
-
-    private static (object Member, string Alias)[] GetAliasedMembers(Type enumType)
-    {
-        return _aliases.GetOrAdd(enumType, static t =>
-            [.. t.GetFields(BindingFlags.Public | BindingFlags.Static)
-                .Select(static f => (Member: f.GetValue(null)!, Alias: f.GetCustomAttribute<ChoiceAliasAttribute>()?.Alias))
-                .Where(static a => a.Alias is not null)
-                .Select(static a => (a.Member, a.Alias!))]);
-    }
-
-    // A word starts at a capital that follows a lowercase letter, so a member such as FField or UProperty keeps its
-    // leading capitals together.
-    private static string ToKebabCase(string name)
-    {
-        StringBuilder split = new();
-
-        for (int i = 0; i < name.Length; i++)
+        foreach (var (name, member) in names.Aliases)
         {
-            if (char.IsUpper(name[i]) && i > 0 && char.IsLower(name[i - 1]))
+            if (string.Equals(text, name, StringComparison.OrdinalIgnoreCase))
             {
-                split.Append('-');
+                value = member;
+                return true;
             }
-
-            split.Append(char.ToLowerInvariant(name[i]));
         }
 
-        return split.ToString();
+        value = null;
+        return false;
+    }
+}
+
+// Holds the members of an enum with their kebab-case names first and their aliases after them, in `Spellings`.
+file sealed record ChoiceNames(
+    (string Name, object Value)[] Aliases,
+    string DisplayList,
+    string[] Spellings,
+    object[] Values)
+{
+    private static readonly ConcurrentDictionary<Type, ChoiceNames> _names = new();
+
+    public static ChoiceNames Get(Type enumType)
+    {
+        return _names.GetOrAdd(enumType, static enumType => Create(enumType));
+    }
+
+    private static ChoiceNames Create(Type enumType)
+    {
+        var fields = enumType.GetFields(BindingFlags.Public | BindingFlags.Static);
+
+        object[] values = [.. fields.Select(static field => field.GetValue(null)!)];
+        (string Name, object Value)[] aliases =
+        [
+            .. fields
+                .Select(static field => (Name: field.GetCustomAttribute<ChoiceAliasAttribute>()?.Alias, Value: field.GetValue(null)!))
+                .Where(static alias => alias.Name is not null)
+                .Select(static alias => (alias.Name!, alias.Value)),
+        ];
+
+        string[] spellings =
+        [
+            .. fields.Select(static field => JsonNamingPolicy.KebabCaseLower.ConvertName(field.Name)),
+            .. aliases.Select(static alias => alias.Name),
+        ];
+
+        return new(aliases, string.Join(", ", spellings.Select(static spelling => $"\"{spelling}\"")), spellings, values);
     }
 }

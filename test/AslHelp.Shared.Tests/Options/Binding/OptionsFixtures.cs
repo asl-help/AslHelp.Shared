@@ -1,6 +1,6 @@
 using AslHelp.Logging;
 using AslHelp.Options;
-using AslHelp.Options.Capabilities;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
@@ -12,7 +12,12 @@ internal static class OptionsFixtures
 {
     public static FixtureWidget CreateFull()
     {
-        return new() { Kind = "beta", Size = 0x20, Count = 0x0, Parts = { Width = 0x4C0, Name = 0x48, Depth = 0x100 } };
+        return new() { Kind = "beta", Size = 0x20, Parts = { Width = 0x4C0, Name = 0x48, Depth = 0x100 } };
+    }
+
+    public static FixtureEntry CreateEntry(string name)
+    {
+        return new() { Name = name, Hash = "00ff" };
     }
 }
 
@@ -33,7 +38,7 @@ internal sealed class FixtureLeaf
     public int? Anything { get; set; }
 }
 
-// `SetsRequiredMembers` waives the required check so a sparse override can exist. `ThrowIfMissingRequired` restores the check.
+// `SetsRequiredMembers` lets the serializer bind a sparse document. `ThrowIfMissingRequired` still reads the keyword.
 [Options]
 [method: SetsRequiredMembers]
 internal sealed class FixtureParts()
@@ -50,29 +55,57 @@ internal sealed class FixtureParts()
 }
 
 [Options]
-internal sealed class FixtureGadget
+internal sealed class FixtureWidget
 {
-    [Choice(typeof(FixtureColor))]
-    public string? Color { get; set; }
+    public FixtureColor? Color { get; set; }
+
+    public string? Kind { get; set; }
+
+    public FixtureParts Parts { get; } = new();
+
+    // Requires this value for the green color only, which a choice decides by its spelling.
+    [RequiredWhen("color", "green")]
+    public string? Shade { get; set; }
+
+    public required int? Size { get; set; }
 }
 
 [Options]
-internal sealed class FixtureWidget
+internal sealed class FixtureGadget
 {
-    public string? Kind { get; set; }
+    public FixtureColor? Color { get; set; }
 
-    public required int? Size { get; set; }
+    public List<FixtureColor>? Colors { get; set; }
 
-    // Leaves this value unset only when `draw` is unavailable together with `save`, because both capabilities read it.
-    [Capability("draw")]
-    [Capability("save")]
-    public required int? Count { get; set; }
-
-    [Capability("draw")]
-    public FixtureParts Parts { get; } = new();
+    public List<int>? Sizes { get; set; }
 }
 
-// Declares 1 member of each kind the serializer decides about: a renamed key, an ignored member, an opted-in
+// Declares an entry of a list the way a game version does: a name, plus a hash or a size.
+[Options]
+[RequiredAnyOf("hash", "size")]
+[method: SetsRequiredMembers]
+internal sealed class FixtureEntry()
+{
+    [Pattern("^[0-9a-f]{4}$")]
+    public string? Hash { get; set; }
+
+    public required string? Name { get; set; }
+
+    public int? Size { get; set; }
+}
+
+[Options]
+internal sealed class FixtureCatalog
+{
+    public List<FixtureEntry?> Entries { get; set; } = [];
+
+    public Dictionary<string, FixtureEntry?> Named { get; set; } = [];
+
+    [Pattern("^[a-z]+$")]
+    public List<string> Tags { get; set; } = [];
+}
+
+// Declares one member of each kind the serializer decides about: a renamed key, an ignored member, an opted-in
 // field, a field left out, an inherited member, a section and a leaf object that is not a section.
 [Options]
 internal sealed class FixtureMembers : FixtureBase
@@ -106,12 +139,121 @@ internal sealed class FixtureOpen
     public Dictionary<string, JsonElement>? AdditionalProperties { get; set; }
 }
 
-// Declares one checked option at the root and one inside a section.
 [Options]
-internal sealed class FixtureChecked
+internal sealed class FixtureChapters
 {
-    [Choice(typeof(LogLevel))]
-    public string? Level { get; set; }
+    public bool? Enabled { get; set; }
 
-    public FixtureGadget Gadget { get; } = new();
+    public string? Label { get; set; }
+}
+
+// Declares one member of each kind a colon key can reach: a section, a value, a list and a dictionary of sections, a
+// dictionary of values, nested lists and the type itself.
+[Options]
+internal sealed class FixtureLayout
+{
+    public FixtureChapters? Chapters { get; set; }
+
+    public FixtureLayout? Child { get; set; }
+
+    public List<List<FixtureLayout>>? Grid { get; set; }
+
+    public List<FixtureLayout>? Items { get; set; }
+
+    public Dictionary<string, FixtureLayout>? Named { get; set; }
+
+    public Dictionary<string, string>? Paths { get; set; }
+
+    public string? Title { get; set; }
+}
+
+[Options]
+internal sealed class FixtureOutput
+{
+    public string? Kind { get; set; }
+}
+
+// Decides required values through an alias, a path through a section and a field.
+[Options]
+internal sealed class FixtureDecider
+{
+    public LogLevel? Level { get; set; }
+
+    [JsonInclude]
+    [RequiredWhen("level", "info")]
+    public string? Note;
+
+    public FixtureOutput? Output { get; set; }
+
+    [RequiredWhen("output.kind", "file")]
+    public string? Path { get; set; }
+}
+
+[Options]
+internal sealed class FixtureMisspelledDecider
+{
+    public FixtureOutput? Output { get; set; }
+
+    [RequiredWhen("output.knd", "file")]
+    public string? Path { get; set; }
+}
+
+[Options]
+[RequiredAnyOf("missing")]
+internal sealed class FixtureMisspelledAnyOf
+{
+    public string? Value { get; set; }
+}
+
+// Nests lists in lists and in a dictionary, whose innermost items follow the rules of their type.
+[Options]
+internal sealed class FixtureNested
+{
+    public List<List<FixtureEntry>> Grid { get; set; } = [];
+
+    public Dictionary<string, List<FixtureEntry>> Groups { get; set; } = [];
+
+    [Pattern("^[a-z]+$")]
+    public List<List<string>> Words { get; set; } = [];
+}
+
+// Binds two members through converters of their own, which take whatever they read.
+[Options]
+internal sealed class FixtureConverted
+{
+    [JsonConverter(typeof(FixtureLeafConverter))]
+    public FixtureLeaf? Leaf { get; set; }
+
+    [JsonConverter(typeof(FixtureLengthConverter))]
+    public int Length { get; set; }
+}
+
+internal sealed class FixtureLeafConverter : JsonConverter<FixtureLeaf>
+{
+    public override FixtureLeaf Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        reader.Skip();
+
+        return new();
+    }
+
+    public override void Write(Utf8JsonWriter writer, FixtureLeaf value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WriteEndObject();
+    }
+}
+
+// Reads a string as its length, so a value the grammar of `int` refuses binds.
+internal sealed class FixtureLengthConverter : JsonConverter<int>
+{
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return reader.GetString()!.Length;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(new string('x', value));
+    }
 }

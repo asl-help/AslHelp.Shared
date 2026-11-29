@@ -7,7 +7,10 @@
       "type": "string"
     },
     "level": {
-      "type": "string",
+      "type": [
+        "string",
+        "null"
+      ],
       "enum": [
         "trace",
         "debug",
@@ -19,7 +22,8 @@
         "dbug",
         "info",
         "warn",
-        "fail"
+        "fail",
+        null
       ],
       "description": "The lowest level to log. A spelling matches ignoring case."
     },
@@ -30,7 +34,7 @@
         },
         {
           "type": "string",
-          "pattern": "^0x[a-fA-F0-9]\u002B$"
+          "pattern": "^-?0x[a-fA-F0-9]\u002B$"
         }
       ],
       "description": "The buffer size in bytes."
