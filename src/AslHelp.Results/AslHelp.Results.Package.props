@@ -1,0 +1,12 @@
+<Project>
+
+  <PropertyGroup>
+    <Description>Result types for asl-help: operations that fail without throwing.</Description>
+    <PackageTags>result error-handling railway rust</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)/readme.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

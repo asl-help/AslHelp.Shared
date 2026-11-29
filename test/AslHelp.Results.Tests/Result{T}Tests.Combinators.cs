@@ -2,7 +2,7 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 
-namespace AslHelp.Tests;
+namespace AslHelp.Results.Tests;
 
 public partial class ResultOfTTests
 {

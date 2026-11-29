@@ -78,9 +78,6 @@
   <data name="UnknownRootOption" xml:space="preserve">
     <value>The document has an unknown option '{0}'. Use one of {1}.</value>
   </data>
-  <data name="UnwrapErrOnSuccess" xml:space="preserve">
-    <value>The result is a success and has no error.</value>
-  </data>
   <data name="WholeNumberInvalid" xml:space="preserve">
     <value>'{0}' isn't a whole number or a 0x hex string.</value>
   </data>

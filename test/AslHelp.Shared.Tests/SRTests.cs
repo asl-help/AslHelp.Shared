@@ -55,12 +55,4 @@ public class SRTests
             Assert.That(entries.Select(static entry => entry.Value as string), Has.None.Null.And.None.Empty);
         }
     }
-
-    [Test]
-    public void FailedUnwrap_ThrowsTheResourceText()
-    {
-        Assert.That(
-            () => Result.Ok().UnwrapErr(),
-            Throws.InvalidOperationException.With.Message.EqualTo("The result is a success and has no error."));
-    }
 }

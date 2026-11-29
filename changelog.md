@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `BeginScope(level, $"...")`, which only builds the header when a sink writes at that level.
 
 ### Changed
+- **Breaking:** `Result`, `Result<TValue>`, `ResultError` and `ExceptionError` -> the `AslHelp.Results` package. Their namespace stays `AslHelp`.
 - `OptionsValidator.ThrowIfMissingRequired` and `OptionsValidator.ValidateValues` check the items of every list and dictionary of an options type. A validation mark on a list applies to each item. An error names an item by its path, such as `versions[0].hash`.
 - `OptionsBinder.Deserialize` checks every choice of a document and fails with `The '{path}' option has the unknown value '{value}'. Use one of {spellings}.`.
 - An unknown key at the root fails with `The document has an unknown option '{key}'. Use one of {keys}.`. An unknown key further down names its object by the full path.

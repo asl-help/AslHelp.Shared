@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace AslHelp.Tests;
+namespace AslHelp.Results.Tests;
 
 [TestFixture]
 public class ResultErrorTests
@@ -11,6 +11,6 @@ public class ResultErrorTests
     {
         var error = TestError.Failed("boom");
 
-        Assert.That(error.ToString(), Is.EqualTo("AslHelp.Tests.TestError: boom"));
+        Assert.That(error.ToString(), Is.EqualTo("AslHelp.Results.Tests.TestError: boom"));
     }
 }

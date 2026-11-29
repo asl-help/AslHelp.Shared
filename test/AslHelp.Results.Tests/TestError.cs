@@ -1,4 +1,4 @@
-namespace AslHelp.Tests;
+namespace AslHelp.Results.Tests;
 
 internal sealed record TestError : ResultError
 {

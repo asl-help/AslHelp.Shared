@@ -7,6 +7,17 @@
     <RootNamespace>AslHelp.Tests</RootNamespace>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <MeziantouPolyfill_IncludedPolyfills>
+      T:System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute;
+      T:System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;
+      T:System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute;
+      T:System.Index;
+      T:System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute;
+      T:System.Runtime.CompilerServices.RequiredMemberAttribute;
+    </MeziantouPolyfill_IncludedPolyfills>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="$(SrcPath)/AslHelp.Shared/AslHelp.Shared.csproj" />
   </ItemGroup>

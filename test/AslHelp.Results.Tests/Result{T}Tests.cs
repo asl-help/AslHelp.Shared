@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using System;
 
-namespace AslHelp.Tests;
+namespace AslHelp.Results.Tests;
 
 [TestFixture]
 public partial class ResultOfTTests
