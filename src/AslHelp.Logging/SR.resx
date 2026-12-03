@@ -13,9 +13,12 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="LogLinesDropped" xml:space="preserve">
-    <value>The log dropped {0} lines, because the disk fell behind.</value>
+    <value>Dropped lines: {0} (queue full: {1}, failed write: {2}, failed format: {3})</value>
   </data>
   <data name="SinksFailedToDispose" xml:space="preserve">
     <value>One or more log sinks threw while they were disposed.</value>
+  </data>
+  <data name="TimeoutNegative" xml:space="preserve">
+    <value>The timeout is negative and isn't Timeout.InfiniteTimeSpan.</value>
   </data>
 </root>

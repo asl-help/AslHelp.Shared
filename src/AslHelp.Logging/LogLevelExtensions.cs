@@ -3,7 +3,7 @@ namespace AslHelp.Logging;
 /// <summary>
 ///     Provides extension methods for <see cref="LogLevel"/>.
 /// </summary>
-internal static class LogLevelExtensions
+public static class LogLevelExtensions
 {
     /// <summary>
     ///     Returns the four-character name a formatted line shows for a level.

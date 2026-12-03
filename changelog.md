@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+### Added
+- Added `FileSinkOptions` for the formatter, the encoding, the queue capacity, the full mode, the dispose timeout and the lock timeout of a `FileSink`.
+- Added `FileSinkFullMode`. `Wait` makes `Write` wait for room in a full queue instead of dropping the event.
+- Added `LogFormatterOptions` and `LogFormatter.Create(options)` for the timestamp, the location, the indent width and the marker of a nested line.
+- Added `LogFormat`, whose methods append the parts of a line, so a formatter of your own can reuse them.
+- Added `Result.Err(error)` and `Result.Err<TValue>(error)`.
+- Added a `message` parameter to `ExceptionError.FromException`.
+
+### Changed
+- **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
+- Made `LogLevelExtensions.ToShortName` public.
+- Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
+- Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.
+- Changed the trim of `FileSink` to erase multiples of `linesToErase` until the file is at `maxLines` or below. It keeps a byte order mark at the start of the file.
+- Changed `FileSink` to only write to a path that can't seek, such as a pipe, without trimming it.
+- Changed `FileSink.Dispose` to wait on every call. On a writer thread, such as in a formatter, it returns at once.
+- Changed `FileSink` to count a line that can't be formatted or encoded with the dropped lines. The line about them is now `Dropped lines: 5 (queue full: 3, failed write: 2, failed format: 0)`.
+
+### Removed
+- Removed the rule that `linesToErase` is at least a sixteenth of `maxLines`.
+
 ## [0.1.0-preview.1] - 2026-11-29
 
 ### Added
