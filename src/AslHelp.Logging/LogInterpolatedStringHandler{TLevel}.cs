@@ -8,6 +8,10 @@ namespace AslHelp.Logging;
 /// <summary>
 ///     Provides a handler that builds an interpolated log message only when a sink writes at its level.
 /// </summary>
+/// <typeparam name="TLevel">
+///     The marker of the level, such as <see cref="LogLevels.Debug"/>, or <see cref="LogLevels.Unspecified"/> for a level
+///     that the call passes.
+/// </typeparam>
 /// <remarks>
 ///     Trace lines sit inside loops that run thousands of times per tick, where the only cost is building a message
 ///     that no sink writes. The compiler passes the parts in one at a time, so a level that is off allocates nothing.
@@ -16,28 +20,46 @@ namespace AslHelp.Logging;
 ///     which don't box the value.
 /// </remarks>
 [InterpolatedStringHandler]
-public readonly ref struct LogInterpolatedStringHandler
+public readonly ref struct LogInterpolatedStringHandler<TLevel>
+    where TLevel : struct, ILogLevel
 {
     // A builder that grew past this many characters isn't kept for the next message.
     private const int MaxCachedCapacity = 1024;
 
-    // Keeps one builder per thread for the next message. A message takes it and returns it once built, so a value
-    // that logs while it's formatted gets a builder of its own.
-    [ThreadStatic]
-    private static StringBuilder? _cachedBuilder;
-
     private readonly StringBuilder? _builder;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="LogInterpolatedStringHandler"/> struct.
+    ///     Initializes a new instance of the <see cref="LogInterpolatedStringHandler{TLevel}"/> struct at the level of
+    ///     <typeparamref name="TLevel"/>.
+    /// </summary>
+    /// <param name="literalLength">The number of characters in the literal parts of the message.</param>
+    /// <param name="formattedCount">The number of interpolated values in the message.</param>
+    /// <param name="logger">The logger the message is written to.</param>
+    /// <param name="isEnabled">
+    ///     When this constructor returns, <see langword="true"/> if a sink writes at the level of
+    ///     <typeparamref name="TLevel"/>, or <see langword="false"/>, which skips every append.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="logger"/> is <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    ///     The level is read from <c>default(TLevel)</c>. The JIT compiles the handler once for each marker struct, so
+    ///     the read is a direct call that doesn't box the marker.
+    /// </remarks>
+    public LogInterpolatedStringHandler(int literalLength, int formattedCount, Logger logger, out bool isEnabled)
+        : this(literalLength, formattedCount, logger, default(TLevel).Level, out isEnabled) { }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="LogInterpolatedStringHandler{TLevel}"/> struct at the specified
+    ///     level.
     /// </summary>
     /// <param name="literalLength">The number of characters in the literal parts of the message.</param>
     /// <param name="formattedCount">The number of interpolated values in the message.</param>
     /// <param name="logger">The logger the message is written to.</param>
     /// <param name="level">The level the message is written at.</param>
     /// <param name="isEnabled">
-    ///     When this constructor returns, <see langword="true"/> if a sink writes at <paramref name="level"/>;
-    ///     otherwise, <see langword="false"/>, which skips every append.
+    ///     When this constructor returns, <see langword="true"/> if a sink writes at <paramref name="level"/>, or
+    ///     <see langword="false"/>, which skips every append.
     /// </param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="logger"/> is <see langword="null"/>.
@@ -457,7 +479,7 @@ public readonly ref struct LogInterpolatedStringHandler
         if (_builder.Capacity <= MaxCachedCapacity)
         {
             _ = _builder.Clear();
-            _cachedBuilder = _builder;
+            MessageBuilderCache.Builder = _builder;
         }
 
         return message;
@@ -480,16 +502,25 @@ public readonly ref struct LogInterpolatedStringHandler
 
     private static StringBuilder RentBuilder(int capacity)
     {
-        var builder = _cachedBuilder;
+        var builder = MessageBuilderCache.Builder;
 
         if (builder is null)
         {
             return new(capacity);
         }
 
-        _cachedBuilder = null;
+        MessageBuilderCache.Builder = null;
         _ = builder.EnsureCapacity(capacity);
 
         return builder;
     }
+}
+
+// Keeps one builder per thread for the next message, shared by every level marker, because a static field of the
+// generic handler would keep one builder per marker. A message takes it and returns it once built, so a value that
+// logs while it's formatted gets a builder of its own.
+file static class MessageBuilderCache
+{
+    [ThreadStatic]
+    public static StringBuilder? Builder;
 }

@@ -751,8 +751,429 @@ public partial class LoggerTests
         Assert.That(sink.Events.Select(static e => e.Message), Is.EqualTo(["", ""]));
     }
 
+    [TestCase(LogLevel.Trace)]
+    [TestCase(LogLevel.Debug)]
+    [TestCase(LogLevel.Information)]
+    [TestCase(LogLevel.Warning)]
+    [TestCase(LogLevel.Error)]
+    public void LogAtLevel_AMessage_WritesItAtThatLevelFromTheCaller(LogLevel level)
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        switch (level)
+        {
+            case LogLevel.Trace:
+            {
+                logger.LogTrace("plain");
+                break;
+            }
+            case LogLevel.Debug:
+            {
+                logger.LogDebug("plain");
+                break;
+            }
+            case LogLevel.Information:
+            {
+                logger.LogInformation("plain");
+                break;
+            }
+            case LogLevel.Warning:
+            {
+                logger.LogWarning("plain");
+                break;
+            }
+            default:
+            {
+                logger.LogError("plain");
+                break;
+            }
+        }
+
+        var e = sink.Events.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(e.Level, Is.EqualTo(level));
+            Assert.That(e.Message, Is.EqualTo("plain"));
+            Assert.That(e.MemberName, Is.EqualTo(nameof(LogAtLevel_AMessage_WritesItAtThatLevelFromTheCaller)));
+            Assert.That(e.FilePath, Does.EndWith("LoggerTests.cs"));
+            Assert.That(e.LineNumber, Is.GreaterThan(0));
+        }
+    }
+
+    [TestCase(LogLevel.Trace)]
+    [TestCase(LogLevel.Debug)]
+    [TestCase(LogLevel.Information)]
+    [TestCase(LogLevel.Warning)]
+    [TestCase(LogLevel.Error)]
+    public void LogAtLevel_AnInterpolation_WritesItAtThatLevelFromTheCaller(LogLevel level)
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        Counted value = new();
+        LogAtLevel(logger, level, value, () => 0);
+
+        var e = sink.Events.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(e.Level, Is.EqualTo(level));
+            Assert.That(e.Message, Is.EqualTo("read counted 0"));
+            Assert.That(value.Renders, Is.EqualTo(1));
+            Assert.That(e.MemberName, Is.EqualTo(nameof(LogAtLevel)));
+            Assert.That(e.FilePath, Does.EndWith("LoggerTests.cs"));
+            Assert.That(e.LineNumber, Is.GreaterThan(0));
+        }
+    }
+
+    // A level below the sink skips the holes, so a value that costs something to read is never read.
+    [TestCase(LogLevel.Trace)]
+    [TestCase(LogLevel.Debug)]
+    [TestCase(LogLevel.Information)]
+    [TestCase(LogLevel.Warning)]
+    public void LogAtLevel_AnInterpolationNoSinkWrites_EvaluatesNoHole(LogLevel level)
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Error);
+        logger.AddSink(sink);
+
+        Counted value = new();
+        int evaluations = 0;
+
+        LogAtLevel(logger, level, value, () => ++evaluations);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(evaluations, Is.Zero);
+            Assert.That(value.Renders, Is.Zero);
+            Assert.That(sink.Events, Is.Empty);
+        }
+    }
+
+#if NET
+    // A trace line in a hot loop allocates nothing while trace is off.
+    [TestCase(LogLevel.Trace)]
+    [TestCase(LogLevel.Debug)]
+    [TestCase(LogLevel.Information)]
+    [TestCase(LogLevel.Warning)]
+    public void LogAtLevel_AnInterpolationNoSinkWrites_AllocatesNothing(LogLevel level)
+    {
+        using Logger logger = new();
+        logger.AddSink(new RecordingSink(LogLevel.Error));
+
+        int count = 12;
+        double ratio = 0.5;
+
+        LogAtLevelWithValues(logger, level, count, ratio);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        LogAtLevelWithValues(logger, level, count, ratio);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.That(allocated, Is.Zero);
+    }
+
+    // Every marker shares the cached builder of the thread, so the first line at a new level takes the builder that a
+    // line at another level created. The lines run on a new thread, whose cache starts empty.
+    [Test]
+    public void LogAtLevel_AfterALineAtAnotherLevel_ReusesTheCachedBuilder()
+    {
+        using Logger logger = new();
+        logger.AddSink(new DiscardingSink());
+
+        int count = 12;
+        double ratio = 0.5;
+
+        // Compiles every method on another thread, so the measured thread allocates nothing for the JIT.
+        Thread compiler = new(() =>
+        {
+            foreach (var level in (LogLevel[])[LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error])
+            {
+                LogAtLevelWithValues(logger, level, count, ratio);
+            }
+        });
+
+        compiler.Start();
+        compiler.Join();
+
+        long first = 0;
+        long second = 0;
+
+        Thread measured = new(() =>
+        {
+            LogAtLevelWithValues(logger, LogLevel.Debug, count, ratio);
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            LogAtLevelWithValues(logger, LogLevel.Warning, count, ratio);
+            first = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            before = GC.GetAllocatedBytesForCurrentThread();
+            LogAtLevelWithValues(logger, LogLevel.Warning, count, ratio);
+            second = GC.GetAllocatedBytesForCurrentThread() - before;
+        });
+
+        measured.Start();
+        measured.Join();
+
+        Assert.That(first, Is.EqualTo(second));
+    }
+
+    // A string hole appends without a copy, and the marker isn't boxed, so the line allocates only its message.
+    [Test]
+    public void LogAtLevel_AnInterpolationASinkWrites_AllocatesOnlyTheMessage()
+    {
+        using Logger logger = new();
+        logger.AddSink(new DiscardingSink());
+
+        string map = "Canyon";
+        string message = $"Loaded {map}.";
+
+        // The first line creates the cached builder.
+        logger.LogInformation($"Loaded {map}.");
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        logger.LogInformation($"Loaded {map}.");
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // A string takes its header, 2 bytes for each character and a terminator, rounded up to 8 bytes.
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(allocated, Is.GreaterThanOrEqualTo(2L * message.Length));
+            Assert.That(allocated, Is.LessThanOrEqualTo(32 + (2L * message.Length)));
+        }
+    }
+#endif
+
+    [TestCase(LogLevel.Trace)]
+    [TestCase(LogLevel.Debug)]
+    [TestCase(LogLevel.Information)]
+    [TestCase(LogLevel.Warning)]
+    [TestCase(LogLevel.Error)]
+    public void LogAtLevel_ANullMessage_WritesAnEmptyMessage(LogLevel level)
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        string? message = null;
+
+        switch (level)
+        {
+            case LogLevel.Trace:
+            {
+                logger.LogTrace(message);
+                break;
+            }
+            case LogLevel.Debug:
+            {
+                logger.LogDebug(message);
+                break;
+            }
+            case LogLevel.Information:
+            {
+                logger.LogInformation(message);
+                break;
+            }
+            case LogLevel.Warning:
+            {
+                logger.LogWarning(message);
+                break;
+            }
+            default:
+            {
+                logger.LogError(message);
+                break;
+            }
+        }
+
+        var e = sink.Events.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(e.Level, Is.EqualTo(level));
+            Assert.That(e.Message, Is.Empty);
+        }
+    }
+
+    // A value that logs while it's formatted takes a builder of its own, so neither line is torn.
+    [Test]
+    public void LogAtLevel_AValueThatLogsAtAnotherLevel_WritesBothLinesWhole()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        NestedAtDebug value = new(logger);
+        logger.LogWarning($"outer {value} end");
+
+        Assert.That(
+            sink.Events.Select(static e => (e.Level, e.Message)),
+            Is.EqualTo([(LogLevel.Debug, "inner 1"), (LogLevel.Warning, "outer nested end")]));
+    }
+
+    // The marker for a level the call passes stands for `Off`, so a handler built without a level writes nothing.
+    [Test]
+    public void Log_AnUnspecifiedHandlerBuiltWithoutALevel_WritesNothing()
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        LogInterpolatedStringHandler<LogLevels.Unspecified> handler = new(5, 0, logger, out bool isEnabled);
+        handler.AppendLiteral("lost");
+
+        logger.Log(LogLevel.Information, ref handler);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(isEnabled, Is.False);
+            Assert.That(sink.Events, Is.Empty);
+        }
+    }
+
+    // Each form binds at compile time. `null` goes to the string overload. An interpolation without holes or with only
+    // constant holes writes its text, whichever overload the compiler picks.
+    [Test]
+    public void LogDebug_NullPlainAndConstantMessages_WriteTheExpectedMessages()
+    {
+        const string Map = "Canyon";
+
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        logger.LogDebug(null);
+        logger.LogDebug($"plain");
+        logger.LogDebug($"Loaded {Map}.");
+
+        Assert.That(sink.Events.Select(static e => e.Message), Is.EqualTo(["", "plain", "Loaded Canyon."]));
+    }
+
+    [TestCase(LogLevel.Trace)]
+    [TestCase(LogLevel.Debug)]
+    [TestCase(LogLevel.Information)]
+    [TestCase(LogLevel.Warning)]
+    [TestCase(LogLevel.Error)]
+    public void LogAtLevel_ThroughDynamic_WritesTheMessage(LogLevel level)
+    {
+        using Logger logger = new();
+        RecordingSink sink = new(LogLevel.Trace);
+        logger.AddSink(sink);
+
+        dynamic script = logger;
+
+        switch (level)
+        {
+            case LogLevel.Trace:
+            {
+                script.LogTrace("from a script");
+                break;
+            }
+            case LogLevel.Debug:
+            {
+                script.LogDebug("from a script");
+                break;
+            }
+            case LogLevel.Information:
+            {
+                script.LogInformation("from a script");
+                break;
+            }
+            case LogLevel.Warning:
+            {
+                script.LogWarning("from a script");
+                break;
+            }
+            default:
+            {
+                script.LogError("from a script");
+                break;
+            }
+        }
+
+        var e = sink.Events.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(e.Level, Is.EqualTo(level));
+            Assert.That(e.Message, Is.EqualTo("from a script"));
+            Assert.That(e.MemberName, Is.Empty);
+            Assert.That(e.FilePath, Is.Empty);
+            Assert.That(e.LineNumber, Is.Zero);
+        }
+    }
+
     private static LogEvent Event(LogLevel level, string message)
     {
         return new(level, message, "", "", 0);
+    }
+
+    // Calls the interpolated overload for the level, with a hole that renders `value` and a hole that calls `evaluate`.
+    private static void LogAtLevel(Logger logger, LogLevel level, Counted value, Func<int> evaluate)
+    {
+        switch (level)
+        {
+            case LogLevel.Trace:
+            {
+                logger.LogTrace($"read {value} {evaluate()}");
+                break;
+            }
+            case LogLevel.Debug:
+            {
+                logger.LogDebug($"read {value} {evaluate()}");
+                break;
+            }
+            case LogLevel.Information:
+            {
+                logger.LogInformation($"read {value} {evaluate()}");
+                break;
+            }
+            case LogLevel.Warning:
+            {
+                logger.LogWarning($"read {value} {evaluate()}");
+                break;
+            }
+            default:
+            {
+                logger.LogError($"read {value} {evaluate()}");
+                break;
+            }
+        }
+    }
+
+    private static void LogAtLevelWithValues(Logger logger, LogLevel level, int count, double ratio)
+    {
+        switch (level)
+        {
+            case LogLevel.Trace:
+            {
+                logger.LogTrace($"count: {count}, ratio: {ratio:F2}");
+                break;
+            }
+            case LogLevel.Debug:
+            {
+                logger.LogDebug($"count: {count}, ratio: {ratio:F2}");
+                break;
+            }
+            case LogLevel.Information:
+            {
+                logger.LogInformation($"count: {count}, ratio: {ratio:F2}");
+                break;
+            }
+            case LogLevel.Warning:
+            {
+                logger.LogWarning($"count: {count}, ratio: {ratio:F2}");
+                break;
+            }
+            default:
+            {
+                logger.LogError($"count: {count}, ratio: {ratio:F2}");
+                break;
+            }
+        }
     }
 }

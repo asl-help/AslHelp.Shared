@@ -140,7 +140,7 @@ public sealed class Logger : IDisposable
     /// </remarks>
     public IDisposable BeginScope(
         LogLevel level,
-        [InterpolatedStringHandlerArgument("", nameof(level))] ref LogInterpolatedStringHandler message,
+        [InterpolatedStringHandlerArgument("", nameof(level))] ref LogInterpolatedStringHandler<LogLevels.Unspecified> message,
         [CallerMemberName] string memberName = "",
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0)
@@ -260,18 +260,12 @@ public sealed class Logger : IDisposable
     /// </remarks>
     public void Log(
         LogLevel level,
-        [InterpolatedStringHandlerArgument("", nameof(level))] ref LogInterpolatedStringHandler message,
+        [InterpolatedStringHandlerArgument("", nameof(level))] ref LogInterpolatedStringHandler<LogLevels.Unspecified> message,
         [CallerMemberName] string memberName = "",
         [CallerFilePath] string filePath = "",
         [CallerLineNumber] int lineNumber = 0)
     {
-        // Return early, because a disabled handler skips building the message but can't skip this call.
-        if (!message.IsEnabled)
-        {
-            return;
-        }
-
-        Log(new LogEvent(level, message.ToStringAndClear(), memberName, filePath, lineNumber));
+        Write(level, message, memberName, filePath, lineNumber);
     }
 
     /// <summary>
@@ -283,8 +277,8 @@ public sealed class Logger : IDisposable
     /// <param name="filePath">The source file the call is written in.</param>
     /// <param name="lineNumber">The source line the call is written on.</param>
     /// <remarks>
-    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler"/>, which
-    ///     skips building a message that no sink writes.
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler{TLevel}"/>,
+    ///     which skips building a message that no sink writes.
     /// </remarks>
     public void Log(
         LogLevel level,
@@ -299,6 +293,201 @@ public sealed class Logger : IDisposable
         }
 
         Log(new LogEvent(level, message ?? "", memberName, filePath, lineNumber));
+    }
+
+    /// <summary>
+    ///     Writes an interpolated message at <see cref="LogLevel.Debug"/>.
+    /// </summary>
+    /// <param name="message">The message to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     The message is only built when a sink writes at <see cref="LogLevel.Debug"/>.
+    /// </remarks>
+    public void LogDebug(
+        [InterpolatedStringHandlerArgument("")] ref LogInterpolatedStringHandler<LogLevels.Debug> message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Write(LogLevel.Debug, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes a message at <see cref="LogLevel.Debug"/>.
+    /// </summary>
+    /// <param name="message">The message to write, or <see langword="null"/> for an empty message.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler{TLevel}"/>,
+    ///     which skips building a message that no sink writes.
+    /// </remarks>
+    public void LogDebug(
+        string? message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Log(LogLevel.Debug, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes an interpolated message at <see cref="LogLevel.Error"/>.
+    /// </summary>
+    /// <param name="message">The message to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     The message is only built when a sink writes at <see cref="LogLevel.Error"/>.
+    /// </remarks>
+    public void LogError(
+        [InterpolatedStringHandlerArgument("")] ref LogInterpolatedStringHandler<LogLevels.Error> message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Write(LogLevel.Error, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes a message at <see cref="LogLevel.Error"/>.
+    /// </summary>
+    /// <param name="message">The message to write, or <see langword="null"/> for an empty message.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler{TLevel}"/>,
+    ///     which skips building a message that no sink writes.
+    /// </remarks>
+    public void LogError(
+        string? message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Log(LogLevel.Error, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes an interpolated message at <see cref="LogLevel.Information"/>.
+    /// </summary>
+    /// <param name="message">The message to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     The message is only built when a sink writes at <see cref="LogLevel.Information"/>.
+    /// </remarks>
+    public void LogInformation(
+        [InterpolatedStringHandlerArgument("")] ref LogInterpolatedStringHandler<LogLevels.Information> message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Write(LogLevel.Information, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes a message at <see cref="LogLevel.Information"/>.
+    /// </summary>
+    /// <param name="message">The message to write, or <see langword="null"/> for an empty message.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler{TLevel}"/>,
+    ///     which skips building a message that no sink writes.
+    /// </remarks>
+    public void LogInformation(
+        string? message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Log(LogLevel.Information, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes an interpolated message at <see cref="LogLevel.Trace"/>.
+    /// </summary>
+    /// <param name="message">The message to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     The message is only built when a sink writes at <see cref="LogLevel.Trace"/>.
+    /// </remarks>
+    public void LogTrace(
+        [InterpolatedStringHandlerArgument("")] ref LogInterpolatedStringHandler<LogLevels.Trace> message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Write(LogLevel.Trace, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes a message at <see cref="LogLevel.Trace"/>.
+    /// </summary>
+    /// <param name="message">The message to write, or <see langword="null"/> for an empty message.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler{TLevel}"/>,
+    ///     which skips building a message that no sink writes.
+    /// </remarks>
+    public void LogTrace(
+        string? message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Log(LogLevel.Trace, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes an interpolated message at <see cref="LogLevel.Warning"/>.
+    /// </summary>
+    /// <param name="message">The message to write.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     The message is only built when a sink writes at <see cref="LogLevel.Warning"/>.
+    /// </remarks>
+    public void LogWarning(
+        [InterpolatedStringHandlerArgument("")] ref LogInterpolatedStringHandler<LogLevels.Warning> message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Write(LogLevel.Warning, message, memberName, filePath, lineNumber);
+    }
+
+    /// <summary>
+    ///     Writes a message at <see cref="LogLevel.Warning"/>.
+    /// </summary>
+    /// <param name="message">The message to write, or <see langword="null"/> for an empty message.</param>
+    /// <param name="memberName">The member the call is written in.</param>
+    /// <param name="filePath">The source file the call is written in.</param>
+    /// <param name="lineNumber">The source line the call is written on.</param>
+    /// <remarks>
+    ///     An interpolated message goes to the overload that takes a <see cref="LogInterpolatedStringHandler{TLevel}"/>,
+    ///     which skips building a message that no sink writes.
+    /// </remarks>
+    public void LogWarning(
+        string? message,
+        [CallerMemberName] string memberName = "",
+        [CallerFilePath] string filePath = "",
+        [CallerLineNumber] int lineNumber = 0)
+    {
+        Log(LogLevel.Warning, message, memberName, filePath, lineNumber);
     }
 
     // Closes the scope and every scope inside it, but only while the scope is still open on the current flow. A scope
@@ -330,6 +519,23 @@ public sealed class Logger : IDisposable
         }
 
         return minimumLevel;
+    }
+
+    private void Write<TLevel>(
+        LogLevel level,
+        LogInterpolatedStringHandler<TLevel> message,
+        string memberName,
+        string filePath,
+        int lineNumber)
+        where TLevel : struct, ILogLevel
+    {
+        // Return early, because a disabled handler skips building the message but can't skip the call.
+        if (!message.IsEnabled)
+        {
+            return;
+        }
+
+        Log(new LogEvent(level, message.ToStringAndClear(), memberName, filePath, lineNumber));
     }
 }
 
