@@ -7,10 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 ## [Unreleased]
 
 ### Added
+- Added `LogFormatterOptions` and `LogFormatter.Create(options)` for the timestamp, the location, the indent width and the marker of a nested line.
+- Added `LogFormat`, whose methods append the parts of a line, so a formatter of your own can reuse them.
 - Added `Result.Err(error)` and `Result.Err<TValue>(error)`.
 - Added a `message` parameter to `ExceptionError.FromException`.
 
 ### Changed
+- Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 
 ## [0.1.0-preview.1] - 2026-11-29

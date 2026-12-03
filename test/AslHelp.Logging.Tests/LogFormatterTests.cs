@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using System;
 using System.Globalization;
+using System.Text;
 
 namespace AslHelp.Logging.Tests;
 
@@ -159,6 +160,232 @@ public class LogFormatterTests
         Assert.That(allocated, Is.LessThanOrEqualTo(32 + (2L * line.Length)));
     }
 #endif
+
+    [Test]
+    public void CreateWithOptions_Defaults_WritesTheTimestampLevelAndMessage()
+    {
+        var e = Event("found it");
+
+        Assert.That(LogFormatter.Create(new LogFormatterOptions())(in e), Does.Match(@"^\[[0-9-]+ [0-9:.]+\] \[dbug\] found it$"));
+    }
+
+    [Test]
+    public void CreateWithOptions_WithoutATimestamp_LeavesItOut()
+    {
+        Assert.That(Format(new() { IncludeTimestamp = false }, Event("found it")), Is.EqualTo("[dbug] found it"));
+    }
+
+    // The location doesn't depend on a level, so a sink above trace can write it too.
+    [Test]
+    public void CreateWithOptions_WithTheLocation_WritesItForAnyLevel()
+    {
+        var e = Event("found it") with { Level = LogLevel.Warning };
+
+        Assert.That(
+            Format(new() { IncludeTimestamp = false, IncludeLocation = true }, e),
+            Is.EqualTo("[warn] found it (Attach @ PluginBase.cs:127)"));
+    }
+
+    [Test]
+    public void CreateWithOptions_WithAnIndentWidth_IndentsByThatWidthForEachScope()
+    {
+        var e = Event("count: 12") with { Indent = 2 };
+
+        Assert.That(Format(new() { IncludeTimestamp = false, IndentWidth = 4 }, e), Is.EqualTo("[dbug]         => count: 12"));
+    }
+
+    [TestCase("> ", "[dbug]     > count: 12")]
+    [TestCase("", "[dbug]     count: 12")]
+    [TestCase(null, "[dbug]     count: 12")]
+    public void CreateWithOptions_WithANestedMarker_WritesItAfterTheIndent(string? nestedMarker, string expected)
+    {
+        var e = Event("count: 12") with { Indent = 2 };
+
+        Assert.That(Format(new() { IncludeTimestamp = false, NestedMarker = nestedMarker }, e), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void CreateWithOptions_WithAnIndentWidthOfZero_WritesOnlyTheMarker()
+    {
+        var e = Event("count: 12") with { Indent = 2 };
+
+        Assert.That(Format(new() { IncludeTimestamp = false, IndentWidth = 0 }, e), Is.EqualTo("[dbug] => count: 12"));
+    }
+
+    [Test]
+    public void CreateWithOptions_WithANegativeIndentWidth_Throws()
+    {
+        Assert.That(
+            static () => LogFormatter.Create(new LogFormatterOptions { IndentWidth = -1 }),
+            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("options.IndentWidth"));
+    }
+
+    [Test]
+    public void CreateWithOptions_WithNullOptions_Throws()
+    {
+        Assert.That(
+            static () => LogFormatter.Create(null!),
+            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("options"));
+    }
+
+    [Test]
+    public void Options_New_HasTheDefaults()
+    {
+        LogFormatterOptions options = new();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(options.IncludeTimestamp, Is.True);
+            Assert.That(options.IncludeLocation, Is.False);
+            Assert.That(options.IndentWidth, Is.EqualTo(2));
+            Assert.That(options.NestedMarker, Is.EqualTo("=> "));
+        }
+    }
+
+    [Test]
+    public void AppendTimestamp_Always_WritesTheLocalTimeInBrackets()
+    {
+        DateTime written = new(2026, 10, 28, 12, 0, 0, 250, DateTimeKind.Utc);
+        LogEvent e = new(LogLevel.Information, "line", "", "", 0) { Timestamp = written };
+        StringBuilder sb = new("x");
+
+        LogFormat.AppendTimestamp(sb, e);
+
+        Assert.That(sb.ToString(), Is.EqualTo($"x[{written.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)}] "));
+    }
+
+    [Test]
+    public void AppendLevel_Always_WritesTheShortNameInBrackets()
+    {
+        StringBuilder sb = new();
+
+        LogFormat.AppendLevel(sb, Event("line") with { Level = LogLevel.Warning });
+
+        Assert.That(sb.ToString(), Is.EqualTo("[warn] "));
+    }
+
+    [TestCase(0, 2, "=> ", "")]
+    [TestCase(1, 2, "=> ", "  => ")]
+    [TestCase(3, 1, "-", "   -")]
+    [TestCase(2, 3, null, "      ")]
+    [TestCase(-1, 2, "=> ", "")]
+    [TestCase(0, -1, "=> ", "")]
+    public void AppendIndent_ForAnIndent_WritesTheSpacesAndTheMarker(int indent, int indentWidth, string? nestedMarker, string expected)
+    {
+        StringBuilder sb = new();
+
+        LogFormat.AppendIndent(sb, Event("line") with { Indent = indent }, indentWidth, nestedMarker);
+
+        Assert.That(sb.ToString(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void AppendIndent_WithANegativeWidthInAScope_Throws()
+    {
+        Assert.That(
+            static () => LogFormat.AppendIndent(new StringBuilder(), Event("line") with { Indent = 1 }, -1, "=> "),
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void AppendIndent_WithAWidthThatOverflows_Throws()
+    {
+        Assert.That(
+            static () => LogFormat.AppendIndent(new StringBuilder(), Event("line") with { Indent = int.MaxValue }, 2, "=> "),
+            Throws.InstanceOf<OverflowException>());
+    }
+
+    [TestCase(null, "")]
+    [TestCase("plain", "plain")]
+    [TestCase("a\r\nb", @"a\r\nb")]
+    public void AppendMessage_ForAMessage_WritesItEscaped(string? message, string expected)
+    {
+        StringBuilder sb = new();
+
+        LogFormat.AppendMessage(sb, Event(message!));
+
+        Assert.That(sb.ToString(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void AppendLocation_ForAMember_WritesTheMemberFileAndLine()
+    {
+        StringBuilder sb = new();
+
+        LogFormat.AppendLocation(sb, Event("line"));
+
+        Assert.That(sb.ToString(), Is.EqualTo(" (Attach @ PluginBase.cs:127)"));
+    }
+
+    [Test]
+    public void AppendLocation_WithoutAMember_WritesNothing()
+    {
+        StringBuilder sb = new();
+
+        LogFormat.AppendLocation(sb, new LogEvent(LogLevel.Information, "line", "", "src/PluginBase.cs", 127));
+
+        Assert.That(sb.ToString(), Is.Empty);
+    }
+
+    [Test]
+    public void Parts_WithNullBuilder_Throw()
+    {
+        var e = Event("line");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => LogFormat.AppendTimestamp(null!, e), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("builder"));
+            Assert.That(() => LogFormat.AppendLevel(null!, e), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("builder"));
+            Assert.That(() => LogFormat.AppendIndent(null!, e, 2, "=> "), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("builder"));
+            Assert.That(() => LogFormat.AppendMessage(null!, e), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("builder"));
+            Assert.That(() => LogFormat.AppendLocation(null!, e), Throws.ArgumentNullException.With.Property("ParamName").EqualTo("builder"));
+        }
+    }
+
+    [Test]
+    public void ToShortName_ForALevel_IsTheNameALineShows()
+    {
+        Assert.That(LogLevel.Information.ToShortName(), Is.EqualTo("info"));
+    }
+
+    // A custom formatter puts the parts in its own order and adds text of its own.
+    [Test]
+    public void Parts_ComposedByACustomFormatter_WriteTheCustomLine()
+    {
+        static string format(in LogEvent logEvent)
+        {
+            StringBuilder sb = new();
+
+            LogFormat.AppendLevel(sb, logEvent);
+            LogFormat.AppendIndent(sb, logEvent, indentWidth: 1, nestedMarker: "| ");
+            LogFormat.AppendMessage(sb, logEvent);
+            LogFormat.AppendLocation(sb, logEvent);
+
+            return sb.Append(" #").Append(logEvent.Level.ToShortName().Trim()).ToString();
+        }
+
+        var e = Event("first\nsecond") with { Indent = 2 };
+
+        Assert.That(format(in e), Is.EqualTo(@"[dbug]   | first\nsecond (Attach @ PluginBase.cs:127) #dbug"));
+    }
+
+    // The overload for a level is the options overload with the location at trace.
+    [TestCase(LogLevel.Trace, true)]
+    [TestCase(LogLevel.Trace, false)]
+    [TestCase(LogLevel.Debug, true)]
+    [TestCase(LogLevel.Debug, false)]
+    public void Create_ForALevel_MatchesTheOptionsOverload(LogLevel minimumLevel, bool includeTimestamp)
+    {
+        var e = Event("count: 12") with { Indent = 1, Timestamp = new DateTime(2026, 10, 28, 12, 0, 0, 250, DateTimeKind.Utc) };
+        LogFormatterOptions options = new() { IncludeTimestamp = includeTimestamp, IncludeLocation = minimumLevel == LogLevel.Trace };
+
+        Assert.That(Format(minimumLevel, includeTimestamp, e), Is.EqualTo(Format(options, e)));
+    }
+
+    private static string Format(LogFormatterOptions options, LogEvent logEvent)
+    {
+        return LogFormatter.Create(options)(in logEvent);
+    }
 
     private static LogEvent Event(string message)
     {
