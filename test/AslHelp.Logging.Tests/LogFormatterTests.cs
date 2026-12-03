@@ -161,85 +161,44 @@ public class LogFormatterTests
     }
 #endif
 
+    // The parts always come in the same order, and the message is written with every combination.
+    [TestCase(LogParts.None, "    => found it")]
+    [TestCase(LogParts.Timestamp, "    => found it")]
+    [TestCase(LogParts.Level, "[warn]     => found it")]
+    [TestCase(LogParts.Location, "    => found it (Attach @ PluginBase.cs:127)")]
+    [TestCase(LogParts.Timestamp | LogParts.Level, "[warn]     => found it")]
+    [TestCase(LogParts.Timestamp | LogParts.Location, "    => found it (Attach @ PluginBase.cs:127)")]
+    [TestCase(LogParts.Level | LogParts.Location, "[warn]     => found it (Attach @ PluginBase.cs:127)")]
+    [TestCase(LogParts.Timestamp | LogParts.Level | LogParts.Location, "[warn]     => found it (Attach @ PluginBase.cs:127)")]
+    public void CreateWithParts_AnyCombination_WritesThePartsInOrder(LogParts parts, string expectedAfterTimestamp)
+    {
+        DateTime written = new(2026, 10, 28, 12, 0, 0, 250, DateTimeKind.Utc);
+        var e = Event("found it") with { Level = LogLevel.Warning, Indent = 2, Timestamp = written };
+        string timestamp = $"[{written.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)}] ";
+        string expected = parts.HasFlag(LogParts.Timestamp) ? timestamp + expectedAfterTimestamp : expectedAfterTimestamp;
+
+        Assert.That(LogFormatter.Create(parts)(in e), Is.EqualTo(expected));
+    }
+
+    // A bit that no member defines is ignored. Every defined bit still applies.
+    [TestCase((LogParts)8, "found it")]
+    [TestCase((LogParts)(-1), "[warn] found it (Attach @ PluginBase.cs:127)")]
+    public void CreateWithParts_UndefinedBits_AreIgnored(LogParts parts, string expectedAfterTimestamp)
+    {
+        DateTime written = new(2026, 10, 28, 12, 0, 0, 250, DateTimeKind.Utc);
+        var e = Event("found it") with { Level = LogLevel.Warning, Timestamp = written };
+        string timestamp = $"[{written.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)}] ";
+        string expected = parts.HasFlag(LogParts.Timestamp) ? timestamp + expectedAfterTimestamp : expectedAfterTimestamp;
+
+        Assert.That(LogFormatter.Create(parts)(in e), Is.EqualTo(expected));
+    }
+
     [Test]
-    public void CreateWithOptions_Defaults_WritesTheTimestampLevelAndMessage()
+    public void CreateWithParts_None_WritesOnlyTheMessageOutsideAScope()
     {
         var e = Event("found it");
 
-        Assert.That(LogFormatter.Create(new LogFormatterOptions())(in e), Does.Match(@"^\[[0-9-]+ [0-9:.]+\] \[dbug\] found it$"));
-    }
-
-    [Test]
-    public void CreateWithOptions_WithoutATimestamp_LeavesItOut()
-    {
-        Assert.That(Format(new() { IncludeTimestamp = false }, Event("found it")), Is.EqualTo("[dbug] found it"));
-    }
-
-    // The location doesn't depend on a level, so a sink above trace can write it too.
-    [Test]
-    public void CreateWithOptions_WithTheLocation_WritesItForAnyLevel()
-    {
-        var e = Event("found it") with { Level = LogLevel.Warning };
-
-        Assert.That(
-            Format(new() { IncludeTimestamp = false, IncludeLocation = true }, e),
-            Is.EqualTo("[warn] found it (Attach @ PluginBase.cs:127)"));
-    }
-
-    [Test]
-    public void CreateWithOptions_WithAnIndentWidth_IndentsByThatWidthForEachScope()
-    {
-        var e = Event("count: 12") with { Indent = 2 };
-
-        Assert.That(Format(new() { IncludeTimestamp = false, IndentWidth = 4 }, e), Is.EqualTo("[dbug]         => count: 12"));
-    }
-
-    [TestCase("> ", "[dbug]     > count: 12")]
-    [TestCase("", "[dbug]     count: 12")]
-    [TestCase(null, "[dbug]     count: 12")]
-    public void CreateWithOptions_WithANestedMarker_WritesItAfterTheIndent(string? nestedMarker, string expected)
-    {
-        var e = Event("count: 12") with { Indent = 2 };
-
-        Assert.That(Format(new() { IncludeTimestamp = false, NestedMarker = nestedMarker }, e), Is.EqualTo(expected));
-    }
-
-    [Test]
-    public void CreateWithOptions_WithAnIndentWidthOfZero_WritesOnlyTheMarker()
-    {
-        var e = Event("count: 12") with { Indent = 2 };
-
-        Assert.That(Format(new() { IncludeTimestamp = false, IndentWidth = 0 }, e), Is.EqualTo("[dbug] => count: 12"));
-    }
-
-    [Test]
-    public void CreateWithOptions_WithANegativeIndentWidth_Throws()
-    {
-        Assert.That(
-            static () => LogFormatter.Create(new LogFormatterOptions { IndentWidth = -1 }),
-            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("options.IndentWidth"));
-    }
-
-    [Test]
-    public void CreateWithOptions_WithNullOptions_Throws()
-    {
-        Assert.That(
-            static () => LogFormatter.Create(null!),
-            Throws.ArgumentNullException.With.Property("ParamName").EqualTo("options"));
-    }
-
-    [Test]
-    public void Options_New_HasTheDefaults()
-    {
-        LogFormatterOptions options = new();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(options.IncludeTimestamp, Is.True);
-            Assert.That(options.IncludeLocation, Is.False);
-            Assert.That(options.IndentWidth, Is.EqualTo(2));
-            Assert.That(options.NestedMarker, Is.EqualTo("=> "));
-        }
+        Assert.That(LogFormatter.Create(LogParts.None)(in e), Is.EqualTo("found it"));
     }
 
     [Test]
@@ -369,22 +328,17 @@ public class LogFormatterTests
         Assert.That(format(in e), Is.EqualTo(@"[dbug]   | first\nsecond (Attach @ PluginBase.cs:127) #dbug"));
     }
 
-    // The overload for a level is the options overload with the location at trace.
-    [TestCase(LogLevel.Trace, true)]
-    [TestCase(LogLevel.Trace, false)]
-    [TestCase(LogLevel.Debug, true)]
-    [TestCase(LogLevel.Debug, false)]
-    public void Create_ForALevel_MatchesTheOptionsOverload(LogLevel minimumLevel, bool includeTimestamp)
+    // Checks the mapping of the level and the timestamp flag to parts: the level always, the timestamp when asked and
+    // the location at trace.
+    [TestCase(LogLevel.Trace, true, LogParts.Timestamp | LogParts.Level | LogParts.Location)]
+    [TestCase(LogLevel.Trace, false, LogParts.Level | LogParts.Location)]
+    [TestCase(LogLevel.Debug, true, LogParts.Timestamp | LogParts.Level)]
+    [TestCase(LogLevel.Debug, false, LogParts.Level)]
+    public void Create_ForALevel_MatchesThePartsOverload(LogLevel minimumLevel, bool includeTimestamp, LogParts parts)
     {
         var e = Event("count: 12") with { Indent = 1, Timestamp = new DateTime(2026, 10, 28, 12, 0, 0, 250, DateTimeKind.Utc) };
-        LogFormatterOptions options = new() { IncludeTimestamp = includeTimestamp, IncludeLocation = minimumLevel == LogLevel.Trace };
 
-        Assert.That(Format(minimumLevel, includeTimestamp, e), Is.EqualTo(Format(options, e)));
-    }
-
-    private static string Format(LogFormatterOptions options, LogEvent logEvent)
-    {
-        return LogFormatter.Create(options)(in logEvent);
+        Assert.That(Format(minimumLevel, includeTimestamp, e), Is.EqualTo(LogFormatter.Create(parts)(in e)));
     }
 
     private static LogEvent Event(string message)

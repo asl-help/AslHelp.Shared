@@ -337,6 +337,26 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(["[info] Attaching to game", "[info]   => count: 12"]));
     }
 
+    // A formatter of the caller's own is a delegate, so a lambda works without a type around it.
+    [Test]
+    public void Write_WithALambdaFormatter_WritesTheLineItReturns()
+    {
+        string path = _directory + "/lambda.log";
+
+        FileSinkOptions options = new()
+        {
+            Formatter = static (in e) => $"[game] {e.Message}",
+            DisposeTimeout = Timeout.InfiniteTimeSpan,
+        };
+
+        using (FileSink sink = new(path, LogLevel.Debug, maxLines: 4096, linesToErase: 512, options))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "started", "", "", 0));
+        }
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(["[game] started"]));
+    }
+
     // While the writer is stuck, the full queue drops new lines and counts them. The writer writes how many once it
     // catches up.
     [Test]
