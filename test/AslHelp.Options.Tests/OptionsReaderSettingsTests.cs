@@ -23,9 +23,57 @@ public class OptionsReaderSettingsTests
 
     private static readonly ReferenceHandler[] _referenceHandlers = [ReferenceHandler.Preserve, ReferenceHandler.IgnoreCycles];
 
-    // The preset matches camel case keys exactly and reads JSONC.
+    /// <summary>
+    ///     Gets each document with a repeated key under both values of <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>,
+    ///     with keys that match exactly and in any letter case.
+    /// </summary>
+    public static IEnumerable<TestCaseData> RepeatedKeyCases
+    {
+        get
+        {
+            (Type Type, string Json)[] documents =
+            [
+                (typeof(Repeated), """{"Size":1,"Size":2}"""),
+                (typeof(Repeated), """{"Size":"x","Size":2}"""),
+                (typeof(Repeated), """{"Size":1,"size":2}"""),
+                (typeof(Repeated), """{"Size":1,"\u0053ize":2}"""),
+                (typeof(Repeated), """{"Output":{"Path":"p"},"Output":{"Kind":1}}"""),
+                (typeof(Repeated), """{"Output":{"Path":"p"},"Output":null}"""),
+                (typeof(Repeated), """{"Output":{"Path":"p","Path":"q"}}"""),
+                (typeof(Repeated), """{"Items":[1],"Items":[2]}"""),
+                (typeof(Repeated), """{"Counts":{"a":1,"a":2}}"""),
+                (typeof(Repeated), """{"Counts":{"a":1,"A":2}}"""),
+                (typeof(Repeated), """{"Counts":{"a":1},"Counts":{"b":2}}"""),
+                (typeof(Repeated), """{"Ports":{"1":1,"1":2}}"""),
+                (typeof(Repeated), """{"Days":{"Monday":1,"monday":2}}"""),
+                (typeof(Repeated), """{"Any":{"a":1,"a":2}}"""),
+                (typeof(Repeated), """{"Any":[{"b":{"a":1,"a":2}}]}"""),
+                (typeof(Repeated), """{"zz":1,"zz":2}"""),
+                (typeof(Repeated), """{"zz":{"a":1,"a":2}}"""),
+                (typeof(Repeated), """{"$schema":"a","$schema":"b"}"""),
+                (typeof(RepeatedRecord), """{"A":1,"A":2,"B":"x"}"""),
+                (typeof(RepeatedRecord), """{"A":1,"a":2,"B":"x"}"""),
+                (typeof(RepeatedOpen), """{"zz":1,"zz":2}"""),
+                (typeof(RepeatedOpen), """{"zz":1,"ZZ":2}"""),
+                (typeof(RepeatedOpen), """{"zz":{"a":1,"a":2}}"""),
+            ];
+
+            foreach (var (type, json) in documents)
+            {
+                foreach (bool allowsRepeats in (bool[])[true, false])
+                {
+                    foreach (bool anyCase in (bool[])[false, true])
+                    {
+                        yield return new TestCaseData(type, json, allowsRepeats, anyCase);
+                    }
+                }
+            }
+        }
+    }
+
+    // The preset matches camel case keys exactly, reads JSONC and takes the last value of a repeated key, as System.Text.Json does.
     [Test]
-    public void Default_Json_HasStrictCamelCaseJsoncOptions()
+    public void Default_Json_HasCamelCaseJsoncOptions()
     {
         var settings = OptionsReaderSettings.Default;
         var json = settings.Json;
@@ -35,7 +83,7 @@ public class OptionsReaderSettingsTests
             Assert.That(json.IsReadOnly, Is.True);
             Assert.That(json.PropertyNamingPolicy, Is.SameAs(JsonNamingPolicy.CamelCase));
             Assert.That(json.UnmappedMemberHandling, Is.EqualTo(JsonUnmappedMemberHandling.Disallow));
-            Assert.That(json.AllowDuplicateProperties, Is.False);
+            Assert.That(json.AllowDuplicateProperties, Is.True);
             Assert.That(json.RespectNullableAnnotations, Is.True);
             Assert.That(json.RespectRequiredConstructorParameters, Is.True);
             Assert.That(json.ReadCommentHandling, Is.EqualTo(JsonCommentHandling.Skip));
@@ -369,6 +417,122 @@ public class OptionsReaderSettingsTests
         }
     }
 
+    // A key twice is a duplicate at the 2nd key when the settings refuse repeated keys. The 1st value is still checked.
+    [Test]
+    public void Read_RepeatedKeysRefused_ReturnsDuplicateKey()
+    {
+        var errors = ((OptionsErrors)OptionsReader.Read<Widget>("""{"Size":"x","Size":2}""", "a.jsonc", OptionsProfiles.Strict.Settings).UnwrapErr())
+            .Errors;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                errors.Select(static error => (error.Kind, error.Path, error.Line, error.Column)),
+                Is.EqualTo(
+                [
+                    (OptionsErrorKind.InvalidNumber, "Size", 1, 9),
+                    (OptionsErrorKind.DuplicateKey, "Size", 1, 13),
+                ]));
+            Assert.That(errors[1].Message, Is.EqualTo("'Size' is set twice."));
+        }
+    }
+
+    // Keys of a member in 2 letter cases are 1 key under any-case keys, also when the settings refuse repeated keys.
+    [Test]
+    public void Read_CaseInsensitiveAndRepeatedKeysRefused_SameKeyIn2Cases_ReturnsDuplicateKey()
+    {
+        OptionsReaderSettings settings = new(new JsonSerializerOptions(JsonSerializerOptions.Strict) { PropertyNameCaseInsensitive = true });
+
+        var counts = OptionsReader.Read<Lists>("""{"Counts":{"a":1,"A":2}}""", "a.jsonc", settings).Unwrap().Counts;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ErrorsOf<Widget>("""{"Size":1,"size":2}""", settings), Is.EqualTo([(OptionsErrorKind.DuplicateKey, "Size")]));
+            Assert.That(counts.Keys, Is.EquivalentTo(["a", "A"]));
+        }
+    }
+
+    // A key that the type drops can repeat when the settings refuse repeated keys, as System.Text.Json reads it.
+    [TestCase("""{"Size":1,"zz":1,"zz":2}""")]
+    [TestCase("""{"$schema":"a","$schema":"b","Size":1}""")]
+    [TestCase("""{"Size":1,"zz":{"a":1,"a":2}}""")]
+    public void Read_SkipAndRepeatedKeysRefused_DroppedKeyTwice_Passes(string json)
+    {
+        JsonSerializerOptions options = new(JsonSerializerOptions.Strict) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
+        OptionsReaderSettings settings = new(options);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OptionsReader.Read<Widget>(json, "a.jsonc", settings).IsOk, Is.True);
+            Assert.That(Rebind(typeof(Widget), json, settings.Json), Is.Not.Null);
+        }
+    }
+
+    // A key of extension data twice is a duplicate when the settings refuse repeated keys.
+    [Test]
+    public void Read_RepeatedKeysRefused_ExtensionDataKeyTwice_ReturnsDuplicateKey()
+    {
+        var settings = OptionsProfiles.Strict.Settings;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ErrorsOf<Open>("""{"zz":1,"zz":2}""", settings), Is.EqualTo([(OptionsErrorKind.DuplicateKey, "zz")]));
+            Assert.That(ErrorsOf<Open>("""{"zz":{"a":1,"a":2}}""", settings), Is.EqualTo([(OptionsErrorKind.DuplicateKey, "zz.a")]));
+            Assert.That(OptionsReader.Read<Open>("""{"zz":1,"ZZ":2}""", "a.jsonc", settings).Unwrap().Rest.Keys, Is.EquivalentTo(["zz", "ZZ"]));
+        }
+    }
+
+    // A document with a repeated key reads only when System.Text.Json also reads it with the same options, into the same value.
+    [TestCaseSource(nameof(RepeatedKeyCases))]
+    public void Read_RepeatedKey_AgreesWithSystemTextJson(Type type, string json, bool allowsRepeats, bool anyCase)
+    {
+        JsonSerializerOptions options = new() { AllowDuplicateProperties = allowsRepeats, PropertyNameCaseInsensitive = anyCase };
+        OptionsReaderSettings settings = new(options);
+
+        var (value, errors) = TypedReader.Read(type, json, settings);
+        string? bound = errors is null ? JsonSerializer.Serialize(value, type, settings.Json) : null;
+
+        Assert.That(bound, Is.EqualTo(Rebind(type, json, settings.Json)), errors?.Message);
+    }
+
+    // A JsonObject member keeps a repeated key twice, as in System.Text.Json, so reading that key from the JsonObject throws.
+    [Test]
+    public void Read_JsonObjectWithARepeatedKey_BindsLikeSystemTextJson()
+    {
+        const string Json = """{"obj":{"a":1,"a":2}}""";
+
+        var holder = OptionsReader.Read<NodeHolder>(Json, "a.jsonc").Unwrap();
+        var expected = JsonSerializer.Deserialize<NodeHolder>(Json, OptionsReaderSettings.Default.Json)!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(() => holder.Obj!["a"], Throws.ArgumentException);
+            Assert.That(() => expected.Obj!["a"], Throws.ArgumentException);
+            Assert.That(
+                ErrorsOf<NodeHolder>("""{"Obj":{"a":1,"a":2}}""", OptionsProfiles.Strict.Settings),
+                Is.EqualTo([(OptionsErrorKind.DuplicateKey, "Obj.a")]));
+        }
+    }
+
+    private static (OptionsErrorKind Kind, string Path)[] ErrorsOf<T>(string json, OptionsReaderSettings settings)
+    {
+        var errors = ((OptionsErrors)OptionsReader.Read<T>(json, "a.jsonc", settings).UnwrapErr()).Errors;
+        return [.. errors.Select(static error => (error.Kind, error.Path))];
+    }
+
+    // Returns the value that System.Text.Json binds from the document as JSON text. Returns null when it refuses the document.
+    private static string? Rebind(Type type, string json, JsonSerializerOptions options)
+    {
+        try
+        {
+            return JsonSerializer.Serialize(JsonSerializer.Deserialize(json, type, options), type, options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static JsonSerializerOptions PointJson()
     {
         return new(OptionsReaderSettings.Default.Json) { Converters = { new PointConverter() } };
@@ -479,4 +643,45 @@ file sealed class Slow
 {
     [RegularExpression("(x+x+)+y", MatchTimeoutInMilliseconds = 0)]
     public string? Text { get; set; }
+}
+
+file sealed class Repeated
+{
+    public JsonElement? Any { get; set; }
+
+    public Dictionary<string, int>? Counts { get; set; }
+
+    public Dictionary<DayOfWeek, int>? Days { get; set; }
+
+    public List<int>? Items { get; set; }
+
+    public RepeatedSection? Output { get; set; }
+
+    public Dictionary<int, int>? Ports { get; set; }
+
+    public int Size { get; set; }
+}
+
+file sealed class RepeatedSection
+{
+    public int Kind { get; set; }
+
+    public string? Path { get; set; }
+}
+
+file sealed record RepeatedRecord(
+    int A,
+    string B);
+
+file sealed class RepeatedOpen
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement> Rest { get; set; } = [];
+
+    public int Size { get; set; }
+}
+
+file sealed class NodeHolder
+{
+    public JsonObject? Obj { get; set; }
 }

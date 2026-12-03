@@ -16,7 +16,8 @@ public enum OptionsErrorKind
     TooDeep,
 
     /// <summary>
-    ///     An object sets a key twice, also through another spelling or a colon key.
+    ///     An object sets a key twice and the settings refuse repeated keys. Another spelling or a colon key of the same
+    ///     member counts as the same key.
     /// </summary>
     DuplicateKey,
 

@@ -25,15 +25,19 @@ namespace AslHelp.Options;
 ///     </para>
 ///     <para>
 ///         The schema takes a few documents the reader refuses, because JSON Schema can't state their rules: a key that
-///         is set twice, a document that nests deeper than <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/>
-///         levels, a hex string past the range of its type or its
-///         <see cref="System.ComponentModel.DataAnnotations.RangeAttribute"/>, an integer dictionary key past the range
-///         of its type, a pointer-sized integer past the range of a 32-bit process, a date, a URI or another value
+///         is set twice when the settings refuse repeated keys, a document that nests deeper than
+///         <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/> levels, a hex string past the range of its type
+///         or its <see cref="System.ComponentModel.DataAnnotations.RangeAttribute"/>, an integer dictionary key past the
+///         range of its type, a pointer-sized integer past the range of a 32-bit process, a date, a URI or another value
 ///         System.Text.Json reads itself that has the right form and still isn't valid, such as the time span
 ///         <c>25:00:00</c>, a value a converter or another validation attribute refuses, a regular expression that
 ///         JavaScript reads differently from .NET, a number that a validator compares with less precision than the
 ///         reader does, and a key that ends in a line feed, which a validator on .NET regular expressions can match with
 ///         the pattern of a key.
+///     </para>
+///     <para>
+///         JSON Schema doesn't define an object that sets a key twice. The reader takes the last value of such a key. A
+///         validator that reads another value of it can disagree with the reader about the document.
 ///     </para>
 ///     <para>
 ///         For a key with a letter outside ASCII, a reader on .NET can disagree with a schema exported on .NET Framework

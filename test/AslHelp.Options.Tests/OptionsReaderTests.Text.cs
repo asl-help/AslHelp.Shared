@@ -102,11 +102,32 @@ public partial class OptionsReaderTests
         }
     }
 
-    // Any other member given twice is set twice.
+    // Any other member given twice takes the last text, as a key twice in a document does.
     [Test]
-    public void Text_Scalar_Twice()
+    public void Text_Scalar_Twice_TakesTheLast()
     {
-        Assert.That(TextErrors<Tool>(("output", "a"), ("output", "b")), Is.EqualTo([(OptionsErrorKind.DuplicateKey, "output")]));
+        Assert.That(FromText<Tool>(("output", "a"), ("output", "b")).Unwrap().Output, Is.EqualTo("b"));
+    }
+
+    // A member given twice is a duplicate when the settings refuse repeated keys, while a list still takes the key once per item.
+    [Test]
+    public void Text_Scalar_Twice_Refused_IsADuplicate()
+    {
+        var settings = OptionsProfiles.Strict.Settings;
+        var errors = ((OptionsErrors)FromText<Tool>(settings, ("Output", "a"), ("Output", "b")).UnwrapErr()).Errors;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.DuplicateKey, "Output")]));
+            Assert.That(FromText<Tool>(settings, ("Output", "x"), ("Profiles", "a"), ("Profiles", "b")).Unwrap().Profiles, Is.EqualTo(["a", "b"]));
+        }
+    }
+
+    // Every text of a member given twice is checked, as every occurrence of a key in a document is.
+    [Test]
+    public void Text_Scalar_Twice_FirstInvalid_IsChecked()
+    {
+        Assert.That(TextErrors<Tool>(("output", "x"), ("size", "x"), ("size", "1")), Is.EqualTo([(OptionsErrorKind.InvalidNumber, "size")]));
     }
 
     // A colon key reaches into a section or a dictionary.
@@ -260,18 +281,19 @@ public partial class OptionsReaderTests
     }
 
     // The rest of a colon key into a dictionary keeps its letter case, while the name of the member matches in any case.
+    // The same entry key after 2 spellings of the member is 1 entry and takes the last value.
     [Test]
     public void Text_CaseInsensitivePairsIntoADictionary_KeepEntryKeysApart()
     {
         var settings = OptionsProfiles.AnyCase.Settings;
         var entry = """{"version":"1","memorySize":1}""";
         var tool = FromText<Tool>(settings, ("output", "x"), ("Named:a", entry), ("named:A", entry)).Unwrap();
-        var errors = ((OptionsErrors)FromText<Tool>(settings, ("output", "x"), ("Named:a", entry), ("named:a", entry)).UnwrapErr()).Errors;
+        var repeated = FromText<Tool>(settings, ("output", "x"), ("Named:a", entry), ("named:a", """{"version":"2","memorySize":2}""")).Unwrap();
 
         using (Assert.EnterMultipleScope())
         {
             Assert.That(tool.Named.Keys, Is.EquivalentTo(["a", "A"]));
-            Assert.That(errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.DuplicateKey, "named.a")]));
+            Assert.That(repeated.Named.Select(static pair => (pair.Key, pair.Value.Version)), Is.EqualTo([("a", "2")]));
         }
     }
 

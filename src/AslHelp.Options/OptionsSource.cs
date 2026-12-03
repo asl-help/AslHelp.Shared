@@ -15,7 +15,7 @@ namespace AslHelp.Options;
 /// <remarks>
 ///     <see cref="OptionsReader.Read{T}(OptionsSource, OptionsSource[])"/> merges the sources in the order given, so a
 ///     later source overrides an earlier one. A section merges member by member and a dictionary entry by entry, while
-///     every other value is replaced whole.
+///     every other value is replaced whole. The reader only checks the value that wins.
 /// </remarks>
 public sealed class OptionsSource
 {

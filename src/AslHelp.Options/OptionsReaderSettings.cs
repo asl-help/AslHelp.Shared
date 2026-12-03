@@ -47,11 +47,20 @@ public sealed class OptionsReaderSettings
     ///         <see cref="JsonSerializerOptions.TypeInfoResolver"/>, <see cref="JsonSerializerOptions.PropertyNamingPolicy"/>,
     ///         <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>, <see cref="JsonSerializerOptions.IncludeFields"/>,
     ///         <see cref="JsonSerializerOptions.RespectRequiredConstructorParameters"/>,
-    ///         <see cref="JsonSerializerOptions.UnmappedMemberHandling"/>, <see cref="JsonSerializerOptions.MaxDepth"/>,
-    ///         <see cref="JsonSerializerOptions.ReadCommentHandling"/> and <see cref="JsonSerializerOptions.AllowTrailingCommas"/>.
-    ///         A type with a converter in the options is read as 1 value, like a type with a
-    ///         <see cref="JsonConverterAttribute"/>. Every other option reaches the metadata and the bind of
-    ///         System.Text.Json unchanged.
+    ///         <see cref="JsonSerializerOptions.UnmappedMemberHandling"/>, <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>,
+    ///         <see cref="JsonSerializerOptions.MaxDepth"/>, <see cref="JsonSerializerOptions.ReadCommentHandling"/> and
+    ///         <see cref="JsonSerializerOptions.AllowTrailingCommas"/>. A type with a converter in the options is read as
+    ///         1 value, like a type with a <see cref="JsonConverterAttribute"/>. Every other option reaches the metadata and
+    ///         the bind of System.Text.Json unchanged.
+    ///     </para>
+    ///     <para>
+    ///         A key that 1 document sets twice takes the last value when
+    ///         <see cref="JsonSerializerOptions.AllowDuplicateProperties"/> is on. The reader checks every value of the
+    ///         key, because System.Text.Json converts every value. A section, a dictionary or a list that
+    ///         System.Text.Json populates takes the keys or the items of every value instead. When it's off, the key is an
+    ///         <see cref="Errors.OptionsErrorKind.DuplicateKey"/> error, unless the type drops unknown keys and the key is
+    ///         one of them. Dictionary keys count as the same key after their conversion, such as <c>"1"</c> and
+    ///         <c>"0x1"</c>. An untyped value such as a <see cref="JsonElement"/> keeps a repeated key as written.
     ///     </para>
     ///     <para>
     ///         Keys of members match in any letter case when <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>
@@ -62,10 +71,10 @@ public sealed class OptionsReaderSettings
     ///         <see cref="JsonCommentHandling.Allow"/>. The reader either skips comments or refuses them.
     ///     </para>
     ///     <para>
-    ///         The reader ignores <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>,
-    ///         <see cref="JsonSerializerOptions.RespectNullableAnnotations"/> and
-    ///         <see cref="JsonSerializerOptions.PreferredObjectCreationHandling"/>. It always refuses repeated keys,
-    ///         refuses null for a member that isn't nullable and replaces the value of a member with a setter.
+    ///         The reader ignores <see cref="JsonSerializerOptions.RespectNullableAnnotations"/> and
+    ///         <see cref="JsonSerializerOptions.PreferredObjectCreationHandling"/>. It always refuses null for a member
+    ///         that isn't nullable. It replaces the value of a member with a setter, unless a
+    ///         <see cref="JsonObjectCreationHandlingAttribute"/> on the member or its type populates it.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
@@ -95,15 +104,17 @@ public sealed class OptionsReaderSettings
         Json.TypeInfoResolver ??= new DefaultJsonTypeInfoResolver();
         Json.MakeReadOnly();
 
-        // Allows repeated keys at the bind, because the checker reports them itself. That way a key of the document
-        // replaces the entry a getter-only dictionary starts with, as a later source replaces an entry of an earlier one.
-        // Replaces settable members, because the checker checks a settable member as replaced. Keeps the key case of
-        // Json, so System.Text.Json refuses 2 keys that only differ in case when it builds the metadata.
+        // Allows repeated keys at the bind, because the checker reports a refused repeat itself. It writes each key once,
+        // except the key of a populated list, which it writes once for each value of the list. So the option reaches
+        // that list and an untyped value, which keeps its keys as written. It also lets a key of the document replace
+        // the entry a getter-only dictionary starts with, as a later source replaces an entry of an earlier one. Replaces
+        // a settable member that no attribute populates, because the checker checks such a member as replaced. Keeps the key case of Json,
+        // so System.Text.Json refuses 2 keys that only differ in case when it builds the metadata.
         BindOptions = new(Json)
         {
             AllowDuplicateProperties = true,
             PreferredObjectCreationHandling = JsonObjectCreationHandling.Replace,
-            TypeInfoResolver = Json.TypeInfoResolver.WithAddedModifier(PopulateGetterOnlyMembers),
+            TypeInfoResolver = Json.TypeInfoResolver.WithAddedModifier(ResolvePopulatedMembers),
         };
 
         BindOptions.Converters.Add(new NativeIntegerConverter());
@@ -135,8 +146,8 @@ public sealed class OptionsReaderSettings
     ///     Gets the settings that the overloads without settings use.
     /// </summary>
     /// <value>
-    ///     Keys in camel case that match exactly, unknown and repeated keys refused, comments and trailing commas
-    ///     allowed, and a match timeout of 2 seconds.
+    ///     Keys in camel case that match exactly, unknown keys refused, the last value of a repeated key taken, comments
+    ///     and trailing commas allowed, and a match timeout of 2 seconds.
     /// </value>
     public static OptionsReaderSettings Default { get; } = new();
 
@@ -172,7 +183,8 @@ public sealed class OptionsReaderSettings
 
     /// <summary>
     ///     Gets the options that bind the checked document. They copy <see cref="Json"/>, allow repeated keys, replace
-    ///     the value of a settable member, convert native integers and populate getter-only members.
+    ///     the value of a settable member, convert native integers and populate getter-only members. Each member of a
+    ///     type that prefers to populate gets the handling System.Text.Json uses for it.
     /// </summary>
     internal JsonSerializerOptions BindOptions { get; }
 
@@ -226,12 +238,13 @@ public sealed class OptionsReaderSettings
     /// </summary>
     internal JsonReaderOptions ReaderOptions { get; }
 
-    // Starts from the strict preset of System.Text.Json, which refuses unknown and repeated keys and null for a member
-    // that isn't nullable.
+    // Starts from the strict preset of System.Text.Json, which refuses unknown keys and null for a member that isn't
+    // nullable. Allows repeated keys again, as plain System.Text.Json allows them.
     private static JsonSerializerOptions CreateDefaultJson()
     {
         return new(JsonSerializerOptions.Strict)
         {
+            AllowDuplicateProperties = true,
             AllowTrailingCommas = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             ReadCommentHandling = JsonCommentHandling.Skip,
@@ -239,10 +252,12 @@ public sealed class OptionsReaderSettings
     }
 
     // Reads the kind of the type from a plain resolver, since only an object, a list or a dictionary that STJ can
-    // create can be filled.
-    private static bool IsPopulatable(Type type)
+    // create can be filled. A struct needs a setter, because STJ fills a copy and sets it back.
+    private static bool IsPopulatable(JsonPropertyInfo property)
     {
-        if (type.IsValueType || type.IsArray)
+        var type = property.PropertyType;
+
+        if (type.IsArray || (type.IsValueType && property.Set is null))
         {
             return false;
         }
@@ -251,25 +266,37 @@ public sealed class OptionsReaderSettings
         return typeInfo.Kind != JsonTypeInfoKind.None && typeInfo.CreateObject is not null;
     }
 
-    // Lets the document fill the section, list or dictionary that a getter-only member returns. The
-    // declaring type needs a parameterless constructor, because System.Text.Json can't populate a member of an object
-    // it builds through a constructor with parameters. A member marked Replace stays out.
-    private static void PopulateGetterOnlyMembers(JsonTypeInfo typeInfo)
+    // Lets the document fill the section, list or dictionary that a getter-only member returns. The declaring type needs
+    // a parameterless constructor, because System.Text.Json can't populate a member of an object it builds through a
+    // constructor with parameters. A member marked Replace stays out. Sets the handling that a type marked with
+    // JsonObjectCreationHandlingAttribute prefers on each of its members, because the checker only reads the handling of
+    // a member. System.Text.Json falls back to Replace for a member it can't populate, so the member gets Replace.
+    private static void ResolvePopulatedMembers(JsonTypeInfo typeInfo)
     {
         if (typeInfo.Kind != JsonTypeInfoKind.Object || typeInfo.CreateObject is null)
         {
             return;
         }
 
+        bool prefersPopulate = typeInfo.PreferredPropertyObjectCreationHandling == JsonObjectCreationHandling.Populate;
+
         foreach (var property in typeInfo.Properties)
         {
-            if (property.Set is null
-                && property.Get is not null
-                && property.AssociatedParameter is null
-                && property.ObjectCreationHandling is null
-                && IsPopulatable(property.PropertyType))
+            if (property.Get is null
+                || property.AssociatedParameter is not null
+                || property.ObjectCreationHandling is not null
+                || (property.Set is not null && !prefersPopulate))
+            {
+                continue;
+            }
+
+            if (IsPopulatable(property))
             {
                 property.ObjectCreationHandling = JsonObjectCreationHandling.Populate;
+            }
+            else if (prefersPopulate)
+            {
+                property.ObjectCreationHandling = JsonObjectCreationHandling.Replace;
             }
         }
     }

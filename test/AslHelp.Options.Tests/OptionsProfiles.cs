@@ -43,14 +43,14 @@ public static class OptionsProfiles
     public static OptionsProfile Snake { get; } = new("snake", With(static json => json.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower));
 
     /// <summary>
-    ///     Gets the profile of <c>new JsonSerializerOptions()</c>. Keys are the C# names, unknown keys are dropped and
-    ///     comments and trailing commas fail.
+    ///     Gets the profile of <c>new JsonSerializerOptions()</c>. Keys are the C# names, unknown keys are dropped and the
+    ///     last value of a repeated key wins. Comments and trailing commas fail.
     /// </summary>
     public static OptionsProfile Stj { get; } = new("stj", new(new JsonSerializerOptions()));
 
     /// <summary>
     ///     Gets the profile of <see cref="JsonSerializerOptions.Strict"/>. Keys are the C# names and unknown keys,
-    ///     comments and trailing commas fail.
+    ///     repeated keys, comments and trailing commas fail.
     /// </summary>
     public static OptionsProfile Strict { get; } = new("strict", new(JsonSerializerOptions.Strict));
 

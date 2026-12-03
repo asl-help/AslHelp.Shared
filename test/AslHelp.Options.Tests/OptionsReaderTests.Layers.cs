@@ -30,7 +30,7 @@ public partial class OptionsReaderTests
         ]));
     }
 
-    // [Required] is judged on the merged result, so a blank string that a later source replaces passes it, as a null does.
+    // A blank string or a null of [Required] in the base passes, because a value that a later source replaces isn't checked.
     [TestCase("""{"title":" "}""")]
     [TestCase("""{"title":null}""")]
     public void Layers_RequiredStringReplaced_Passes(string baseJson)
@@ -136,17 +136,98 @@ public partial class OptionsReaderTests
         Assert.That(named["a"].MemorySize, Is.EqualTo(2));
     }
 
-    // A broken value stays an error when an override replaces it, with the origin and position of its source.
+    // A broken value that an override replaces isn't checked, so the read takes the value of the override.
     [Test]
-    public void Layers_BadValueInBase_HiddenByOverride_StillFails()
+    public void Layers_BadValueInBase_ReplacedByOverride_IsNotChecked()
     {
-        var error = ((OptionsErrors)OptionsReader.Read<Tool>(
+        var tool = OptionsReader.Read<Tool>(
             OptionsSource.Json("{\"output\":\"x\",\n\"size\":\"big\"}", "settings.jsonc"),
-            OptionsSource.Json("""{"size":5}""", "command line")).UnwrapErr()).Errors.Single();
+            OptionsSource.Json("""{"size":5}""", "command line")).Unwrap();
+
+        Assert.That(tool.Size, Is.EqualTo(5));
+    }
+
+    // Neither occurrence of a key twice in the base is checked when an override sets the key.
+    [Test]
+    public void Layers_RepeatedKeyInBase_ReplacedByOverride_NoneIsChecked()
+    {
+        Assert.That(Layered<Tool>("""{"output":"x","size":"x","size":"y"}""", """{"size":5}""").Unwrap().Size, Is.EqualTo(5));
+    }
+
+    // Every occurrence of a key twice in the source that wins is checked, with the origin of that source.
+    [Test]
+    public void Layers_RepeatedKeyInOverride_EveryOccurrenceIsChecked()
+    {
+        var error = ((OptionsErrors)Layered<Tool>("""{"output":"x","size":1}""", """{"size":"x","size":5}""").UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Kind, error.Path, error.Origin), Is.EqualTo((OptionsErrorKind.InvalidNumber, "size", "source1")));
+    }
+
+    // A list with a bad item isn't checked when an override replaces the list.
+    [Test]
+    public void Layers_ReplacedList_IsNotChecked()
+    {
+        Assert.That(Layered<Tool>("""{"output":"x","profiles":["a",1]}""", """{"profiles":["b"]}""").Unwrap().Profiles, Is.EqualTo(["b"]));
+    }
+
+    // A dictionary entry with a bad value isn't checked when an override sets that entry, while the other entries merge.
+    [Test]
+    public void Layers_ReplacedDictionaryEntry_IsNotChecked()
+    {
+        var counts = Layered<Lists>("""{"counts":{"a":"x","b":1}}""", """{"counts":{"a":2}}""").Unwrap().Counts;
+
+        Assert.That((counts["a"], counts["b"]), Is.EqualTo(((int?)2, (int?)1)));
+    }
+
+    // A section merges, so a bad member of the base that the override doesn't set stays an error.
+    [Test]
+    public void Layers_MergedSection_UnreplacedMemberIsStillChecked()
+    {
+        var result = Layered<Tool>("""{"output":"x","log":{"level":"verbose","path":1}}""", """{"log":{"level":"debug"}}""");
 
         Assert.That(
-            (error.Kind, error.Origin, error.Line, error.Column),
-            Is.EqualTo((OptionsErrorKind.InvalidNumber, "settings.jsonc", (int?)2, (int?)8)));
+            ((OptionsErrors)result.UnwrapErr()).Errors.Select(static error => (error.Kind, error.Path, error.Origin)),
+            Is.EqualTo([(OptionsErrorKind.TypeMismatch, "log.path", "source0")]));
+    }
+
+    // A section with a bad member isn't checked when an override sets the member to null.
+    [Test]
+    public void Layers_SectionBeforeANull_IsNotChecked()
+    {
+        Assert.That(Layered<Tree>("""{"child":{"name":1}}""", """{"child":null}""").Unwrap().Child, Is.Null);
+    }
+
+    // A section that an override writes twice checks its 1st occurrence without the rules about presence.
+    [Test]
+    public void Layers_RepeatedSectionInOverride_ReplacedOccurrenceSkipsPresenceRules()
+    {
+        var output = Layered<Widget>("""{"size":1,"output":{"path":"p"}}""", """{"output":{"kind":"file"},"output":{"kind":"file"}}""")
+            .Unwrap().Output;
+
+        Assert.That((output.Kind, output.Path), Is.EqualTo((OutputKind.File, "p")));
+    }
+
+    // Key errors of a base stay when an override sets the key, because the reader only skips the check of the value.
+    [Test]
+    public void Layers_KeyErrorsOfABase_StayWhenTheOverrideSetsTheKey()
+    {
+        var settings = OptionsProfiles.Strict.Settings;
+        var keyErrors = ((OptionsErrors)Layered<Tool>(settings, """{"Output":"x","zz":1,"Size":1,"Size":2}""", """{"Size":5,"zz":2}""").UnwrapErr())
+            .Errors;
+        var syntaxError = ((OptionsErrors)Layered<Tool>("""{"output":""", """{"output":"y"}""").UnwrapErr()).Errors.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                keyErrors.Select(static error => (error.Kind, error.Path, error.Origin)),
+                Is.EqualTo(
+                [
+                    (OptionsErrorKind.UnknownKey, "zz", "source0"),
+                    (OptionsErrorKind.DuplicateKey, "Size", "source0"),
+                    (OptionsErrorKind.UnknownKey, "zz", "source1"),
+                ]));
+            Assert.That((syntaxError.Kind, syntaxError.Origin), Is.EqualTo((OptionsErrorKind.Syntax, "source0")));
+        }
     }
 
     // A value of a source without text names its source and has no position.
@@ -173,17 +254,32 @@ public partial class OptionsReaderTests
             Is.EqualTo([("sise", "settings.jsonc"), ("zz", "command line")]));
     }
 
-    // The same key in 2 sources is the override, not a duplicate, while a key twice in 1 source is.
+    // The same key in 2 sources takes the value of the override, also when the settings refuse repeated keys.
     [Test]
-    public void Layers_SameKeyInTwoSources_IsNoDuplicate()
+    public void Layers_SameKeyIn2Sources_IsNotADuplicate()
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(Layered<Tool>("""{"output":"a"}""", """{"output":"b"}""").IsOk, Is.True);
-            Assert.That(
-                ((OptionsErrors)Layered<Tool>("""{"output":"a"}""", """{"output":"b","output":"c"}""").UnwrapErr()).Errors.Single().Kind,
-                Is.EqualTo(OptionsErrorKind.DuplicateKey));
+            Assert.That(Layered<Tool>("""{"output":"a"}""", """{"output":"b"}""").Unwrap().Output, Is.EqualTo("b"));
+            Assert.That(Layered<Tool>(OptionsProfiles.Strict.Settings, """{"Output":"a"}""", """{"Output":"b"}""").Unwrap().Output, Is.EqualTo("b"));
         }
+    }
+
+    // A key twice in 1 source takes the last value.
+    [Test]
+    public void Layers_KeyTwiceIn1Source_TakesTheLast()
+    {
+        Assert.That(Layered<Tool>("""{"output":"a"}""", """{"output":"b","output":"c"}""").Unwrap().Output, Is.EqualTo("c"));
+    }
+
+    // A key twice in 1 source is a duplicate with the origin of that source when the settings refuse repeated keys.
+    [Test]
+    public void Layers_KeyTwiceIn1Source_Refused_IsADuplicate()
+    {
+        var result = Layered<Tool>(OptionsProfiles.Strict.Settings, """{"Output":"a"}""", """{"Output":"b","Output":"c"}""");
+        var error = ((OptionsErrors)result.UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Kind, error.Path, error.Origin), Is.EqualTo((OptionsErrorKind.DuplicateKey, "Output", "source1")));
     }
 
     // A section spelled out in 1 source and set through colon keys in another merges.
@@ -202,11 +298,9 @@ public partial class OptionsReaderTests
         var output = Layered<Widget>(
             """{"size":1,"output":{"kind":"file","path":"p"}}""",
             """{"output":null}""",
-            """{"output:kind":"console"}""").UnwrapErr();
+            """{"output:kind":"console"}""").Unwrap().Output;
 
-        Assert.That(
-            ((OptionsErrors)output).Errors.Select(static error => (error.Kind, error.Path)),
-            Is.EqualTo([(OptionsErrorKind.NullNotAllowed, "output")]));
+        Assert.That((output.Kind, output.Path), Is.EqualTo((OutputKind.Console, (string?)null)));
     }
 
     // The errors come in source order, each source in document order.
@@ -268,7 +362,12 @@ public partial class OptionsReaderTests
 
     private static Result<T> Layered<T>(params string[] documents)
     {
+        return Layered<T>(OptionsReaderSettings.Default, documents);
+    }
+
+    private static Result<T> Layered<T>(OptionsReaderSettings settings, params string[] documents)
+    {
         var sources = documents.Select(static (json, i) => OptionsSource.Json(json, $"source{i}")).ToArray();
-        return OptionsReader.Read<T>(sources[0], [.. sources.Skip(1)]);
+        return OptionsReader.Read<T>(settings, sources[0], [.. sources.Skip(1)]);
     }
 }

@@ -101,7 +101,8 @@ internal static class TextValue
                     continue;
                 }
 
-                // Any other member given twice keeps both, so the pass reports the key as set twice.
+                // Writes every text of any other member, so the pass treats a member given twice as a key that a document
+                // sets twice.
                 foreach (string? text in texts)
                 {
                     if (target is null || IsScalar(target) || text is null)

@@ -179,10 +179,32 @@ Unknown_WrongCase | ok
 Unknown_ComputedMember | UnknownKey | count | 1,2 | 'count' isn't an option. Options: Section, Numbers, Map, Preset.
 Unknown_GetterOnlyArray | UnknownKey | fixed | 1,2 | 'fixed' isn't an option. Options: Section, Numbers, Map, Preset.
 Unknown_ReplacedGetterOnly | UnknownKey | replaced | 1,2 | 'replaced' isn't an option. Options: Section, Numbers, Map, Preset.
-DuplicateKey_Root | DuplicateKey | Size | 1,11 | 'Size' is set twice.
-DuplicateKey_EscapedSpelling | DuplicateKey | Size | 1,11 | 'Size' is set twice.
-DuplicateKey_Nested | DuplicateKey | Output.Path | 1,46 | 'Output.Path' is set twice.
-DuplicateKey_InUntypedValue | DuplicateKey | Any.a | 1,24 | 'Any.a' is set twice.
+RepeatedKey_Root_TakesTheLast | DuplicateKey | Size | 1,11 | 'Size' is set twice.
+RepeatedKey_EscapedSpelling_TakesTheLast | DuplicateKey | Size | 1,11 | 'Size' is set twice.
+RepeatedKey_Nested_TakesTheLast | DuplicateKey | Output.Path | 1,46 | 'Output.Path' is set twice.
+RepeatedKey_InUntypedValue_KeepsBoth | DuplicateKey | Any.a | 1,24 | 'Any.a' is set twice.
+RepeatedKey_FirstInvalid_IsChecked | InvalidNumber | Size | 1,9 | 'Size' has the text "x", which isn't a "0x" hex string.
+RepeatedKey_FirstInvalid_IsChecked | DuplicateKey | Size | 1,13 | 'Size' is set twice.
+RepeatedKey_LastInvalid_IsChecked | DuplicateKey | Size | 1,11 | 'Size' is set twice.
+RepeatedKey_BothInvalid_ReportsBothInOrder | InvalidNumber | Size | 1,9 | 'Size' has the text "x", which isn't a "0x" hex string.
+RepeatedKey_BothInvalid_ReportsBothInOrder | DuplicateKey | Size | 1,13 | 'Size' is set twice.
+RepeatedSection_TakesTheLastWhole | DuplicateKey | Output | 1,47 | 'Output' is set twice.
+RepeatedSection_FirstMissesARequiredMember_IsMissingRequired | MissingRequired | Output.Path | 1,20 | 'Output.Path' is required when 'Output.Kind' is "file".
+RepeatedSection_FirstMissesARequiredMember_IsMissingRequired | DuplicateKey | Output | 1,36 | 'Output' is set twice.
+RepeatedSection_NullThenSet_IsNullNotAllowed | NullNotAllowed | Output | 1,20 | 'Output' can't be null.
+RepeatedSection_NullThenSet_IsNullNotAllowed | DuplicateKey | Output | 1,25 | 'Output' is set twice.
+RepeatedDecider_LastRequiresTheMember | DuplicateKey | Output.Kind | 1,38 | 'Output.Kind' is set twice.
+GetterOnlyList_Twice_AddsBoth | DuplicateKey | Numbers | 1,16 | 'Numbers' is set twice.
+GetterOnlySection_Twice_FillsFromTheLast | DuplicateKey | Section | 1,20 | 'Section' is set twice.
+GetterOnlyList_TwiceFirstBad_IsAnInvalidNumber | InvalidNumber | Numbers[0] | 1,13 | 'Numbers[0]' has the text "x", which isn't a "0x" hex string.
+GetterOnlyList_TwiceFirstBad_IsAnInvalidNumber | DuplicateKey | Numbers | 1,18 | 'Numbers' is set twice.
+GetterOnlySection_BadThenNull_ChecksBoth | InvalidNumber | Section.A | 1,17 | 'Section.A' has the text "x", which isn't a "0x" hex string.
+GetterOnlySection_BadThenNull_ChecksBoth | DuplicateKey | Section | 1,22 | 'Section' is set twice.
+Unknown_RepeatedKey_IsUnknownTwice | UnknownKey | zz | 1,11 | 'zz' isn't an option. Options: Level, Size, Output, Versions, Named, Any.
+Unknown_RepeatedKey_IsUnknownTwice | UnknownKey | zz | 1,18 | 'zz' isn't an option. Options: Level, Size, Output, Versions, Named, Any.
+SchemaKey_Twice_Passes | DuplicateKey | $schema | 1,16 | '$schema' is set twice.
+SchemaKey_Twice_FirstNotAString_IsATypeMismatch | TypeMismatch | $schema | 1,12 | '$schema' must be a string, not a number.
+SchemaKey_Twice_FirstNotAString_IsATypeMismatch | DuplicateKey | $schema | 1,14 | '$schema' is set twice.
 GetterOnlySection_Fills | ok
 GetterOnlyList_AddsAfterItsItems | ok
 GetterOnlyDictionary_Fills | ok
@@ -193,8 +215,8 @@ Struct_Root | ok
 Record_Root | ok
 Open_UnknownKeyIsKept | ok
 Skipping_UnknownKeyIsDropped | ok
-Skipping_DuplicateUnknownKey | DuplicateKey | zz | 1,9 | 'zz' is set twice.
-Skipping_DuplicateKeyInADroppedValue | DuplicateKey | zz.a | 1,14 | 'zz.a' is set twice.
+Skipping_RepeatedUnknownKey_IsDropped | ok
+Skipping_RepeatedKeyInADroppedValue_IsDropped | ok
 Order_KeyErrorAfterAValueError | InvalidNumber | Size | 1,9 | 'Size' has the text "x", which isn't a "0x" hex string.
 Order_KeyErrorAfterAValueError | UnknownKey | zz | 2,1 | 'zz' isn't an option. Options: Level, Size, Output, Versions, Named, Any.
 Order_InAListItem | TypeMismatch | Versions[0].Version | 1,34 | 'Versions[0].Version' must be a string, not a number.
@@ -238,7 +260,7 @@ NestedTypeWithoutAnyMark_ValueChecked | InvalidNumber | Plain.A | 1,15 | 'Plain.
 Unknown_TwoInOneObject_BothReported | UnknownKey | a | 1,11 | 'a' isn't an option. Options: Level, Size, Output, Versions, Named, Any.
 Unknown_TwoInOneObject_BothReported | UnknownKey | b | 1,17 | 'b' isn't an option. Options: Level, Size, Output, Versions, Named, Any.
 Section_NotAnObject | TypeMismatch | Output | 1,20 | 'Output' must be an object, not a list.
-Open_DuplicateUnknownKey | DuplicateKey | zz | 1,9 | 'zz' is set twice.
+Open_RepeatedUnknownKey_KeepsTheLast | DuplicateKey | zz | 1,9 | 'zz' is set twice.
 Depth_SixtyFive | TooDeep | Value[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0] | 1,73 | 'Value[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0]' nests deeper than 64 levels.
 List_Items | ok
 List_NotAnArray | TypeMismatch | Names | 1,10 | 'Names' must be a list, not an object.
@@ -258,19 +280,23 @@ Key_Int_Decimal | ok
 Key_Int_Hex | ok
 Key_Int_Bad | InvalidNumber | Ports.http | 1,11 | 'Ports' has the key "http", which must be a whole number or a "0x" hex string.
 Key_Int_PastRange | OutOfRange | Ports["4294967296"] | 1,11 | 'Ports["4294967296"]' must be between -2147483648 and 2147483647, not 4294967296.
-Key_Int_TwoSpellings | DuplicateKey | Ports.0x1 | 1,19 | 'Ports.0x1' is set twice.
+Key_Int_2Spellings_TakesTheLast | DuplicateKey | Ports.0x1 | 1,19 | 'Ports.0x1' is set twice.
 Key_ULong_Max | ok
 Key_Enum_Name | ok
 Key_Enum_Alias | ok
 Key_Enum_OtherCase | ok
 Key_Enum_Unknown | UnknownChoice | Levels.verbose | 1,12 | 'Levels.verbose' must be one of trace, debug, information, debug-game, info, not "verbose".
-Key_Enum_NameAndAlias | DuplicateKey | Levels.info | 1,28 | 'Levels.info' is set twice.
+Key_Enum_NameAndAlias_TakesTheLast | DuplicateKey | Levels.info | 1,28 | 'Levels.info' is set twice.
 DictionaryOfLists_ItemError | InvalidNumber | Map.a[2] | 1,18 | 'Map.a[2]' has the text "x", which isn't a "0x" hex string.
 List_Empty | ok
 List_String | TypeMismatch | Names | 1,10 | 'Names' must be a list, not a string.
 Dictionary_Entries | ok
 Dictionary_NotAnObject | TypeMismatch | Counts | 1,11 | 'Counts' must be an object, not a list.
-Dictionary_DuplicateKey | DuplicateKey | Counts.a | 1,18 | 'Counts.a' is set twice.
+Dictionary_RepeatedKey_TakesTheLast | DuplicateKey | Counts.a | 1,18 | 'Counts.a' is set twice.
+Dictionary_RepeatedKey_FirstInvalid_IsChecked | InvalidNumber | Counts.a | 1,16 | 'Counts.a' has the text "x", which isn't a "0x" hex string.
+Dictionary_RepeatedKey_FirstInvalid_IsChecked | DuplicateKey | Counts.a | 1,20 | 'Counts.a' is set twice.
+RepeatedList_TakesTheLast | DuplicateKey | Names | 1,16 | 'Names' is set twice.
+RepeatedDictionaryMember_TakesTheLastWhole | DuplicateKey | Counts | 1,19 | 'Counts' is set twice.
 Dictionary_KeyWithBracket | TypeMismatch | Settings["a[0]"] | 1,21 | 'Settings["a[0]"]' must be a string, not a number.
 Dictionary_KeyWithQuote | TypeMismatch | Settings["a\"b"] | 1,21 | 'Settings["a\"b"]' must be a string, not a number.
 Key_Int_Fraction | InvalidNumber | Ports["1.5"] | 1,11 | 'Ports' has the key "1.5", which must be a whole number or a "0x" hex string.
@@ -329,7 +355,7 @@ Colon_DictionaryKeyStaysWhole | ok
 Colon_SectionBothWays_SpelledFirst | ColonKeyConflict | Output | 1,23 | 'Output' is set as a section and also through 'Output:Kind'.
 Colon_SectionBothWays_ColonFirst | ColonKeyConflict | Output | 1,11 | 'Output' is set as a section and also through 'Output:Kind'.
 Colon_SectionNullAndColon | ColonKeyConflict | Output | 1,25 | 'Output' is set as a section and also through 'Output:Kind'.
-Colon_LeafTwice | DuplicateKey | Output.Kind | 1,35 | 'Output.Kind' is set twice.
+Colon_LeafTwice_TakesTheLast | DuplicateKey | Output.Path | 1,29 | 'Output.Path' is set twice.
 Colon_ThroughScalar | InvalidColonKey | ["Size:x"] | 1,2 | The key 'Size:x' reaches into 'Size', which isn't a section.
 Colon_ThroughList | InvalidColonKey | ["Versions:0"] | 1,11 | The key 'Versions:0' reaches into 'Versions', which isn't a section.
 Colon_ThroughUntyped | InvalidColonKey | ["Any:a"] | 1,11 | The key 'Any:a' reaches into 'Any', which isn't a section.
@@ -364,7 +390,7 @@ Colon_RequiredSectionMissing | MissingRequired | Output | 1,1 | 'Output' is requ
 Colon_SectionOfAnyOfMissingItsRequired | MissingRequired | Holder.Entry.Version | 1,2 | 'Holder.Entry.Version' is required.
 Colon_AnyOfThroughColons | MissingRequired | Holder.Entry | 1,2 | 'Holder.Entry' requires one of Hash, MemorySize.
 Colon_AnyOfThroughColons_Set | ok
-Colon_IntoDictionary_KeyTwice | DuplicateKey | Settings.a | 1,19 | 'Settings.a' is set twice.
+Colon_IntoDictionary_KeyTwice_TakesTheLast | DuplicateKey | Settings.a | 1,19 | 'Settings.a' is set twice.
 Colon_IntoDictionary_IntKeyChecked | InvalidNumber | Ports.http | 1,2 | 'Ports' has the key "http", which must be a whole number or a "0x" hex string.
 Colon_SeventySegments | InvalidColonKey | ["Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child"] | 1,2 | The key 'Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child:Child' enters 'Child' a second time. Spell the section out instead.
 Pattern_Match | ok
@@ -387,6 +413,8 @@ Required_Missing | MissingRequired | Title | 1,1 | 'Title' is required.
 Required_Null | MissingRequired | Title | 1,10 | 'Title' is required.
 Required_EmptyString | MissingRequired | Title | 1,10 | 'Title' can't be empty.
 Required_SpacesOnly | MissingRequired | Title | 1,10 | 'Title' can't be empty.
+RepeatedKey_RequiredNullThenText_IsMissingRequired | MissingRequired | Title | 1,10 | 'Title' is required.
+RepeatedKey_RequiredNullThenText_IsMissingRequired | DuplicateKey | Title | 1,15 | 'Title' is set twice.
 Required_NonBreakingSpace | ok
 RequiredWhen_Fires | MissingRequired | Output.Path | 1,20 | 'Output.Path' is required when 'Output.Kind' is "file".
 RequiredWhen_OtherValue | ok
@@ -456,3 +484,8 @@ InheritedAttribute_OnAnOverride | OutOfRange | Size | 1,9 | 'Size' must be betwe
 Strict_Comment_IsSyntax | Syntax |  | 1,1 | '/' is an invalid start of a value.
 Strict_UnknownKey_IsRefused | UnknownKey | zz | 1,10 | 'zz' isn't an option. Options: I8, U8, I16, U16, I32, U32, I64, U64, Native, NativeUnsigned, I32Nullable, Ratio, RatioNullable, Single, Money, Enabled, EnabledNullable, Name, NameNullable.
 Strict_CamelCaseKey_IsUnknown | UnknownKey | i32 | 1,2 | 'i32' isn't an option. Options: I8, U8, I16, U16, I32, U32, I64, U64, Native, NativeUnsigned, I32Nullable, Ratio, RatioNullable, Single, Money, Enabled, EnabledNullable, Name, NameNullable.
+Strict_RepeatedKey_IsADuplicate | DuplicateKey | I32 | 1,10 | 'I32' is set twice.
+Strict_RepeatedKeyNested_IsADuplicate | DuplicateKey | Output.Path | 1,46 | 'Output.Path' is set twice.
+Strict_RepeatedDictionaryKey_IsADuplicate | DuplicateKey | Counts.a | 1,18 | 'Counts.a' is set twice.
+Strict_RepeatedKeyInUntypedValue_IsADuplicate | DuplicateKey | Any.a | 1,24 | 'Any.a' is set twice.
+Strict_RepeatedSchemaKey_IsADuplicate | DuplicateKey | $schema | 1,16 | '$schema' is set twice.

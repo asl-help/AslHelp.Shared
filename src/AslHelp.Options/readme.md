@@ -114,6 +114,7 @@ var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
 | `PropertyNamingPolicy` | The key of each member. |
 | `PropertyNameCaseInsensitive` | Keys of members match in any letter case. Dictionary keys and `$schema` stay exact. |
 | `UnmappedMemberHandling` | `Skip` drops a key that isn't an option, unless its type is marked `Disallow`. |
+| `AllowDuplicateProperties` | The last value of a key that is set twice wins. `false` makes it an error. |
 | `MaxDepth` | How deep a value can nest. 0 means 64. |
 | `ReadCommentHandling`, `AllowTrailingCommas` | Comments and trailing commas in a document. |
 | `IncludeFields` | Public fields are options too. |
@@ -131,6 +132,7 @@ var result = OptionsReader.Read<Settings>(
 ```
 
 - A section merges member by member, and a dictionary entry by entry. Every other value, a list too, is replaced whole. `null` is a value, so it replaces the value below it.
+- The reader doesn't check a value that a later source replaces.
 - A required member, `[RequiredWhen]` and `[RequiredAnyOf]` are judged on the merged result, so a member that only a flag sets counts as set.
 - Each error names the source its value is in: `command line: 'size' has the text "big", which isn't a whole number or a "0x" hex string.`
 - `OptionsSource.Json` takes the text, the UTF-8 bytes or a `JsonElement` of a document.

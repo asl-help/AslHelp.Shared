@@ -205,7 +205,7 @@ public static class OptionsReader
     /// <remarks>
     ///     A section merges member by member and a dictionary entry by entry, while every other value is replaced
     ///     whole, also by a <see langword="null"/>. Required members and the rules between members are judged on the
-    ///     merged result. Every value of every source is checked, also a value a later source replaces.
+    ///     merged result. The reader doesn't check a value that a later source replaces.
     /// </remarks>
     public static Result<T> Read<T>(
         OptionsSource source,
@@ -241,7 +241,7 @@ public static class OptionsReader
     /// <remarks>
     ///     A section merges member by member and a dictionary entry by entry, while every other value is replaced
     ///     whole, also by a <see langword="null"/>. Required members and the rules between members are judged on the
-    ///     merged result. Every value of every source is checked, also a value a later source replaces.
+    ///     merged result. The reader doesn't check a value that a later source replaces.
     /// </remarks>
     public static Result<T> Read<T>(
         OptionsReaderSettings settings,

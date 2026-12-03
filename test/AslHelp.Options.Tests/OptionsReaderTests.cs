@@ -129,7 +129,6 @@ public partial class OptionsReaderTests
             (OptionsErrorKind.TypeMismatch, "versions[0].version"),
             (OptionsErrorKind.MissingRequired, "versions[0]"),
             (OptionsErrorKind.NullNotAllowed, "named.a"),
-            (OptionsErrorKind.DuplicateKey, "any.b"),
             (OptionsErrorKind.MissingRequired, "size"),
         ]));
     }
@@ -137,7 +136,6 @@ public partial class OptionsReaderTests
     // The messages follow one form per kind.
     [TestCase("""{"sise":1,"size":1}""", "'sise' isn't an option. Options: level, size, output, versions, named, any.")]
     [TestCase("""{"size":1,"output":{"knd":1}}""", "'output.knd' isn't an option. Options of 'output': kind, path.")]
-    [TestCase("""{"size":1,"size":2}""", "'size' is set twice.")]
     [TestCase("{}", "'size' is required.")]
     [TestCase("""{"size":null}""", "'size' can't be null.")]
     [TestCase("null", "The document can't be null.")]

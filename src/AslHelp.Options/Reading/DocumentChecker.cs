@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace AslHelp.Options.Reading;
@@ -87,19 +88,22 @@ internal sealed class DocumentChecker
     // The midpoint between float.MaxValue and 2^128, the least double that rounds to infinity as a float.
     private const double SingleLimit = 3.4028235677973366E+38;
 
+    private readonly bool _allowsDuplicateKeys;
     private readonly List<PlacedError> _errors = [];
     private readonly OptionsReaderSettings _settings;
     private readonly int _sourceCount;
     private readonly IReadOnlyCollection<int> _textSources;
     private Utf8JsonWriter _writer;
     private Utf8JsonWriter? _discard;
-    private bool _checkingReplaced;
     private bool _checksPresence = true;
     private int _source;
     private bool _tooDeepReported;
 
     /// <param name="writer">The writer of the normalized document.</param>
-    /// <param name="settings">The settings with the depth limit and the bind options that bind a value for its validation attributes.</param>
+    /// <param name="settings">
+    ///     The settings with the depth limit, the handling of repeated keys and the bind options that bind a value for its
+    ///     validation attributes.
+    /// </param>
     /// <param name="sourceCount">The number of sources of the read.</param>
     /// <param name="textSources">The indexes of the text sources, whose errors talk about text instead of JSON.</param>
     public DocumentChecker(
@@ -110,6 +114,7 @@ internal sealed class DocumentChecker
     {
         _writer = writer;
         _settings = settings;
+        _allowsDuplicateKeys = settings.Json.AllowDuplicateProperties;
         _sourceCount = sourceCount;
         _textSources = textSources;
     }
@@ -201,24 +206,21 @@ internal sealed class DocumentChecker
         _errors.Add(new(error, anchor.Source, anchor.Place, anchor.Token, IsAbsence: _sourceCount > 1));
     }
 
-    // Checks a value that a later source replaces: its errors count, but what it would write doesn't.
+    // Checks a value and discards what it writes. Its errors are still reported.
     private void CheckDiscarded(Action check)
     {
         var writer = _writer;
-        bool wasCheckingReplaced = _checkingReplaced;
         _writer = _discard ??= new(Stream.Null, new JsonWriterOptions { SkipValidation = true });
-        _checkingReplaced = true;
 
         check();
 
         _discard.Flush();
         _writer = writer;
-        _checkingReplaced = wasCheckingReplaced;
     }
 
     // Checks the values of one place from every source. A section or a dictionary merges the values after the last
-    // null, and anything else takes the last value. Every other value is checked too, so a broken value stays an
-    // error when a later source replaces it.
+    // null. A populated list adds the values of the last source. Anything else takes the last value. A later value of
+    // the same source replaces an earlier one, as a later source does.
     private void CheckSlot(
         List<Entry> values,
         TypeContract type,
@@ -229,37 +231,33 @@ internal sealed class DocumentChecker
         int depth,
         bool isRoot = false)
     {
-        if (type is not (ObjectContract or DictionaryContract))
+        if (values.Count > 1)
         {
-            for (int i = 0; i < values.Count - 1; i++)
-            {
-                var replaced = values[i];
-                CheckDiscarded(() => CheckSingle(replaced, type, isNullable, rules, member, path, depth));
-            }
+            values = CheckReplaced(values, type, isNullable, rules, member, path, depth, out bool clears);
 
-            CheckSingle(values[^1], type, isNullable, rules, member, path, depth);
-            return;
+            // Writes the null before the values after it, because System.Text.Json sets a populated member to null and
+            // then fills a new object.
+            if (clears)
+            {
+                _writer.WriteNullValue();
+                _writer.WritePropertyName(member!.Key);
+            }
         }
 
-        int lastNull = values.FindLastIndex(static value => !value.IsColon && value.Value.ValueKind == JsonValueKind.Null);
+        var last = values[^1];
 
-        if (lastNull >= 0)
+        if (type is not (ObjectContract or DictionaryContract) || IsNull(last))
         {
-            if (lastNull > 0)
+            // Writes the key again before each later value of a populated list, because System.Text.Json adds the items
+            // of every occurrence. Only a populated list keeps more than 1 value here.
+            for (int i = 0; i < values.Count - 1; i++)
             {
-                var replaced = values.GetRange(0, lastNull);
-                CheckDiscarded(() => CheckMerged(replaced, type, rules, path, depth, isRoot));
+                CheckSingle(values[i], type, isNullable, rules, member, path, depth);
+                _writer.WritePropertyName(member!.Key);
             }
 
-            if (lastNull == values.Count - 1)
-            {
-                CheckSingle(values[lastNull], type, isNullable, rules, member, path, depth);
-                return;
-            }
-
-            var hidden = values[lastNull];
-            CheckDiscarded(() => CheckSingle(hidden, type, isNullable, rules, member, path, depth));
-            values = values.GetRange(lastNull + 1, values.Count - lastNull - 1);
+            CheckSingle(last, type, isNullable, rules, member, path, depth);
+            return;
         }
 
         if (member is not { AttributeRules.Count: > 0 })
@@ -268,12 +266,88 @@ internal sealed class DocumentChecker
             return;
         }
 
-        // The other validation attributes judge the merged value, as [Required] does.
-        var last = values[^1];
+        // The other validation attributes check the merged value, like [Required].
         var merged = values;
         var token = last.IsColon ? PlaceToken.Key : PlaceToken.Value;
 
         CheckWithAttributes(member, path, last.Source, last.Place, token, isNull: false, () => CheckMerged(merged, type, rules, path, depth, isRoot));
+    }
+
+    // Returns the values that make up the result of a place and checks each value that a later value of its own source
+    // replaces, because System.Text.Json converts every occurrence of a key. The values of a source before the result
+    // aren't checked, because a later source replaces them. A replaced value is checked without the rules about presence
+    // when the result merges several sources, because another source can set the member it misses. Returns whether a
+    // null of a populated member comes right before the result.
+    private List<Entry> CheckReplaced(
+        List<Entry> values,
+        TypeContract type,
+        bool isNullable,
+        ValueRules rules,
+        MemberContract? member,
+        OptionsPath path,
+        int depth,
+        out bool clears)
+    {
+        bool merges = type is ObjectContract or DictionaryContract;
+
+        // Keeps every value of a populated member, because System.Text.Json fills the same object or list with each
+        // occurrence. OptionsReaderSettings resolves the handling of the type into each of its members.
+        bool populates = member?.Property.ObjectCreationHandling == JsonObjectCreationHandling.Populate;
+        List<Entry> kept = [];
+        List<Entry> replaced = [];
+        int start = 0;
+
+        for (int i = 0; i < values.Count; i++)
+        {
+            var value = values[i];
+
+            // A source sets a place either through direct keys or through colon keys, so a direct value is replaced
+            // when the next value is from its source.
+            if (!populates && !value.IsColon && i + 1 < values.Count && values[i + 1].Source == value.Source)
+            {
+                replaced.Add(value);
+                continue;
+            }
+
+            // A populated list adds the items of each later value of the same source, until a null.
+            bool adds = populates && start < kept.Count && kept[^1].Source == value.Source && !IsNull(kept[^1]);
+
+            if (IsNull(value) || (!merges && !adds))
+            {
+                start = kept.Count;
+            }
+
+            kept.Add(value);
+        }
+
+        // The values after the last null start the result over, unless the null is the last value.
+        if (merges && start < kept.Count - 1 && IsNull(kept[start]))
+        {
+            start++;
+        }
+
+        var result = kept.GetRange(start, kept.Count - start);
+        clears = populates && start > 0 && IsNull(kept[start - 1]);
+        int firstSource = result[0].Source;
+        bool checksPresence = _checksPresence;
+        _checksPresence &= firstSource == result[^1].Source;
+
+        // Checks the values that a null of a populated member clears too, because System.Text.Json converts them first.
+        foreach (var value in replaced.Concat(kept.Take(start)))
+        {
+            if (value.Source >= firstSource)
+            {
+                CheckDiscarded(() => CheckSingle(value, type, isNullable, rules, member, path, depth));
+            }
+        }
+
+        _checksPresence = checksPresence;
+        return result;
+    }
+
+    private static bool IsNull(Entry value)
+    {
+        return !value.IsColon && value.Value.ValueKind == JsonValueKind.Null;
     }
 
     private void CheckSingle(
@@ -461,7 +535,7 @@ internal sealed class DocumentChecker
             }
             case AnyContract any:
             {
-                if (ExpectAnyKind(value, any.Kind, path, place) && CheckAny(value, path, place, depth))
+                if (ExpectAnyKind(value, any.Kind, path, place) && CheckAny(value, path, place, depth, !_allowsDuplicateKeys))
                 {
                     value.WriteTo(_writer);
                 }
@@ -473,7 +547,7 @@ internal sealed class DocumentChecker
                 // A converter reads whatever the value has, so its keys and its depth are checked as untyped first.
                 int errorCount = _errors.Count;
 
-                if (CheckAny(value, path, place, depth) && _errors.Count == errorCount)
+                if (CheckAny(value, path, place, depth, !_allowsDuplicateKeys) && _errors.Count == errorCount)
                 {
                     CheckLeaf(value, leaf, path, place);
                     value.WriteTo(_writer);
@@ -572,7 +646,7 @@ internal sealed class DocumentChecker
         int depth,
         bool isRoot)
     {
-        var grouping = new SectionEntries(section, path, isRoot);
+        var grouping = new SectionEntries(section, path, isRoot, _allowsDuplicateKeys);
         grouping.Add(entries);
 
         _writer.WriteStartObject();
@@ -604,7 +678,9 @@ internal sealed class DocumentChecker
         CheckObjectRules(section, grouping, path, anchor);
     }
 
-    // An unknown key of an open object takes any value, which goes into the extension data unless it's dropped.
+    // An unknown key of an open object takes any value, which goes into the extension data unless it's dropped. The
+    // pass doesn't check a value that a later source replaces. System.Text.Json doesn't read the keys inside a value it drops, so
+    // they can repeat.
     private void CheckOpenKey(
         OpenKey open,
         int depth)
@@ -612,15 +688,20 @@ internal sealed class DocumentChecker
         var entry = open.Entry;
         _source = entry.Source;
 
+        if (open.IsReplaced)
+        {
+            return;
+        }
+
         if (open.IsDropped)
         {
-            CheckDiscarded(() => CheckAny(entry.Value, entry.KeyPath, entry.Place, depth));
+            CheckDiscarded(() => CheckAny(entry.Value, entry.KeyPath, entry.Place, depth, reportsDuplicateKeys: false));
             return;
         }
 
         _writer.WritePropertyName(entry.Key);
 
-        if (CheckAny(entry.Value, entry.KeyPath, entry.Place, depth))
+        if (CheckAny(entry.Value, entry.KeyPath, entry.Place, depth, !_allowsDuplicateKeys))
         {
             entry.Value.WriteTo(_writer);
         }
@@ -660,8 +741,8 @@ internal sealed class DocumentChecker
         OptionsPath path,
         int depth)
     {
-        // [Required] is judged on the merged result, so a null that a later source replaces passes it.
-        if (value.ValueKind == JsonValueKind.Null && member.Required is not null && member.IsNullable && !_checkingReplaced)
+        // [Required] refuses null for a member that takes null otherwise.
+        if (value.ValueKind == JsonValueKind.Null && member.Required is not null && member.IsNullable)
         {
             Report(MissingRequired(member, path), place, PlaceToken.Value);
             _writer.WriteNullValue();
@@ -859,8 +940,9 @@ internal sealed class DocumentChecker
         CheckCounts(index, rules.Counts, SR.UnitItem, SR.UnitItems, path, place, PlaceToken.Value);
     }
 
-    // Merges the entries of every source by key: an entry a later source sets again overrides the earlier one, each
-    // value by its own kind, while a key set twice in one source is a duplicate.
+    // Merges the entries of every source by key. An entry that a later source sets again replaces the earlier one. A key
+    // that 1 source sets twice is a duplicate when the settings refuse repeated keys. The
+    // keys compare after their conversion, as System.Text.Json compares the keys it adds to a dictionary.
     private void CheckDictionary(
         List<Entry> entries,
         DictionaryContract dictionary,
@@ -887,7 +969,7 @@ internal sealed class DocumentChecker
                 slots.Add(key, slot = []);
                 keys.Add(key);
             }
-            else if (slot.Exists(other => other.Source == entry.Source))
+            else if (!_allowsDuplicateKeys && slot[^1].Source == entry.Source)
             {
                 Report(OptionsError.DuplicateKey(entryPath.ToString()), entry.Place, PlaceToken.Key);
                 continue;
@@ -1161,7 +1243,7 @@ internal sealed class DocumentChecker
         OptionsPath path,
         SourcePlace place)
     {
-        if (rules.Required is { AllowEmptyStrings: false } required && !_checkingReplaced && IsBlank(text))
+        if (rules.Required is { AllowEmptyStrings: false } required && IsBlank(text))
         {
             Report(required.HasAuthorMessage
                 ? AuthorError(OptionsErrorKind.MissingRequired, path.ToString(), required)
@@ -1327,13 +1409,15 @@ internal sealed class DocumentChecker
         return false;
     }
 
-    // An untyped value takes anything, so only its keys and its depth are checked. Returns whether the value stays
+    // An untyped value takes anything, so only its depth is checked. Its keys are checked too when the settings refuse
+    // repeated keys. It keeps a repeated key as written, as System.Text.Json keeps it. Returns whether the value stays
     // within the depth limit, since only then can it be written again.
     private bool CheckAny(
         JsonElement value,
         OptionsPath path,
         SourcePlace place,
-        int depth)
+        int depth,
+        bool reportsDuplicateKeys)
     {
         if (value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
         {
@@ -1352,25 +1436,25 @@ internal sealed class DocumentChecker
         {
             foreach (var item in value.EnumerateArray())
             {
-                fits &= CheckAny(item, path.Append(ordinal), place.Child(ordinal++), depth + 1);
+                fits &= CheckAny(item, path.Append(ordinal), place.Child(ordinal++), depth + 1, reportsDuplicateKeys);
             }
 
             return fits;
         }
 
-        HashSet<string> seen = [with(StringComparer.Ordinal)];
+        HashSet<string>? seen = reportsDuplicateKeys ? new(StringComparer.Ordinal) : null;
 
         foreach (var property in value.EnumerateObject())
         {
             var childPath = path.Append(property.Name);
             var childPlace = place.Child(ordinal++);
 
-            if (!seen.Add(property.Name))
+            if (seen?.Add(property.Name) == false)
             {
                 Report(OptionsError.DuplicateKey(childPath.ToString()), childPlace, PlaceToken.Key);
             }
 
-            fits &= CheckAny(property.Value, childPath, childPlace, depth + 1);
+            fits &= CheckAny(property.Value, childPath, childPlace, depth + 1, reportsDuplicateKeys);
         }
 
         return fits;

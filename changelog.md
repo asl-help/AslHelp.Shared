@@ -22,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** Changed `LogInterpolatedStringHandler` to `LogInterpolatedStringHandler<TLevel>`. Its `TLevel` is a marker from `LogLevels`.
 - **Breaking:** Changed `[RequiredWhen]` and `[RequiredAnyOf]` to take the C# name of a member, such as `nameof(Kind)`, instead of its key.
 - **Breaking:** Renamed `RequiredAnyOfAttribute.Keys` to `Members`.
+- **Breaking:** Changed the reader to take the last value of a key that a document sets twice, as System.Text.Json does. `AllowDuplicateProperties = false` in the settings makes it an error.
+- Changed the reader to skip the checks of a value that a later source replaces.
+- Changed the reader to fill a populated section, dictionary or list with every value of a repeated key, also when only the declaring type is marked `[JsonObjectCreationHandling(Populate)]`.
 - Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` stay exact.
 - Changed the reader and the schema to drop unknown keys when `UnmappedMemberHandling` is `Skip`. A type marked `[JsonUnmappedMemberHandling]` keeps its own handling.
 - Changed the reader to stop at the `MaxDepth` of the settings instead of 64. A value that nests deeper than the stack of the thread allows fails as nested too deep.

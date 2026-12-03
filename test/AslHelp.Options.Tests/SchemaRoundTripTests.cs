@@ -21,6 +21,8 @@ public class SchemaRoundTripTests
 
     private static readonly ConcurrentDictionary<(Type, OptionsProfile), JsonSchema> _schemas = new();
 
+    private const string RepeatPlaceholder = "repeat-placeholder";
+
     private static readonly string[] _addedKeys = ["zz", "zz:a", "a::b", ":", "$schema"];
 
     private static readonly string[] _values =
@@ -94,7 +96,21 @@ public class SchemaRoundTripTests
 
         // 5 needs a 32-bit process. 9 needs a reader on another framework than the exporter, because the frameworks
         // fold some letters outside ASCII differently. A test run doesn't have either.
-        Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10]));
+        Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10, 11]));
+    }
+
+    // JSON Schema core 4.2.1 leaves an object with a key twice undefined. JsonSchema.Net 8.0.5 reads the first occurrence
+    // while the reader takes the last. So a decider set twice is a document the reader takes and the validator refuses.
+    [Test]
+    public void Validate_RepeatedDecider_ReadsTheFirstOccurrence()
+    {
+        const string Json = """{"size":1,"output":{"kind":"file","kind":"console"}}""";
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TypedReader.Read(typeof(Widget), Json).Errors?.Message, Is.Null);
+            Assert.That(Validate(typeof(Widget), OptionsProfiles.Default, Json), Is.False);
+        }
     }
 
     // Every document a profile reads, changed at every place, gets the same verdict from the reader and the schema of
@@ -107,8 +123,7 @@ public class SchemaRoundTripTests
 
         foreach (var @case in OptionsCases.For(profile))
         {
-            if (TypedReader.Read(@case.Type, @case.Json, profile.Settings).Errors is not null
-                || JsonNode.Parse(@case.Json, documentOptions: DocumentOptionsOf(profile)) is not { } root)
+            if (TypedReader.Read(@case.Type, @case.Json, profile.Settings).Errors is not null || ParseNode(profile, @case.Json) is not { } root)
             {
                 continue;
             }
@@ -136,8 +151,9 @@ public class SchemaRoundTripTests
             $"{disagreements.Count} of {documents} documents disagree:\n{string.Join("\n", disagreements.Take(40))}");
     }
 
-    // The errors the schema can't state, by the list of 2.9: duplicate keys, depth, a hex string past its range, and
-    // a value only a leaf type, a converter or another validation attribute refuses.
+    // The errors the schema can't state, by the list of 2.9: duplicate keys where the profile refuses repeated keys,
+    // depth, a hex string past its range, and a value only a leaf type, a converter or another validation attribute
+    // refuses.
     private static bool IsOnTheList(OptionsError error)
     {
         bool isHexOutOfRange = error.Kind == OptionsErrorKind.OutOfRange
@@ -151,7 +167,8 @@ public class SchemaRoundTripTests
     }
 
     // Changes the document at every place. It swaps each value for another kind, removes each key or writes it in another
-    // letter case, adds keys to each object and turns each section into colon keys or sets it both ways.
+    // letter case, adds keys to each object, writes each key a 2nd time and turns each section into colon keys or sets it
+    // both ways.
     private static IEnumerable<string> Mutations(JsonNode root)
     {
         foreach (var steps in Places(root, []))
@@ -184,6 +201,8 @@ public class SchemaRoundTripTests
             foreach (var pair in section)
             {
                 string key = pair.Key;
+
+                yield return Repeat(root, [.. steps, key]);
 
                 if (pair.Value is JsonObject { Count: > 0 } inner)
                 {
@@ -293,6 +312,19 @@ public class SchemaRoundTripTests
         }
     }
 
+    // Writes the last key of the steps a 2nd time with a copy of its value, at the end of its object. It copies the value
+    // because a validator reads the 1st occurrence and the reader takes the last, so another value is exception 11 either
+    // way. A JsonObject can't have a key twice, so the copy goes under a placeholder key whose text is then replaced.
+    private static string Repeat(
+        JsonNode root,
+        List<object> steps)
+    {
+        string key = (string)steps.Last();
+        string text = Change(root, steps, static (parent, last) => parent![RepeatPlaceholder] = parent[(string)last!]?.DeepClone());
+
+        return text.Replace(JsonValue.Create(RepeatPlaceholder).ToJsonString(), JsonValue.Create(key).ToJsonString(), StringComparison.Ordinal);
+    }
+
     // Turns "a": {"b": v} into "a:b": v, or keeps the section and adds "a:b" as well.
     private static void Spread(
         JsonObject parent,
@@ -327,6 +359,20 @@ public class SchemaRoundTripTests
         using var document = Parse(profile, json);
 
         return document is not null && schema.Evaluate(document.RootElement, new EvaluationOptions()).IsValid;
+    }
+
+    // Parses a document that the mutations change. A document with a repeated key returns null, because a JsonObject
+    // throws when it enumerates a key twice.
+    private static JsonNode? ParseNode(OptionsProfile profile, string json)
+    {
+        try
+        {
+            return JsonNode.Parse(json, documentOptions: DocumentOptionsOf(profile) with { AllowDuplicateProperties = false });
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     // Parses the text with the options of DocumentOptionsOf. Text that doesn't parse returns null.
