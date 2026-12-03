@@ -9,6 +9,13 @@ internal static class ThrowHelper
 {
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowTimeoutNegative(TimeSpan timeout, string paramName)
+    {
+        throw new ArgumentOutOfRangeException(paramName, timeout, SR.TimeoutNegative);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowSinksFailedToDispose(IEnumerable<Exception> errors)
     {
         throw new AggregateException(SR.SinksFailedToDispose, errors);

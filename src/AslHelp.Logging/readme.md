@@ -32,7 +32,7 @@ using (logger.BeginScope(LogLevel.Debug, "Reading the player"))
 
 `Log` only builds an interpolated message when a sink writes at its level, so a trace line in a hot loop costs nothing while trace is off. A script can call `Log` and `BeginScope` through `dynamic`.
 
-A line looks like `[2026-10-28 12:00:00.000] [info] Found level 3.`, and a sink at `LogLevel.Trace` adds the member, file and line the call is in. To write somewhere else, implement `ILogSink` and format each line with `LogFormatter.Create`.
+A line looks like `[2026-10-28 12:00:00.000] [info] Found level 3.`. A sink at `LogLevel.Trace` also writes the member, file and line the call is in. `FileSinkOptions` sets the formatter, the encoding, the queue size and how long `Dispose` waits. Several sinks and processes can write the same log file. To write somewhere else, implement `ILogSink` and format each line with `LogFormatter.Create`. For a format of your own, pass a `LogFormatterOptions` to `LogFormatter.Create`, or build the line from the parts in `LogFormat`.
 
 ## License
 
