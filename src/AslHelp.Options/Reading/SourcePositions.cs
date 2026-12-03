@@ -18,7 +18,7 @@ internal static class SourcePositions
     {
         AllowTrailingCommas = true,
         CommentHandling = JsonCommentHandling.Skip,
-        MaxDepth = SerializerSettings.ReaderMaxDepth,
+        MaxDepth = OptionsReaderSettings.ReaderMaxDepth,
     };
 
     public static Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)> Find(

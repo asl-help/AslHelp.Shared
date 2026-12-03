@@ -20,7 +20,7 @@ public class OptionsContractTests
     [Test]
     public void Get_GetterOnlyMembers_OnlyFillableOnesAreOptions()
     {
-        var root = (ObjectContract)RootContract.Get(typeof(Getters)).Root;
+        var root = (ObjectContract)RootContract.Get(typeof(Getters), OptionsReaderSettings.Default).Root;
 
         Assert.That(root.Members.Select(static member => member.Key), Is.EqualTo(["section", "numbers", "map", "preset"]));
     }
@@ -29,9 +29,9 @@ public class OptionsContractTests
     [Test]
     public void Get_RequiredMembers_AreMarkedRequired()
     {
-        var widget = (ObjectContract)RootContract.Get(typeof(Widget)).Root;
-        var record = (ObjectContract)RootContract.Get(typeof(Rec)).Root;
-        var relaxed = (ObjectContract)RootContract.Get(typeof(SetsRequired)).Root;
+        var widget = (ObjectContract)RootContract.Get(typeof(Widget), OptionsReaderSettings.Default).Root;
+        var record = (ObjectContract)RootContract.Get(typeof(Rec), OptionsReaderSettings.Default).Root;
+        var relaxed = (ObjectContract)RootContract.Get(typeof(SetsRequired), OptionsReaderSettings.Default).Root;
 
         using (Assert.EnterMultipleScope())
         {
@@ -45,8 +45,8 @@ public class OptionsContractTests
     [Test]
     public void Get_Twice_ReturnsTheSameContract()
     {
-        var first = RootContract.Get(typeof(Widget));
-        var second = RootContract.Get(typeof(Widget));
+        var first = RootContract.Get(typeof(Widget), OptionsReaderSettings.Default);
+        var second = RootContract.Get(typeof(Widget), OptionsReaderSettings.Default);
 
         Assert.That(second, Is.SameAs(first));
     }
@@ -62,7 +62,7 @@ public class OptionsContractTests
         var threads = Enumerable.Range(0, Count).Select(index => new Thread(() =>
         {
             barrier.SignalAndWait();
-            contracts[index] = RootContract.Get(typeof(ThreadTree));
+            contracts[index] = RootContract.Get(typeof(ThreadTree), OptionsReaderSettings.Default);
         })).ToArray();
 
         foreach (var thread in threads)
@@ -124,7 +124,7 @@ public class OptionsContractTests
     [Test]
     public void Get_RecursiveCollections_ResolveToThemselves()
     {
-        var root = (ObjectContract)RootContract.Get(typeof(HoldsRecursiveCollections)).Root;
+        var root = (ObjectContract)RootContract.Get(typeof(HoldsRecursiveCollections), OptionsReaderSettings.Default).Root;
         var list = (ListContract)root.Members[0].Type;
         var dictionary = (DictionaryContract)root.Members[1].Type;
 
@@ -139,7 +139,9 @@ public class OptionsContractTests
     [Test]
     public void Get_TypeNestedInAGenericType_Builds()
     {
-        Assert.That(((ObjectContract)RootContract.Get(typeof(GenericOuter<int>.Settings)).Root).Members[0].Key, Is.EqualTo("a"));
+        var root = (ObjectContract)RootContract.Get(typeof(GenericOuter<int>.Settings), OptionsReaderSettings.Default).Root;
+
+        Assert.That(root.Members[0].Key, Is.EqualTo("a"));
     }
 
     // Messages spell a type the way C# does.
@@ -161,7 +163,7 @@ public class OptionsContractTests
     [Test]
     public void Range_Bounds_AreComparedExactly()
     {
-        var members = ((ObjectContract)RootContract.Get(typeof(ExactRanges)).Root).Members;
+        var members = ((ObjectContract)RootContract.Get(typeof(ExactRanges), OptionsReaderSettings.Default).Root).Members;
         var money = (RangeRule)members[0].ItemRules[0];
         var atMost = (RangeRule)members[1].ItemRules[0];
 
@@ -318,7 +320,7 @@ public class OptionsContractTests
     [TestCase(typeof(MaxLengthOnInt), "MaxLengthOnInt.Size: [MaxLength] doesn't fit an option of type int.")]
     public void Rule_OnAMemberItDoesNotFit_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // A minimum above the maximum admits no value.
@@ -405,7 +407,9 @@ public class OptionsContractTests
     [TestCase(typeof(ThrowsForTheDefaultArgument), "ThrowsForTheDefaultArgument: the constructor throws on a new instance.")]
     public void Type_SerializerCanNotCreate_Throws(Type type, string messageStart)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
+        Assert.That(
+            () => RootContract.Get(type, OptionsReaderSettings.Default),
+            Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
     }
 
     // A getter-only member whose object a document can't fill is refused before any document sets it.
@@ -413,7 +417,7 @@ public class OptionsContractTests
     [TestCase(typeof(ReadOnlyGetter), "ReadOnlyGetter.Items: the getter returns an array or a read-only collection, which a document can't fill.")]
     public void Type_GetterOnlyMemberThatCanNotBeFilled_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // An enum name the contract refuses gets its own message on every framework, before System.Text.Json sees it.
@@ -480,7 +484,7 @@ public class OptionsContractTests
     [TestCase(typeof(DeciderGetterThrows), "DeciderGetterThrows.Kind: the getter throws on a new instance. broken")]
     public void Type_CodeThrowsOnANewInstance_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // A declaration that no document can meet, or that never applies, is a mistake in the declaration.
@@ -500,7 +504,7 @@ public class OptionsContractTests
         "HoldsTuple.Pair: ValueTuple<int, string> is a tuple, which has no options. Declare a type with properties instead.")]
     public void Declaration_ThatCanNotApply_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // A null where the attribute takes a list counts as no values.
@@ -509,7 +513,7 @@ public class OptionsContractTests
     [TestCase(typeof(AnyOfNull), "AnyOfNull: [RequiredAnyOf] needs at least two keys.")]
     public void Attribute_WithNull_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // An invalid declaration throws from the first read and from an export, every time, since a failed build isn't cached.
@@ -528,7 +532,9 @@ public class OptionsContractTests
 
     private static void AssertThrows<T>(string messageStart)
     {
-        Assert.That(() => RootContract.Get(typeof(T)), Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
+        Assert.That(
+            () => RootContract.Get(typeof(T), OptionsReaderSettings.Default),
+            Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
     }
 }
 

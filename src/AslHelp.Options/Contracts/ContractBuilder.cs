@@ -22,14 +22,12 @@ namespace AslHelp.Options.Contracts;
 ///     other thread gets a contract before it's complete. Every invalid declaration throws an
 ///     <see cref="InvalidOperationException"/> that names the type and the member.
 /// </remarks>
-internal sealed class ContractBuilder
+internal sealed class ContractBuilder(OptionsReaderSettings settings)
 {
     // The ISO 8601 profile of System.Text.Json: a date, then optionally a time with or without seconds and fractions,
     // then optionally an offset of hours with or without minutes. The hour stops at 23, because .NET reads 24:00 as
     // the next day and .NET Framework refuses it.
     private const string DateTimePattern = @"\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::\d{2})?)?)?";
-
-    private static readonly TimeSpan _defaultMatchTimeout = TimeSpan.FromSeconds(2);
 
     private static readonly Dictionary<Type, (long Minimum, ulong Maximum)> _integerRanges = new()
     {
@@ -67,8 +65,6 @@ internal sealed class ContractBuilder
     };
 
     private readonly Dictionary<Type, TypeContract> _contracts = [];
-
-    private static JsonSerializerOptions Options => SerializerSettings.Options;
 
     /// <summary>
     ///     Builds the contract of a type and of every type it reaches.
@@ -114,14 +110,14 @@ internal sealed class ContractBuilder
         return new(message, inner);
     }
 
-    private static JsonTypeInfo GetTypeInfo(
+    private JsonTypeInfo GetTypeInfo(
         Type type,
         string label,
         JsonSerializerOptions? options = null)
     {
         try
         {
-            return (options ?? Options).GetTypeInfo(type);
+            return (options ?? settings.BindOptions).GetTypeInfo(type);
         }
         catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException)
         {
@@ -133,7 +129,7 @@ internal sealed class ContractBuilder
     // System.Text.Json on .NET Framework refuses an empty enum name when it reads the metadata of a type with a member
     // of that enum, so the names of the enums that the members reach are checked first, which gives the message of
     // the contract on every framework.
-    private static void ThrowIfAnEnumIsInvalid(Type type)
+    private void ThrowIfAnEnumIsInvalid(Type type)
     {
         var memberTypes = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Select(static property => property.PropertyType)
@@ -149,19 +145,19 @@ internal sealed class ContractBuilder
 
                 if (enumType.IsEnum)
                 {
-                    _ = ChoiceNames.Get(enumType);
+                    _ = ChoiceNames.Get(enumType, settings);
                 }
             }
         }
     }
 
     // A converter declared on a member runs with options of its own, so the pass can read the value on its own.
-    private static JsonTypeInfo GetConverterTypeInfo(
+    private JsonTypeInfo GetConverterTypeInfo(
         Type type,
         JsonConverter converter,
         string label)
     {
-        JsonSerializerOptions options = new(Options);
+        JsonSerializerOptions options = new(settings.BindOptions);
         options.Converters.Insert(0, converter);
 
         return GetTypeInfo(type, label, options);
@@ -175,6 +171,12 @@ internal sealed class ContractBuilder
         {
             throw Refuse(SR.FormatContractNumberHandling(label));
         }
+    }
+
+    private bool IsConverted(Type type)
+    {
+        return type.GetCustomAttribute<JsonConverterAttribute>() is not null
+            || settings.Json.Converters.Any(converter => converter.CanConvert(type));
     }
 
     private TypeContract Build(
@@ -192,7 +194,12 @@ internal sealed class ContractBuilder
             return built;
         }
 
-        var contract = CreateScalar(type) ?? CreateComposite(type, label);
+        // Reads a type with a converter as 1 value, because the converter decides its JSON form. A converter of the
+        // settings for a number, a string or a bool counts too.
+        var contract = IsConverted(type)
+            ? new LeafContract(type, GetTypeInfo(type, label), form: null)
+            : CreateScalar(type) ?? CreateComposite(type, label);
+
         _contracts[type] = contract;
 
         return contract;
@@ -207,14 +214,9 @@ internal sealed class ContractBuilder
             throw Refuse(SR.FormatContractUnsupportedType(label, TypeNames.Display(type)));
         }
 
-        if (type.GetCustomAttribute<JsonConverterAttribute>() is not null)
-        {
-            return new LeafContract(type, GetTypeInfo(type, label), form: null);
-        }
-
         if (type.IsEnum)
         {
-            return new ChoiceContract(type, ChoiceNames.Get(type));
+            return new ChoiceContract(type, ChoiceNames.Get(type, settings));
         }
 
         if (IsAny(type))
@@ -279,7 +281,10 @@ internal sealed class ContractBuilder
         string label)
     {
         var keyType = typeInfo.KeyType!;
-        var key = Build(keyType, label);
+
+        // Reads a number or string key with the reader of keys even under a converter of the settings, because
+        // System.Text.Json reads a key with its own converter when a custom one doesn't override ReadAsPropertyName.
+        var key = CreateScalar(keyType) ?? Build(keyType, label);
 
         if (key is not (StringContract or IntegerContract or ChoiceContract { Names.IsFlags: false }))
         {
@@ -437,7 +442,10 @@ internal sealed class ContractBuilder
         bool isNullable = underlying is not null
             || (!property.PropertyType.IsValueType && !isPopulated && (property.AssociatedParameter?.IsNullable ?? property.IsSetNullable));
 
-        bool isRequired = property.IsRequired || property.AssociatedParameter is { HasDefaultValue: false };
+        // Requires a constructor parameter without a default only under RespectRequiredConstructorParameters, because
+        // System.Text.Json passes the default of its type otherwise.
+        bool isRequired = property.IsRequired
+            || (settings.Json.RespectRequiredConstructorParameters && property.AssociatedParameter is { HasDefaultValue: false });
 
         MemberContract member = new(property.Name, label, property, type, isNullable, isRequired, isPopulated)
         {
@@ -517,7 +525,7 @@ internal sealed class ContractBuilder
         return type;
     }
 
-    private static IEnumerable<ValueRule> CreateItemRules(
+    private IEnumerable<ValueRule> CreateItemRules(
         MemberAttributes attributes,
         TypeContract type,
         string label)
@@ -596,7 +604,11 @@ internal sealed class ContractBuilder
     {
         if (!fits)
         {
-            throw Refuse(SR.FormatContractRuleDoesNotFit(label, attributeName, TypeNames.Display(type.Type)));
+            string typeName = TypeNames.Display(type.Type);
+
+            throw Refuse(type is LeafContract { HasAuthorConverter: true }
+                ? SR.FormatContractRuleOnConvertedType(label, attributeName, typeName)
+                : SR.FormatContractRuleDoesNotFit(label, attributeName, typeName));
         }
     }
 
@@ -614,7 +626,7 @@ internal sealed class ContractBuilder
 
     // Anchors the pattern at both ends of the value with \z, which only matches at the very end, as `$` does in a
     // JSON schema, and rewrites it to read as JavaScript reads it.
-    private static Regex CreateRegex(
+    private Regex CreateRegex(
         RegularExpressionAttribute attribute,
         string label)
     {
@@ -622,7 +634,7 @@ internal sealed class ContractBuilder
         {
             > 0 => TimeSpan.FromMilliseconds(attribute.MatchTimeoutInMilliseconds),
             -1 => Regex.InfiniteMatchTimeout,
-            _ => _defaultMatchTimeout,
+            _ => settings.RegexMatchTimeout,
         };
 
         const RegexOptions Options = RegexOptions.ECMAScript | RegexOptions.CultureInvariant;
@@ -643,7 +655,9 @@ internal sealed class ContractBuilder
             _ = new Regex(attribute.Pattern, Options);
             return new($"^(?:{JavaScriptPattern.ToDotNet(attribute.Pattern)})\\z", Options, timeout);
         }
-        catch (ArgumentException exception)
+        // Lets the ArgumentOutOfRangeException of Regex for an invalid RegexMatchTimeout through, because that's an
+        // error of the settings and not of the pattern.
+        catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException)
         {
             throw Refuse(SR.FormatContractPatternInvalid(label, attribute.Pattern, exception.Message), exception);
         }

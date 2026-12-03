@@ -20,7 +20,7 @@ internal static class TextValue
     private const char ColonSeparator = ':';
 
     // The JSON text of a pair is written into the root object, so it can nest one level less than a document.
-    private const int JsonTextMaxDepth = SerializerSettings.ReaderMaxDepth - 1;
+    private const int JsonTextMaxDepth = OptionsReaderSettings.ReaderMaxDepth - 1;
 
     private static readonly JsonReaderOptions _readerOptions = new()
     {
@@ -243,7 +243,7 @@ internal static class TextValue
         catch (JsonException exception)
         {
             errors.Add(TextChecks.FindTooDeep(utf8, JsonTextMaxDepth) is var (_, inner)
-                ? OptionsError.TooDeep(path.Append(inner).ToString(), SerializerSettings.MaxDepth)
+                ? OptionsError.TooDeep(path.Append(inner).ToString(), OptionsReaderSettings.MaxDepth)
                 : OptionsError.Syntax(path.ToString(), StjMessages.WithoutPosition(exception.Message)));
 
             return null;

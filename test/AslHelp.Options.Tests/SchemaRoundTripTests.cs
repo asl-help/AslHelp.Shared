@@ -15,7 +15,9 @@ namespace AslHelp.Options.Tests;
 public class SchemaRoundTripTests
 {
     private static readonly MethodInfo _export = typeof(OptionsSchemaExporter).GetMethods()
-        .Single(static method => method.Name == nameof(OptionsSchemaExporter.Export) && method.IsGenericMethodDefinition);
+        .Single(static method => method.Name == nameof(OptionsSchemaExporter.Export)
+            && method.IsGenericMethodDefinition
+            && method.GetParameters().Length == 1);
 
     private static readonly JsonDocumentOptions _documentOptions = new()
     {

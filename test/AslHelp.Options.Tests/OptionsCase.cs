@@ -42,6 +42,7 @@ public static class TypedReader
     private static readonly MethodInfo _readText = typeof(OptionsReader).GetMethods()
         .Single(static method => method.Name == nameof(OptionsReader.Read)
             && method.IsGenericMethodDefinition
+            && method.GetParameters().Length == 2
             && method.GetParameters()[0].ParameterType == typeof(string));
 
     public static (object? Value, OptionsErrors? Errors) Read(Type type, string json, string origin = "case.jsonc")

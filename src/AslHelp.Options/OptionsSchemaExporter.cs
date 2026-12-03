@@ -38,7 +38,7 @@ public static class OptionsSchemaExporter
     /// <typeparam name="T">The options type.</typeparam>
     /// <param name="title">The title of the schema.</param>
     /// <returns>
-    ///     A new draft 2020-12 schema, which opens with the draft and the title. Each nested options type is one entry in
+    ///     A new draft 2020-12 schema, which opens with the draft and the title. Each nested options type is 1 entry in
     ///     <c>$defs</c>.
     /// </returns>
     /// <exception cref="ArgumentNullException">
@@ -49,9 +49,34 @@ public static class OptionsSchemaExporter
     /// </exception>
     public static JsonObject Export<T>(string title)
     {
-        ArgumentNullException.ThrowIfNull(title);
+        return Export<T>(title, OptionsReaderSettings.Default);
+    }
 
-        return new SchemaBuilder().Build(title, RootContract.Get(typeof(T)));
+    /// <summary>
+    ///     Exports the schema of the documents <see cref="OptionsReader.Read{T}(string, string, OptionsReaderSettings)"/>
+    ///     reads into an options type with the same settings.
+    /// </summary>
+    /// <typeparam name="T">The options type.</typeparam>
+    /// <param name="title">The title of the schema.</param>
+    /// <param name="settings">The settings of the read the schema describes.</param>
+    /// <returns>
+    ///     A new draft 2020-12 schema, which opens with the draft and the title. Each nested options type is 1 entry in
+    ///     <c>$defs</c>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="title"/> or <paramref name="settings"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration.
+    /// </exception>
+    public static JsonObject Export<T>(
+        string title,
+        OptionsReaderSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return new SchemaBuilder().Build(title, RootContract.Get(typeof(T), settings));
     }
 
     /// <summary>
@@ -63,22 +88,51 @@ public static class OptionsSchemaExporter
     /// <returns>
     ///     A new draft 2020-12 schema, whose root has the members and rules of every type.
     /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="types"/> or <paramref name="title"/> is <see langword="null"/>.
-    /// </exception>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or has a <see langword="null"/>.
     /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="types"/> or <paramref name="title"/> is <see langword="null"/>.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     A type has an invalid declaration, or the types can't share the root object.
+    ///     A type has an invalid declaration or the types can't share the root object.
     /// </exception>
     public static JsonObject Export(
         IReadOnlyList<Type> types,
         string title)
     {
-        ArgumentNullException.ThrowIfNull(title);
+        return Export(types, title, OptionsReaderSettings.Default);
+    }
 
-        return new SchemaBuilder().Build(title, RootContract.Get(types));
+    /// <summary>
+    ///     Exports the schema of the documents
+    ///     <see cref="OptionsReader.Read(OptionsReaderSettings, IReadOnlyList{Type}, OptionsSource, OptionsSource[])"/> reads
+    ///     into several options types that share the root object, with the same settings.
+    /// </summary>
+    /// <param name="types">The options types.</param>
+    /// <param name="title">The title of the schema.</param>
+    /// <param name="settings">The settings of the read the schema describes.</param>
+    /// <returns>
+    ///     A new draft 2020-12 schema, whose root has the members and rules of every type.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="types"/> is empty or has a <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="types"/>, <paramref name="title"/> or <paramref name="settings"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     A type has an invalid declaration or the types can't share the root object.
+    /// </exception>
+    public static JsonObject Export(
+        IReadOnlyList<Type> types,
+        string title,
+        OptionsReaderSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return new SchemaBuilder().Build(title, RootContract.Get(types, settings));
     }
 }
 

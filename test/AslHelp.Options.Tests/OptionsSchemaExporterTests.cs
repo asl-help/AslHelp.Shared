@@ -507,8 +507,10 @@ public class OptionsSchemaExporterTests
 
     private static JsonObject Export(Type type)
     {
-        return (JsonObject)typeof(OptionsSchemaExporter).GetMethods().Single(
-            static method => method.IsGenericMethodDefinition).MakeGenericMethod(type).Invoke(null, ["x"])!;
+        return (JsonObject)typeof(OptionsSchemaExporter).GetMethods()
+            .Single(static method => method.IsGenericMethodDefinition && method.GetParameters().Length == 1)
+            .MakeGenericMethod(type)
+            .Invoke(null, ["x"])!;
     }
 
     private static string Text(JsonNode? node)

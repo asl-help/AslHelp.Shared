@@ -54,7 +54,7 @@ internal static class ContractWriter
     ///     A member is set when it isn't <see langword="null"/> and isn't an empty list or dictionary. A section is
     ///     written with its own set members. A value that has no JSON form is an error of the source, and the document
     ///     is <see langword="null"/> then: a number such as <see cref="double.NaN"/>, a string with half of a surrogate
-    ///     pair, a value that nests deeper than <see cref="SerializerSettings.MaxDepth"/> levels or contains itself,
+    ///     pair, a value that nests deeper than <see cref="OptionsReaderSettings.MaxDepth"/> levels or contains itself,
     ///     and a value System.Text.Json can't write, such as a <see cref="Type"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -64,6 +64,7 @@ internal static class ContractWriter
     public static byte[]? WriteSetMembers(
         object instance,
         ObjectContract section,
+        OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
         using MemoryStream buffer = new();
@@ -71,7 +72,7 @@ internal static class ContractWriter
 
         using (Utf8JsonWriter writer = new(buffer, new JsonWriterOptions { SkipValidation = true }))
         {
-            WriteObject(writer, instance, section, OptionsPath.Document, depth: 1, errors);
+            WriteObject(writer, instance, section, OptionsPath.Document, depth: 1, settings, errors);
         }
 
         return errors.Count == errorCount ? buffer.ToArray() : null;
@@ -83,6 +84,7 @@ internal static class ContractWriter
         ObjectContract section,
         OptionsPath path,
         int depth,
+        OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
         writer.WriteStartObject();
@@ -111,7 +113,7 @@ internal static class ContractWriter
             }
 
             writer.WritePropertyName(member.Key);
-            WriteValue(writer, value, member.Type, path.Append(member.Key), depth, errors);
+            WriteValue(writer, value, member.Type, path.Append(member.Key), depth, settings, errors);
         }
 
         writer.WriteEndObject();
@@ -145,6 +147,7 @@ internal static class ContractWriter
         TypeContract type,
         OptionsPath path,
         int depth,
+        OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
         if (value is null)
@@ -153,11 +156,11 @@ internal static class ContractWriter
             return;
         }
 
-        if (type is ObjectContract or CollectionContract && depth >= SerializerSettings.MaxDepth)
+        if (type is ObjectContract or CollectionContract && depth >= OptionsReaderSettings.MaxDepth)
         {
             if (!errors.Exists(static error => error.Kind == OptionsErrorKind.TooDeep))
             {
-                errors.Add(OptionsError.TooDeep(path.ToString(), SerializerSettings.MaxDepth));
+                errors.Add(OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth));
             }
 
             return;
@@ -167,7 +170,7 @@ internal static class ContractWriter
         {
             case ObjectContract section:
             {
-                WriteObject(writer, value, section, path, depth + 1, errors);
+                WriteObject(writer, value, section, path, depth + 1, settings, errors);
                 break;
             }
             case ListContract list:
@@ -177,7 +180,7 @@ internal static class ContractWriter
 
                 foreach (object? item in (IEnumerable)value)
                 {
-                    WriteValue(writer, item, list.Item, path.Append(index++), depth + 1, errors);
+                    WriteValue(writer, item, list.Item, path.Append(index++), depth + 1, settings, errors);
                 }
 
                 writer.WriteEndArray();
@@ -198,7 +201,7 @@ internal static class ContractWriter
                     }
 
                     writer.WritePropertyName(key);
-                    WriteValue(writer, entry.Value, dictionary.Value, path.Append(key), depth + 1, errors);
+                    WriteValue(writer, entry.Value, dictionary.Value, path.Append(key), depth + 1, settings, errors);
                 }
 
                 writer.WriteEndObject();
@@ -238,7 +241,7 @@ internal static class ContractWriter
             }
             case AnyContract or LeafContract:
             {
-                WriteSerialized(writer, value, type, path, errors);
+                WriteSerialized(writer, value, type, path, settings, errors);
                 break;
             }
             default:
@@ -257,6 +260,7 @@ internal static class ContractWriter
         object value,
         TypeContract type,
         OptionsPath path,
+        OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
         if (HasUnpairedSurrogate(value, depth: 0))
@@ -271,11 +275,11 @@ internal static class ContractWriter
         {
             utf8 = type is LeafContract leaf
                 ? JsonSerializer.SerializeToUtf8Bytes(value, leaf.ValueTypeInfo)
-                : JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), SerializerSettings.Options);
+                : JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), settings.BindOptions);
         }
         catch (JsonException)
         {
-            errors.Add(OptionsError.TooDeep(path.ToString(), SerializerSettings.MaxDepth));
+            errors.Add(OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth));
             return;
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or InvalidOperationException)
@@ -293,7 +297,7 @@ internal static class ContractWriter
         object? value,
         int depth)
     {
-        if (depth > SerializerSettings.MaxDepth)
+        if (depth > OptionsReaderSettings.MaxDepth)
         {
             return false;
         }

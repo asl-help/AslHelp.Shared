@@ -17,7 +17,7 @@ internal static class TextChecks
     {
         AllowTrailingCommas = true,
         CommentHandling = JsonCommentHandling.Skip,
-        MaxDepth = SerializerSettings.ReaderMaxDepth,
+        MaxDepth = OptionsReaderSettings.ReaderMaxDepth,
     };
 
     /// <summary>
@@ -175,7 +175,7 @@ internal static class TextChecks
 
     /// <summary>
     ///     Returns the start and path of the first object or array that nests deeper than
-    ///     <see cref="SerializerSettings.MaxDepth"/> levels, when the text nests past <paramref name="limit"/> levels
+    ///     <see cref="OptionsReaderSettings.MaxDepth"/> levels, when the text nests past <paramref name="limit"/> levels
     ///     before its first syntax error; otherwise, <see langword="null"/>.
     /// </summary>
     /// <remarks>
@@ -223,7 +223,7 @@ internal static class TextChecks
                     continue;
                 }
 
-                if (containers.Count == SerializerSettings.MaxDepth)
+                if (containers.Count == OptionsReaderSettings.MaxDepth)
                 {
                     first ??= ((int)reader.TokenStartIndex, path);
                 }

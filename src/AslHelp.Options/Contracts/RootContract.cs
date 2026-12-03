@@ -1,6 +1,4 @@
-using AslHelp.Options.Reading;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -9,17 +7,15 @@ using System.Text.Json.Serialization.Metadata;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     The contract of what a read binds: one type, or several types that share the root object. Built once and cached.
+///     Represents the contract of what a read binds, which is 1 type or several types that share the root object. Each
+///     settings instance builds it once and caches it.
 /// </summary>
 /// <remarks>
-///     Contracts are immutable once built. Two threads may build the contract of the same types at the same time; one
-///     of them wins, and both results are equal.
+///     Contracts are immutable once built. 2 threads may build the contract of the same types at the same time. Either
+///     result ends up in the cache and both are equal.
 /// </remarks>
 internal sealed class RootContract
 {
-    private static readonly ConcurrentDictionary<Type, RootContract> _contracts = new();
-    private static readonly ConcurrentDictionary<TypeList, RootContract> _partContracts = new();
-
     private RootContract(
         Type type,
         TypeContract root,
@@ -55,30 +51,39 @@ internal sealed class RootContract
     public JsonTypeInfo? TypeInfo { get; }
 
     /// <summary>
-    ///     Returns the contract of the type, building it on first use.
+    ///     Returns the contract of the type under the settings, building it on first use.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     The type or a type it reaches has an invalid declaration.
     /// </exception>
-    public static RootContract Get(Type type)
+    public static RootContract Get(
+        Type type,
+        OptionsReaderSettings settings)
     {
-        return _contracts.GetOrAdd(type, static type => Create(type));
+        // Reads the cache before GetOrAdd, because the polyfill of the GetOrAdd overload with an argument for the factory
+        // allocates a closure on every call on netstandard2.0 and .NET Framework.
+        return settings.Contracts.TryGetValue(type, out var contract)
+            ? contract
+            : settings.Contracts.GetOrAdd(type, Create(type, settings));
     }
 
     /// <summary>
-    ///     Returns the contract of several types that share the root object, building it on first use.
+    ///     Returns the contract of several types that share the root object under the settings, building it on first
+    ///     use.
     /// </summary>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="types"/> is <see langword="null"/>.
-    /// </exception>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or has a <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="types"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     ///     A type has an invalid declaration, isn't an object, keeps or drops unknown keys, is listed twice, or has a
     ///     root key another type has too.
     /// </exception>
-    public static RootContract Get(IReadOnlyList<Type> types)
+    public static RootContract Get(
+        IReadOnlyList<Type> types,
+        OptionsReaderSettings settings)
     {
         ArgumentNullException.ThrowIfNull(types);
 
@@ -92,7 +97,11 @@ internal sealed class RootContract
             throw new ArgumentException(SR.TypeNull, nameof(types));
         }
 
-        return _partContracts.GetOrAdd(new TypeList([.. types]), static key => CreateParts(key.Types));
+        TypeList key = new([.. types]);
+
+        return settings.PartContracts.TryGetValue(key, out var contract)
+            ? contract
+            : settings.PartContracts.GetOrAdd(key, CreateParts(key.Types, settings));
     }
 
     /// <summary>
@@ -106,15 +115,19 @@ internal sealed class RootContract
             : Parts.FirstOrDefault(part => part.Type == type);
     }
 
-    private static RootContract Create(Type type)
+    private static RootContract Create(
+        Type type,
+        OptionsReaderSettings settings)
     {
         var underlying = Nullable.GetUnderlyingType(type);
-        var root = new ContractBuilder().Build(underlying ?? type);
+        var root = new ContractBuilder(settings).Build(underlying ?? type);
 
-        return new(type, root, isNullable: underlying is not null, SerializerSettings.Options.GetTypeInfo(type), []);
+        return new(type, root, isNullable: underlying is not null, settings.BindOptions.GetTypeInfo(type), []);
     }
 
-    private static RootContract CreateParts(IReadOnlyList<Type> types)
+    private static RootContract CreateParts(
+        IReadOnlyList<Type> types,
+        OptionsReaderSettings settings)
     {
         List<RootContract> parts = [];
         Dictionary<string, Type> owners = [with(StringComparer.Ordinal)];
@@ -128,7 +141,7 @@ internal sealed class RootContract
                 throw new InvalidOperationException(SR.FormatContractPartRepeated(label));
             }
 
-            var part = Get(type);
+            var part = Get(type, settings);
 
             if (part.Root is not ObjectContract section || part.IsNullable)
             {

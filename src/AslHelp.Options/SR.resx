@@ -183,6 +183,9 @@
   <data name="ContractRuleDoesNotFit" xml:space="preserve">
     <value>{0}: [{1}] doesn't fit an option of type {2}.</value>
   </data>
+  <data name="ContractRuleOnConvertedType" xml:space="preserve">
+    <value>{0}: [{1}] doesn't fit an option of type {2} because a converter reads that type.</value>
+  </data>
   <data name="ContractTupleType" xml:space="preserve">
     <value>{0}: {1} is a tuple, which has no options. Declare a type with properties instead.</value>
   </data>
@@ -308,6 +311,12 @@
   </data>
   <data name="PatternTimeout" xml:space="preserve">
     <value>{0} took too long to match {1}.</value>
+  </data>
+  <data name="SettingsNumberHandling" xml:space="preserve">
+    <value>NumberHandling {0} isn't supported because the reader only reads plain JSON numbers.</value>
+  </data>
+  <data name="SettingsReferenceHandler" xml:space="preserve">
+    <value>A ReferenceHandler isn't supported because the reader doesn't read $id and $ref.</value>
   </data>
   <data name="SourceInstanceType" xml:space="preserve">
     <value>The source '{0}' has an instance of {1}, which isn't a type the read binds.</value>

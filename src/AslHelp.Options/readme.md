@@ -96,6 +96,19 @@ These are the rules a document follows:
 
 The XML docs of `OptionsReader`, `OptionsSource` and the attributes have the rest of the rules. `Choice.TryParse` reads an enum from text that doesn't come from a document, and `HexNumber.TryParse` reads a whole number or a `"0x"` hex string.
 
+### Settings
+
+```cs
+// Create the settings once and reuse them, because each instance caches the contracts it builds.
+static readonly OptionsReaderSettings ReaderSettings = new(new JsonSerializerOptions(OptionsReaderSettings.Default.Json)
+{
+    Converters = { new PointConverter() },
+});
+
+var result = OptionsReader.Read<Settings>(File.ReadAllText(path), path, ReaderSettings);
+var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
+```
+
 ### Layered sources
 
 `OptionsReader.Read<T>` also takes several sources. The first is the base and each later one overrides it, such as a checked-in file and the flags of one run:

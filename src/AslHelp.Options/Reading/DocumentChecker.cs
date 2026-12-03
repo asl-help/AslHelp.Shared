@@ -88,6 +88,7 @@ internal sealed class DocumentChecker
     private const double SingleLimit = 3.4028235677973366E+38;
 
     private readonly List<PlacedError> _errors = [];
+    private readonly OptionsReaderSettings _settings;
     private readonly int _sourceCount;
     private readonly IReadOnlyCollection<int> _textSources;
     private Utf8JsonWriter _writer;
@@ -98,14 +99,17 @@ internal sealed class DocumentChecker
     private bool _tooDeepReported;
 
     /// <param name="writer">The writer of the normalized document.</param>
+    /// <param name="settings">The settings whose bind options bind the value of a member for its validation attributes.</param>
     /// <param name="sourceCount">The number of sources of the read.</param>
     /// <param name="textSources">The indexes of the text sources, whose errors talk about text instead of JSON.</param>
     public DocumentChecker(
         Utf8JsonWriter writer,
+        OptionsReaderSettings settings,
         int sourceCount,
         IReadOnlyCollection<int> textSources)
     {
         _writer = writer;
+        _settings = settings;
         _sourceCount = sourceCount;
         _textSources = textSources;
     }
@@ -359,7 +363,7 @@ internal sealed class DocumentChecker
         SourcePlace place,
         PlaceToken token)
     {
-        if (depth < SerializerSettings.MaxDepth)
+        if (depth < OptionsReaderSettings.MaxDepth)
         {
             return false;
         }
@@ -367,7 +371,7 @@ internal sealed class DocumentChecker
         if (!_tooDeepReported)
         {
             _tooDeepReported = true;
-            Report(OptionsError.TooDeep(path.ToString(), SerializerSettings.MaxDepth), place, token);
+            Report(OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth), place, token);
         }
 
         return true;
@@ -724,7 +728,7 @@ internal sealed class DocumentChecker
     {
         var typeInfo = member.Type is LeafContract { HasAuthorConverter: true } leaf
             ? leaf.ValueTypeInfo
-            : SerializerSettings.Options.GetTypeInfo(member.Property.PropertyType);
+            : _settings.BindOptions.GetTypeInfo(member.Property.PropertyType);
 
         object? bound = JsonSerializer.Deserialize(normalized, typeInfo);
         ValidationContext context = new(bound ?? new object()) { DisplayName = OptionsError.Subject(path.ToString()), MemberName = member.Key };

@@ -37,7 +37,7 @@ public static class OptionsReader
         AllowDuplicateProperties = true,
         AllowTrailingCommas = true,
         CommentHandling = JsonCommentHandling.Skip,
-        MaxDepth = SerializerSettings.ReaderMaxDepth,
+        MaxDepth = OptionsReaderSettings.ReaderMaxDepth,
     };
 
     /// <summary>
@@ -47,7 +47,7 @@ public static class OptionsReader
     /// <param name="json">The text of the document.</param>
     /// <param name="origin">The name of the document in errors, such as its file name.</param>
     /// <returns>
-    ///     The bound value, or an <see cref="OptionsErrors"/> with every problem of the document.
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of the document.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="json"/> or <paramref name="origin"/> is <see langword="null"/>.
@@ -59,7 +59,31 @@ public static class OptionsReader
         string json,
         string origin)
     {
-        return Read<T>(OptionsSource.Json(json, origin));
+        return Read<T>(json, origin, OptionsReaderSettings.Default);
+    }
+
+    /// <summary>
+    ///     Reads a JSONC document into an options type with the given settings.
+    /// </summary>
+    /// <typeparam name="T">The options type.</typeparam>
+    /// <param name="json">The text of the document.</param>
+    /// <param name="origin">The name of the document in errors, such as its file name.</param>
+    /// <param name="settings">The settings of the read.</param>
+    /// <returns>
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of the document.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="json"/>, <paramref name="origin"/> or <paramref name="settings"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration.
+    /// </exception>
+    public static Result<T> Read<T>(
+        string json,
+        string origin,
+        OptionsReaderSettings settings)
+    {
+        return Read<T>(settings, OptionsSource.Json(json, origin));
     }
 
     /// <summary>
@@ -69,7 +93,7 @@ public static class OptionsReader
     /// <param name="utf8Json">The UTF-8 bytes of the document, with or without a byte order mark.</param>
     /// <param name="origin">The name of the document in errors, such as its file name.</param>
     /// <returns>
-    ///     The bound value, or an <see cref="OptionsErrors"/> with every problem of the document.
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of the document.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="origin"/> is <see langword="null"/>.
@@ -81,7 +105,31 @@ public static class OptionsReader
         ReadOnlySpan<byte> utf8Json,
         string origin)
     {
-        return Read<T>(OptionsSource.FromUtf8(utf8Json, origin));
+        return Read<T>(utf8Json, origin, OptionsReaderSettings.Default);
+    }
+
+    /// <summary>
+    ///     Reads a JSONC document given as UTF-8 bytes into an options type with the given settings.
+    /// </summary>
+    /// <typeparam name="T">The options type.</typeparam>
+    /// <param name="utf8Json">The UTF-8 bytes of the document, with or without a byte order mark.</param>
+    /// <param name="origin">The name of the document in errors, such as its file name.</param>
+    /// <param name="settings">The settings of the read.</param>
+    /// <returns>
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of the document.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="origin"/> or <paramref name="settings"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration.
+    /// </exception>
+    public static Result<T> Read<T>(
+        ReadOnlySpan<byte> utf8Json,
+        string origin,
+        OptionsReaderSettings settings)
+    {
+        return Read<T>(settings, OptionsSource.FromUtf8(utf8Json, origin));
     }
 
     /// <summary>
@@ -91,14 +139,14 @@ public static class OptionsReader
     /// <param name="document">The document, as parsed by the caller.</param>
     /// <param name="origin">The name of the document in errors.</param>
     /// <returns>
-    ///     The bound value, or an <see cref="OptionsErrors"/> with every problem of the document. The errors have no
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of the document. The errors don't have a
     ///     line and column, since the element doesn't have its text.
     /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="origin"/> is <see langword="null"/>.
-    /// </exception>
     /// <exception cref="ArgumentException">
     ///     <paramref name="document"/> is <see langword="default"/>.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="origin"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration.
@@ -107,7 +155,35 @@ public static class OptionsReader
         JsonElement document,
         string origin)
     {
-        return Read<T>(OptionsSource.Json(document, origin));
+        return Read<T>(document, origin, OptionsReaderSettings.Default);
+    }
+
+    /// <summary>
+    ///     Reads a parsed document into an options type with the given settings.
+    /// </summary>
+    /// <typeparam name="T">The options type.</typeparam>
+    /// <param name="document">The document, as parsed by the caller.</param>
+    /// <param name="origin">The name of the document in errors.</param>
+    /// <param name="settings">The settings of the read.</param>
+    /// <returns>
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of the document. The errors don't have a
+    ///     line and column, since the element doesn't have its text.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="document"/> is <see langword="default"/>.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="origin"/> or <paramref name="settings"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration.
+    /// </exception>
+    public static Result<T> Read<T>(
+        JsonElement document,
+        string origin,
+        OptionsReaderSettings settings)
+    {
+        return Read<T>(settings, OptionsSource.Json(document, origin));
     }
 
     /// <summary>
@@ -118,18 +194,18 @@ public static class OptionsReader
     /// <param name="source">The base source.</param>
     /// <param name="overrides">The sources that override the base, from the first to the last.</param>
     /// <returns>
-    ///     The bound value, or an <see cref="OptionsErrors"/> with every problem of every source, in source order and
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of every source, in source order and
     ///     each source in document order.
     /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="overrides"/> has a <see langword="null"/> or an object source has an instance of another
+    ///     type than <typeparamref name="T"/>.
+    /// </exception>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source"/> or <paramref name="overrides"/> is <see langword="null"/>.
     /// </exception>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="overrides"/> has a <see langword="null"/>, or an object source has an instance of another
-    ///     type than <typeparamref name="T"/>.
-    /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration, or an object source reads a member
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration or an object source reads a member
     ///     that can't be <see langword="null"/>.
     /// </exception>
     /// <remarks>
@@ -141,9 +217,48 @@ public static class OptionsReader
         OptionsSource source,
         params OptionsSource[] overrides)
     {
+        return Read<T>(OptionsReaderSettings.Default, source, overrides);
+    }
+
+    /// <summary>
+    ///     Reads a base source and overrides into an options type with the given settings, where each override
+    ///     overrides the sources before it.
+    /// </summary>
+    /// <typeparam name="T">The options type.</typeparam>
+    /// <param name="settings">The settings of the read.</param>
+    /// <param name="source">The base source.</param>
+    /// <param name="overrides">The sources that override the base, from the first to the last.</param>
+    /// <returns>
+    ///     The bound value or an <see cref="OptionsErrors"/> with every problem of every source, in source order and
+    ///     each source in document order.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="overrides"/> has a <see langword="null"/> or an object source has an instance of another
+    ///     type than <typeparamref name="T"/>.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="settings"/>, <paramref name="source"/> or <paramref name="overrides"/> is
+    ///     <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration or an object source reads a member
+    ///     that can't be <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    ///     A section merges member by member and a dictionary entry by entry, while every other value is replaced
+    ///     whole, also by a <see langword="null"/>. Required members and the rules between members are judged on the
+    ///     merged result. Every value of every source is checked, also a value a later source replaces.
+    /// </remarks>
+    public static Result<T> Read<T>(
+        OptionsReaderSettings settings,
+        OptionsSource source,
+        params OptionsSource[] overrides)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
         var sources = Layers(source, overrides);
-        var contract = RootContract.Get(typeof(T));
-        byte[]? normalized = Check(contract, sources, out var errors);
+        var contract = RootContract.Get(typeof(T), settings);
+        byte[]? normalized = Check(contract, sources, settings, out var errors);
 
         return errors is null ? Bind<T>(contract, normalized!, sources) : OptionsErrors.Create(errors);
     }
@@ -154,34 +269,72 @@ public static class OptionsReader
     /// </summary>
     /// <param name="types">
     ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member and without
-    ///     <c>[JsonUnmappedMemberHandling(Skip)]</c>, and two types can't declare the same root key.
+    ///     <c>[JsonUnmappedMemberHandling(Skip)]</c>. 2 types can't declare the same root key.
     /// </param>
     /// <param name="source">The base source.</param>
     /// <param name="overrides">The sources that override the base, from the first to the last.</param>
     /// <returns>
-    ///     A value of each type, in the order of <paramref name="types"/>, or an <see cref="OptionsErrors"/> with every
+    ///     A value of each type in the order of <paramref name="types"/> or an <see cref="OptionsErrors"/> with every
     ///     problem of every source. A root key that none of the types declares is an error that lists the keys of
     ///     every type.
     /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="types"/>, <paramref name="source"/> or <paramref name="overrides"/> is
-    ///     <see langword="null"/>.
-    /// </exception>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or has a <see langword="null"/>, <paramref name="overrides"/> has a
     ///     <see langword="null"/>, or an object source has an instance of a type the read doesn't bind.
     /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="types"/>, <paramref name="source"/> or <paramref name="overrides"/> is
+    ///     <see langword="null"/>.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     A type has an invalid declaration, or the types can't share the root object.
+    ///     A type has an invalid declaration or the types can't share the root object.
     /// </exception>
     public static Result<IReadOnlyList<object>> Read(
         IReadOnlyList<Type> types,
         OptionsSource source,
         params OptionsSource[] overrides)
     {
+        return Read(OptionsReaderSettings.Default, types, source, overrides);
+    }
+
+    /// <summary>
+    ///     Reads layered sources into several options types that share the root object with the given settings, each
+    ///     taking the root keys it declares.
+    /// </summary>
+    /// <param name="settings">The settings of the read.</param>
+    /// <param name="types">
+    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member and without
+    ///     <c>[JsonUnmappedMemberHandling(Skip)]</c>. 2 types can't declare the same root key.
+    /// </param>
+    /// <param name="source">The base source.</param>
+    /// <param name="overrides">The sources that override the base, from the first to the last.</param>
+    /// <returns>
+    ///     A value of each type in the order of <paramref name="types"/> or an <see cref="OptionsErrors"/> with every
+    ///     problem of every source. A root key that none of the types declares is an error that lists the keys of
+    ///     every type.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="types"/> is empty or has a <see langword="null"/>, <paramref name="overrides"/> has a
+    ///     <see langword="null"/>, or an object source has an instance of a type the read doesn't bind.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="settings"/>, <paramref name="types"/>, <paramref name="source"/> or
+    ///     <paramref name="overrides"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     A type has an invalid declaration or the types can't share the root object.
+    /// </exception>
+    public static Result<IReadOnlyList<object>> Read(
+        OptionsReaderSettings settings,
+        IReadOnlyList<Type> types,
+        OptionsSource source,
+        params OptionsSource[] overrides)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
         var sources = Layers(source, overrides);
-        var contract = RootContract.Get(types);
-        byte[]? normalized = Check(contract, sources, out var errors);
+        var contract = RootContract.Get(types, settings);
+        byte[]? normalized = Check(contract, sources, settings, out var errors);
 
         return errors is null ? BindParts(contract, normalized!, sources) : OptionsErrors.Create(errors);
     }
@@ -206,6 +359,7 @@ public static class OptionsReader
     private static byte[]? Check(
         RootContract contract,
         OptionsSource[] sources,
+        OptionsReaderSettings settings,
         out List<OptionsError>? errors)
     {
         var parsed = new ParsedSource[sources.Length];
@@ -215,7 +369,7 @@ public static class OptionsReader
         {
             for (int i = 0; i < sources.Length; i++)
             {
-                parsed[i] = Parse(sources[i], contract, sourceErrors, i);
+                parsed[i] = Parse(sources[i], contract, settings, sourceErrors, i);
             }
 
             using MemoryStream normalized = new();
@@ -224,7 +378,7 @@ public static class OptionsReader
 
             using (Utf8JsonWriter writer = new(normalized, new JsonWriterOptions { SkipValidation = true }))
             {
-                checker = new(writer, sources.Length, textSources);
+                checker = new(writer, settings, sources.Length, textSources);
                 checker.CheckDocument(
                     [.. parsed.Select(static source => source.IsParsed ? source.Root : (JsonElement?)null)],
                     contract.Root,
@@ -252,6 +406,7 @@ public static class OptionsReader
     private static ParsedSource Parse(
         OptionsSource source,
         RootContract contract,
+        OptionsReaderSettings settings,
         List<(int Source, OptionsError Error)> errors,
         int index)
     {
@@ -277,7 +432,7 @@ public static class OptionsReader
 
                 List<OptionsError> instanceErrors = [];
 
-                if (ContractWriter.WriteSetMembers(source.Instance, section, instanceErrors) is not { } utf8)
+                if (ContractWriter.WriteSetMembers(source.Instance, section, settings, instanceErrors) is not { } utf8)
                 {
                     errors.AddRange(instanceErrors.Select(error => (index, error.At(source.Origin, null, null))));
                     return default;
@@ -325,10 +480,10 @@ public static class OptionsReader
         }
         catch (JsonException exception)
         {
-            if (TextChecks.FindTooDeep(utf8, SerializerSettings.ReaderMaxDepth) is var (offset, path))
+            if (TextChecks.FindTooDeep(utf8, OptionsReaderSettings.ReaderMaxDepth) is var (offset, path))
             {
                 var (deepLine, deepColumn) = SourcePositions.ToLineAndColumn(utf8, offset);
-                var tooDeep = OptionsError.TooDeep(path.ToString(), SerializerSettings.MaxDepth);
+                var tooDeep = OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth);
                 errors.Add((index, tooDeep.At(source.Origin, deepLine, deepColumn)));
 
                 return default;
