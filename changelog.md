@@ -9,13 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 ### Added
 - Added `FileSinkOptions` for the formatter, the encoding, the queue capacity, the full mode, the dispose timeout and the lock timeout of a `FileSink`.
 - Added `FileSinkFullMode`. `Wait` makes `Write` wait for room in a full queue instead of dropping the event.
-- Added `LogFormatterOptions` and `LogFormatter.Create(options)` for the timestamp, the location, the indent width and the marker of a nested line.
+- Added `LogParts` and `LogFormatter.Create(parts)` for the timestamp, the level and the location of a line.
 - Added `LogFormat`, whose methods append the parts of a line, so a formatter of your own can reuse them.
+- Added `LogTrace`, `LogDebug`, `LogInformation`, `LogWarning` and `LogError` to `Logger`.
 - Added `Result.Err(error)` and `Result.Err<TValue>(error)`.
 - Added a `message` parameter to `ExceptionError.FromException`.
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
+- **Breaking:** Changed `LogInterpolatedStringHandler` to `LogInterpolatedStringHandler<TLevel>`. Its `TLevel` is a marker from `LogLevels`.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

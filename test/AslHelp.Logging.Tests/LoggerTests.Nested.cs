@@ -14,4 +14,16 @@ public partial class LoggerTests
             return "nested";
         }
     }
+
+    // Writes a debug line of its own each time it's formatted.
+    private sealed class NestedAtDebug(
+        Logger logger)
+    {
+        public override string ToString()
+        {
+            logger.LogDebug($"inner {1}");
+
+            return "nested";
+        }
+    }
 }

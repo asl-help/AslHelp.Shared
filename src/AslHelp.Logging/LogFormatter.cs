@@ -33,54 +33,54 @@ public static class LogFormatterExtensions
         /// </returns>
         /// <remarks>
         ///     At <see cref="LogLevel.Trace"/>, the formatter adds <c>(member @ File.cs:line)</c>, where the line was
-        ///     written, because the location is only worth the width while someone reads every step. Every other part
-        ///     has the defaults of <see cref="LogFormatterOptions"/>.
+        ///     written, because the location is only worth the width while someone reads every step.
         /// </remarks>
         public static LogFormatter Create(LogLevel minimumLevel, bool includeTimestamp = true)
         {
-            return LogFormatter.Create(new LogFormatterOptions
+            var parts = LogParts.Level;
+
+            if (includeTimestamp)
             {
-                IncludeTimestamp = includeTimestamp,
-                IncludeLocation = minimumLevel == LogLevel.Trace,
-            });
+                parts |= LogParts.Timestamp;
+            }
+
+            if (minimumLevel == LogLevel.Trace)
+            {
+                parts |= LogParts.Location;
+            }
+
+            return LogFormatter.Create(parts);
         }
 
         /// <summary>
-        ///     Returns a formatter that writes the parts that the specified options include.
+        ///     Returns a formatter that writes the message and the specified parts of each line.
         /// </summary>
-        /// <param name="options">The parts of each line.</param>
+        /// <param name="parts">The parts to write besides the message.</param>
         /// <returns>
-        ///     A formatter that renders <c>[timestamp] [level] indent message (location)</c>, with the timestamp and the
-        ///     location only when <paramref name="options"/> includes them.
+        ///     A formatter that renders <c>[timestamp] [level] indent message (location)</c>, with only the parts in
+        ///     <paramref name="parts"/>.
         /// </returns>
-        /// <exception cref="ArgumentNullException">
-        ///     <paramref name="options"/> is <see langword="null"/>.
-        /// </exception>
-        /// <exception cref="ArgumentOutOfRangeException">
-        ///     <see cref="LogFormatterOptions.IndentWidth"/> is negative.
-        /// </exception>
         /// <remarks>
-        ///     The formatter writes each part with the matching method of <see cref="LogFormat"/>. It reads the options
-        ///     once, here. Each call allocates only the line it returns.
+        ///     A line in a scope is indented by 2 spaces for each scope and marked with <c>=&gt; </c>. The formatter
+        ///     writes each part with the matching method of <see cref="LogFormat"/>. Each call allocates only the line
+        ///     it returns.
         /// </remarks>
-        public static LogFormatter Create(LogFormatterOptions options)
+        public static LogFormatter Create(LogParts parts)
         {
-            ArgumentNullException.ThrowIfNull(options);
-            ArgumentOutOfRangeException.ThrowIfLessThan(options.IndentWidth, 0, $"{nameof(options)}.{nameof(LogFormatterOptions.IndentWidth)}");
-
-            return new OptionsFormatter(options.IncludeTimestamp, options.IncludeLocation, options.IndentWidth, options.NestedMarker).Format;
+            return new PartsFormatter(parts).Format;
         }
     }
 }
 
-file sealed class OptionsFormatter(
-    bool includeTimestamp,
-    bool includeLocation,
-    int indentWidth,
-    string? nestedMarker)
+file sealed class PartsFormatter(
+    LogParts parts)
 {
+    private const int IndentWidth = 2;
+
     // A builder that grew past this many characters isn't kept for the next line.
     private const int MaxCachedCapacity = 1024;
+
+    private const string NestedMarker = "=> ";
 
     // Keeps one builder per thread for the next line, because a sink formats every line on the same thread. No code
     // of the caller's runs while a line is built, so a line never needs a second builder.
@@ -91,16 +91,20 @@ file sealed class OptionsFormatter(
     {
         var sb = (_cachedBuilder ??= new(256)).Clear();
 
-        if (includeTimestamp)
+        if ((parts & LogParts.Timestamp) != 0)
         {
             LogFormat.AppendTimestamp(sb, logEvent);
         }
 
-        LogFormat.AppendLevel(sb, logEvent);
-        LogFormat.AppendIndent(sb, logEvent, indentWidth, nestedMarker);
+        if ((parts & LogParts.Level) != 0)
+        {
+            LogFormat.AppendLevel(sb, logEvent);
+        }
+
+        LogFormat.AppendIndent(sb, logEvent, IndentWidth, NestedMarker);
         LogFormat.AppendMessage(sb, logEvent);
 
-        if (includeLocation)
+        if ((parts & LogParts.Location) != 0)
         {
             LogFormat.AppendLocation(sb, logEvent);
         }
