@@ -305,7 +305,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         Type type,
         JsonTypeInfo typeInfo)
     {
-        ObjectContract contract = new(type, typeInfo);
+        ObjectContract contract = new(type, typeInfo, settings.KeyComparer);
         _contracts[type] = contract;
 
         string label = TypeNames.Display(type);
@@ -337,12 +337,16 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         // the same message on every framework.
         ThrowIfNotCreatable(typeInfo, label);
 
+        // Takes the handling of the type over the one of the options, as JsonTypeInfo.EffectiveUnmappedMemberHandling
+        // does. The extension data keeps the unknown keys either way.
+        var handling = typeInfo.UnmappedMemberHandling ?? settings.Json.UnmappedMemberHandling;
+
         contract.Complete(
             members,
             CreateAnyOf(type, members),
             type.GetCustomAttribute<DescriptionAttribute>()?.Description,
             keepsUnknownKeys,
-            dropsUnknownKeys: typeInfo.UnmappedMemberHandling == JsonUnmappedMemberHandling.Skip);
+            dropsUnknownKeys: !keepsUnknownKeys && handling == JsonUnmappedMemberHandling.Skip);
 
         return contract;
     }
@@ -395,7 +399,8 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         JsonPropertyInfo property,
         object? instance)
     {
-        string label = TypeNames.Display(declaringType, (property.AttributeProvider as MemberInfo)?.Name ?? property.Name);
+        string memberName = (property.AttributeProvider as MemberInfo)?.Name ?? property.Name;
+        string label = TypeNames.Display(declaringType, memberName);
         bool isPopulated = property.Set is null && property.AssociatedParameter is null;
 
         if (isPopulated && property.ObjectCreationHandling != JsonObjectCreationHandling.Populate)
@@ -447,7 +452,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         bool isRequired = property.IsRequired
             || (settings.Json.RespectRequiredConstructorParameters && property.AssociatedParameter is { HasDefaultValue: false });
 
-        MemberContract member = new(property.Name, label, property, type, isNullable, isRequired, isPopulated)
+        MemberContract member = new(property.Name, memberName, label, property, type, isNullable, isRequired, isPopulated)
         {
             StartsWithItems = startsWithItems,
             AttributeRules = [.. attributes.GetValidation().Where(IsOther).Select(static attribute => new AttributeRule(attribute))],
@@ -675,13 +680,13 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         string label = member.Label;
 
-        if (attribute.Option == member.Key)
+        if (attribute.Option == member.MemberName)
         {
             throw Refuse(SR.FormatContractRequiredWhenSelf(label));
         }
 
-        var decider = members.FirstOrDefault(sibling => sibling.Key == attribute.Option)
-            ?? throw Refuse(SR.FormatContractRequiredWhenUnknownSibling(label, attribute.Option));
+        var decider = members.FirstOrDefault(sibling => sibling.MemberName == attribute.Option)
+            ?? throw Refuse(SR.FormatContractRequiredWhenUnknownMember(label, attribute.Option));
 
         if (decider.Type is not (StringContract or BoolContract or ChoiceContract { Names.IsFlags: false }))
         {
@@ -776,21 +781,21 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         string label = TypeNames.Display(type);
 
-        if (attribute.Keys.Count < 2)
+        if (attribute.Members.Count < 2)
         {
             throw Refuse(SR.FormatContractRequiredAnyOfTooFew(label));
         }
 
         List<MemberContract> anyOf = [];
 
-        foreach (string key in attribute.Keys)
+        foreach (string memberName in attribute.Members)
         {
-            var member = members.FirstOrDefault(member => member.Key == key)
-                ?? throw Refuse(SR.FormatContractRequiredAnyOfUnknownKey(label, key));
+            var member = members.FirstOrDefault(member => member.MemberName == memberName)
+                ?? throw Refuse(SR.FormatContractRequiredAnyOfUnknownMember(label, memberName));
 
             if (anyOf.Contains(member))
             {
-                throw Refuse(SR.FormatContractRequiredAnyOfRepeated(label, key));
+                throw Refuse(SR.FormatContractRequiredAnyOfRepeated(label, member.Key));
             }
 
             anyOf.Add(member);

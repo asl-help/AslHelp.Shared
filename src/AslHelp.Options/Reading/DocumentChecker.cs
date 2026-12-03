@@ -99,7 +99,7 @@ internal sealed class DocumentChecker
     private bool _tooDeepReported;
 
     /// <param name="writer">The writer of the normalized document.</param>
-    /// <param name="settings">The settings whose bind options bind the value of a member for its validation attributes.</param>
+    /// <param name="settings">The settings with the depth limit and the bind options that bind a value for its validation attributes.</param>
     /// <param name="sourceCount">The number of sources of the read.</param>
     /// <param name="textSources">The indexes of the text sources, whose errors talk about text instead of JSON.</param>
     public DocumentChecker(
@@ -357,13 +357,15 @@ internal sealed class DocumentChecker
         }
     }
 
+    // Reports the first value past the depth limit or past the stack of the thread. The error then lists the depth the
+    // pass reached.
     private bool IsTooDeep(
         int depth,
         OptionsPath path,
         SourcePlace place,
         PlaceToken token)
     {
-        if (depth < OptionsReaderSettings.MaxDepth)
+        if (depth < _settings.MaxDepth && ExecutionStack.IsSufficient())
         {
             return false;
         }
@@ -371,7 +373,7 @@ internal sealed class DocumentChecker
         if (!_tooDeepReported)
         {
             _tooDeepReported = true;
-            Report(OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth), place, token);
+            Report(OptionsError.TooDeep(path.ToString(), Math.Min(depth, _settings.MaxDepth)), place, token);
         }
 
         return true;

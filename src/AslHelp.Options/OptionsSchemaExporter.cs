@@ -19,14 +19,25 @@ namespace AslHelp.Options;
 ///         <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/>.
 ///     </para>
 ///     <para>
+///         The schema follows the settings of the read. It takes keys in any letter case when
+///         <see cref="System.Text.Json.JsonSerializerOptions.PropertyNameCaseInsensitive"/> is on. It takes unknown keys
+///         where the reader drops them. The depth, comments and trailing commas of the settings aren't part of a schema.
+///     </para>
+///     <para>
 ///         The schema takes a few documents the reader refuses, because JSON Schema can't state their rules: a key that
-///         is set twice, a document that nests deeper than 64 levels, a hex string past the range of its type or its
+///         is set twice, a document that nests deeper than <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/>
+///         levels, a hex string past the range of its type or its
 ///         <see cref="System.ComponentModel.DataAnnotations.RangeAttribute"/>, an integer dictionary key past the range
 ///         of its type, a pointer-sized integer past the range of a 32-bit process, a date, a URI or another value
 ///         System.Text.Json reads itself that has the right form and still isn't valid, such as the time span
 ///         <c>25:00:00</c>, a value a converter or another validation attribute refuses, a regular expression that
-///         JavaScript reads differently from .NET, and a number that a validator compares with less precision than the
-///         reader does.
+///         JavaScript reads differently from .NET, a number that a validator compares with less precision than the
+///         reader does, and a key that ends in a line feed, which a validator on .NET regular expressions can match with
+///         the pattern of a key.
+///     </para>
+///     <para>
+///         For a key with a letter outside ASCII, a reader on .NET can disagree with a schema exported on .NET Framework
+///         and the other way around, because the 2 frameworks fold some of those letters differently.
 ///     </para>
 /// </remarks>
 public static class OptionsSchemaExporter
@@ -76,7 +87,7 @@ public static class OptionsSchemaExporter
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(settings);
 
-        return new SchemaBuilder().Build(title, RootContract.Get(typeof(T), settings));
+        return new SchemaBuilder(settings).Build(title, RootContract.Get(typeof(T), settings));
     }
 
     /// <summary>
@@ -132,16 +143,17 @@ public static class OptionsSchemaExporter
         ArgumentNullException.ThrowIfNull(title);
         ArgumentNullException.ThrowIfNull(settings);
 
-        return new SchemaBuilder().Build(title, RootContract.Get(types, settings));
+        return new SchemaBuilder(settings).Build(title, RootContract.Get(types, settings));
     }
 }
 
 /// <summary>
 ///     Builds the schema of one export, with the <c>$defs</c> of the object types it reaches.
 /// </summary>
-file sealed class SchemaBuilder
+file sealed class SchemaBuilder(OptionsReaderSettings settings)
 {
     private const string DraftUri = "https://json-schema.org/draft/2020-12/schema";
+    private const string RootProperties = "#/properties/";
     private const string SchemaKey = "$schema";
 
     // A rest of a colon key into a dictionary with string keys: one key of any text but the empty one, as the reader
@@ -150,6 +162,7 @@ file sealed class SchemaBuilder
 
     private readonly Dictionary<Type, string> _defNames = [];
     private readonly JsonObject _defs = [];
+    private readonly SchemaKeys _keys = settings.Json.PropertyNameCaseInsensitive ? new AnyCaseSchemaKeys() : new ExactSchemaKeys();
 
     public JsonObject Build(
         string title,
@@ -161,10 +174,11 @@ file sealed class SchemaBuilder
             ["title"] = title,
         };
 
+        // Points the patterns of a nullable root at the first branch of its anyOf, because WithNull moves the schema there.
         var body = contract.Parts.Count > 0
-            ? PartsSchema(contract.Parts)
+            ? PartsSchema(contract)
             : contract.Root is ObjectContract section
-                ? WithNull(ObjectSchema(section, isRoot: true), contract.IsNullable)
+                ? WithNull(ObjectSchema(section, isRoot: true, contract.IsNullable ? "#/anyOf/0/properties/" : RootProperties), contract.IsNullable)
                 : Typed(contract.Root, [], contract.IsNullable);
 
         if (body is JsonObject bodyObject)
@@ -327,36 +341,12 @@ file sealed class SchemaBuilder
                 }
                 else
                 {
-                    AppendEscaped(builder, c);
+                    SchemaKeys.AppendEscaped(builder, c);
                 }
             }
         }
 
         return builder.ToString();
-    }
-
-    private static string Escape(string text)
-    {
-        StringBuilder builder = new(text.Length);
-
-        foreach (char c in text)
-        {
-            AppendEscaped(builder, c);
-        }
-
-        return builder.ToString();
-    }
-
-    private static void AppendEscaped(
-        StringBuilder builder,
-        char c)
-    {
-        if (c is '\\' or '^' or '$' or '.' or '|' or '?' or '*' or '+' or '(' or ')' or '[' or ']' or '{' or '}')
-        {
-            builder.Append('\\');
-        }
-
-        builder.Append(c);
     }
 
     // The rest of a colon key into a dictionary, which the reader reads as one key of the dictionary.
@@ -466,18 +456,6 @@ file sealed class SchemaBuilder
         return get(instance) is { } value ? ContractWriter.WriteScalar(value, member.Type) : null;
     }
 
-    // Matches a document that has a key starting with the prefix, which a colon key into a section or a dictionary has.
-    private static JsonObject HasKeyStartingWith(string prefix)
-    {
-        return new() { ["not"] = NoKeyStartingWith(prefix) };
-    }
-
-    // Matches a document that has no key starting with the prefix.
-    private static JsonObject NoKeyStartingWith(string prefix)
-    {
-        return new() { ["propertyNames"] = new JsonObject { ["not"] = new JsonObject { ["pattern"] = "^" + Escape(prefix) } } };
-    }
-
     private static bool TakesColonKeys(
         MemberContract member,
         HashSet<Type> entered)
@@ -485,19 +463,26 @@ file sealed class SchemaBuilder
         return member.Type is DictionaryContract || (member.Type is ObjectContract section && !entered.Contains(section.Type));
     }
 
+    // Matches a document that has a key starting with the prefix, which a colon key into a section or a dictionary has.
+    private JsonObject HasKeyStartingWith(string prefix)
+    {
+        return new() { ["not"] = NoKeyStartingWith(prefix) };
+    }
+
+    // Matches a document without a key that starts with the prefix.
+    private JsonObject NoKeyStartingWith(string prefix)
+    {
+        return new() { ["propertyNames"] = new JsonObject { ["not"] = new JsonObject { ["pattern"] = "^" + _keys.Pattern(prefix) } } };
+    }
+
     // Matches a document that sets the member: its key, or a colon key into it.
-    private static JsonObject Presence(
+    private JsonObject Presence(
         string key,
         MemberContract member,
         bool notNull,
         HashSet<Type> entered)
     {
-        JsonObject direct = new() { ["required"] = new JsonArray(key) };
-
-        if (notNull)
-        {
-            direct["properties"] = new JsonObject { [key] = new JsonObject { ["not"] = new JsonObject { ["type"] = "null" } } };
-        }
+        var direct = _keys.Presence(key, notNull);
 
         return TakesColonKeys(member, entered)
             ? new() { ["anyOf"] = new JsonArray(direct, HasKeyStartingWith(key + ":")) }
@@ -523,17 +508,19 @@ file sealed class SchemaBuilder
         };
     }
 
-    // The root of several types: the union of the properties, required members and rules of each.
-    private JsonObject PartsSchema(IReadOnlyList<RootContract> parts)
+    // Builds the root schema of several types from the properties, required members and rules of each. It takes an
+    // unknown key when every type drops it, like the reader.
+    private JsonObject PartsSchema(RootContract contract)
     {
+        var combined = (ObjectContract)contract.Root;
         JsonObject properties = new() { [SchemaKey] = new JsonObject { ["type"] = "string" } };
         JsonObject patternProperties = [];
         JsonArray required = [];
         JsonArray rules = [];
 
-        foreach (var part in parts)
+        foreach (var part in contract.Parts)
         {
-            var schema = ObjectSchema((ObjectContract)part.Root, isRoot: false);
+            var schema = ObjectSchema((ObjectContract)part.Root, isRoot: false, RootProperties);
 
             MoveInto(schema["properties"], properties);
             MoveInto(schema["patternProperties"], patternProperties);
@@ -553,7 +540,12 @@ file sealed class SchemaBuilder
             union["required"] = required;
         }
 
-        union["additionalProperties"] = false;
+        if (combined.IsOpen && combined.Members.Count > 0)
+        {
+            union["propertyNames"] = OpenPropertyNames(combined, properties, patternProperties);
+        }
+
+        union["additionalProperties"] = combined.IsOpen;
 
         if (rules.Count > 0)
         {
@@ -611,7 +603,7 @@ file sealed class SchemaBuilder
             _defs[name] = null;
             _defs[name] = contract switch
             {
-                ObjectContract section => ObjectSchema(section, isRoot: false),
+                ObjectContract section => ObjectSchema(section, isRoot: false, "#/$defs/" + name + "/properties/"),
                 ListContract list => ListSchema(list, []),
                 _ => DictionarySchema((DictionaryContract)contract, []),
             };
@@ -728,9 +720,11 @@ file sealed class SchemaBuilder
         return schema;
     }
 
+    // Builds the schema of a section. The patterns of any-case keys refer to its properties through the pointer.
     private JsonObject ObjectSchema(
         ObjectContract section,
-        bool isRoot)
+        bool isRoot,
+        string propertiesPointer)
     {
         JsonObject schema = new() { ["type"] = "object" };
 
@@ -743,6 +737,7 @@ file sealed class SchemaBuilder
         JsonObject properties = [];
         JsonObject patternProperties = [];
 
+        // Leaves $schema exact like in the reader, so it doesn't get a pattern.
         if (isRoot && !section.TryGetMember(SchemaKey, out _))
         {
             properties[SchemaKey] = new JsonObject { ["type"] = "string" };
@@ -750,10 +745,10 @@ file sealed class SchemaBuilder
 
         foreach (var member in section.Members)
         {
-            properties[member.Key] = MemberSchema(member, instance);
+            _keys.AddProperty(properties, patternProperties, member.Key, MemberSchema(member, instance), propertiesPointer);
         }
 
-        AddColonKeys(section, [], "", properties, patternProperties);
+        AddColonKeys(section, [], "", properties, patternProperties, propertiesPointer);
 
         schema["properties"] = properties;
 
@@ -787,14 +782,13 @@ file sealed class SchemaBuilder
     }
 
     // An open object takes unknown keys, but a key that starts with a member's name and a colon is a colon key, which
-    // the reader expands, so it has to be one of the listed colon keys or match a dictionary pattern.
-    private static JsonObject OpenPropertyNames(
+    // the reader expands, so it has to be one of the listed colon keys or match a pattern.
+    private JsonObject OpenPropertyNames(
         ObjectContract section,
         JsonObject properties,
         JsonObject patternProperties)
     {
-        string members = string.Join("|", section.Members.Select(static member => Escape(member.Key)));
-        JsonArray choices = [new JsonObject { ["not"] = new JsonObject { ["pattern"] = "^(?:" + members + "):" } }];
+        JsonArray choices = [new JsonObject { ["not"] = new JsonObject { ["pattern"] = "^(?:" + MemberAlternation(section) + "):" } }];
         JsonNode[] colonKeys =
         [
             .. properties
@@ -816,6 +810,12 @@ file sealed class SchemaBuilder
         return new() { ["anyOf"] = choices };
     }
 
+    // Returns the keys of the members as 1 alternation, each in the letter cases the reader matches.
+    private string MemberAlternation(ObjectContract section)
+    {
+        return string.Join("|", section.Members.Select(member => _keys.Pattern(member.Key)));
+    }
+
     // Lists the colon keys that reach into the sections and dictionaries of the object. A colon key can't enter a type
     // that's already on its path, so a recursive type ends there.
     private void AddColonKeys(
@@ -823,7 +823,8 @@ file sealed class SchemaBuilder
         HashSet<Type> entered,
         string prefix,
         JsonObject properties,
-        JsonObject patternProperties)
+        JsonObject patternProperties,
+        string propertiesPointer)
     {
         object? instance = prefix.Length == 0 ? null : section.TypeInfo?.CreateObject?.Invoke();
 
@@ -833,19 +834,30 @@ file sealed class SchemaBuilder
 
             if (prefix.Length > 0)
             {
-                properties[key] = MemberSchema(member, instance);
+                _keys.AddProperty(properties, patternProperties, key, MemberSchema(member, instance), propertiesPointer);
             }
 
             switch (member.Type)
             {
                 case ObjectContract target when !entered.Contains(target.Type):
                 {
-                    AddColonKeys(target, [.. entered, target.Type], key + ":", properties, patternProperties);
+                    // Takes a rest that isn't a key of an open section, because the reader reads it as an unknown key of
+                    // that section and keeps or drops it. The lookahead leaves out a rest that reaches a member, which
+                    // the listed keys check. A section without members doesn't get a lookahead, because an empty alternation
+                    // would leave out a rest that starts with a colon. [\s\S] leaves out an empty rest, which the reader
+                    // refuses.
+                    if (target.IsOpen)
+                    {
+                        string members = target.Members.Count > 0 ? "(?!(?:" + MemberAlternation(target) + ")(?::|$))" : "";
+                        patternProperties["^" + _keys.Pattern(key) + ":" + members + @"[\s\S]"] = true;
+                    }
+
+                    AddColonKeys(target, [.. entered, target.Type], key + ":", properties, patternProperties, propertiesPointer);
                     break;
                 }
                 case DictionaryContract dictionary:
                 {
-                    string pattern = "^" + Escape(key) + ":" + KeyBody(dictionary.Key) + "$";
+                    string pattern = "^" + _keys.Pattern(key) + ":" + KeyBody(dictionary.Key) + "$";
                     patternProperties[pattern] = Typed(dictionary.Value, member.ItemRules, dictionary.ValueIsNullable);
                     break;
                 }
@@ -856,7 +868,7 @@ file sealed class SchemaBuilder
     // Adds the rules of an object whose keys start with the prefix: required members, a section set only one way,
     // [RequiredWhen] and [RequiredAnyOf]. The rules of a section that colon keys reach are lifted into the object, so
     // they apply when a key starts with the section's name and a colon.
-    private static void AddObjectRules(
+    private void AddObjectRules(
         ObjectContract section,
         string prefix,
         HashSet<Type> entered,
@@ -875,7 +887,7 @@ file sealed class SchemaBuilder
                 }
                 else
                 {
-                    required.Add(key);
+                    _keys.AddRequired(key, required, rules);
                 }
             }
 
@@ -883,7 +895,7 @@ file sealed class SchemaBuilder
             {
                 rules.Add(new JsonObject
                 {
-                    ["if"] = new JsonObject { ["required"] = new JsonArray(key) },
+                    ["if"] = _keys.HasKey(key),
                     ["then"] = NoKeyStartingWith(key + ":"),
                 });
             }
@@ -896,15 +908,9 @@ file sealed class SchemaBuilder
                 continue;
             }
 
-            string deciderKey = prefix + rule.Decider.Key;
-            JsonObject condition = new() { ["properties"] = new JsonObject { [deciderKey] = DeciderMatch(rule) } };
-
             // A decider the document leaves out has its default, so the member is required then too when the default
             // is one of the values.
-            if (!rule.DefaultMatches)
-            {
-                condition["required"] = new JsonArray(deciderKey);
-            }
+            var condition = _keys.Condition(prefix + rule.Decider.Key, DeciderMatch(rule), mustBePresent: !rule.DefaultMatches);
 
             rules.Add(new JsonObject { ["if"] = condition, ["then"] = Presence(prefix + member.Key, member, notNull: true, entered) });
         }
@@ -941,5 +947,334 @@ file sealed class SchemaBuilder
                 });
             }
         }
+    }
+}
+
+/// <summary>
+///     Writes the keys of members into a schema, so the schema matches a key in the letter cases the reader matches.
+/// </summary>
+file abstract class SchemaKeys
+{
+    /// <summary>
+    ///     Adds the schema of a member under its key, where the pointer leads to the properties of the object.
+    /// </summary>
+    public abstract void AddProperty(
+        JsonObject properties,
+        JsonObject patternProperties,
+        string key,
+        JsonNode schema,
+        string propertiesPointer);
+
+    /// <summary>
+    ///     Requires the key, through the list of required keys or a rule.
+    /// </summary>
+    public abstract void AddRequired(
+        string key,
+        List<string> required,
+        List<JsonNode> rules);
+
+    /// <summary>
+    ///     Returns a schema that matches an object whose value under the key matches the value schema. With
+    ///     <paramref name="mustBePresent"/> set, the object also has to have the key.
+    /// </summary>
+    public abstract JsonObject Condition(
+        string key,
+        JsonNode valueSchema,
+        bool mustBePresent);
+
+    /// <summary>
+    ///     Returns a schema that matches an object with the key.
+    /// </summary>
+    public abstract JsonObject HasKey(string key);
+
+    /// <summary>
+    ///     Returns the text of a pattern that matches the keys the reader reads as the key, without anchors.
+    /// </summary>
+    public abstract string Pattern(string key);
+
+    /// <summary>
+    ///     Returns a schema that matches an object with the key, whose value isn't <see langword="null"/> when
+    ///     <paramref name="notNull"/> is set.
+    /// </summary>
+    public abstract JsonObject Presence(
+        string key,
+        bool notNull);
+
+    /// <summary>
+    ///     Appends a character to a pattern, with a backslash before a character that a pattern reads as syntax.
+    /// </summary>
+    public static void AppendEscaped(
+        StringBuilder builder,
+        char c)
+    {
+        if (c is '\\' or '^' or '$' or '.' or '|' or '?' or '*' or '+' or '(' or ')' or '[' or ']' or '{' or '}')
+        {
+            builder.Append('\\');
+        }
+
+        builder.Append(c);
+    }
+
+    /// <summary>
+    ///     Returns the text as a pattern that matches exactly the text.
+    /// </summary>
+    public static string Escape(string text)
+    {
+        StringBuilder builder = new(text.Length);
+
+        foreach (char c in text)
+        {
+            AppendEscaped(builder, c);
+        }
+
+        return builder.ToString();
+    }
+}
+
+/// <summary>
+///     Writes keys that match exactly, with <c>properties</c> and <c>required</c>.
+/// </summary>
+file sealed class ExactSchemaKeys : SchemaKeys
+{
+    public override void AddProperty(
+        JsonObject properties,
+        JsonObject patternProperties,
+        string key,
+        JsonNode schema,
+        string propertiesPointer)
+    {
+        properties[key] = schema;
+    }
+
+    public override void AddRequired(
+        string key,
+        List<string> required,
+        List<JsonNode> rules)
+    {
+        required.Add(key);
+    }
+
+    public override JsonObject Condition(
+        string key,
+        JsonNode valueSchema,
+        bool mustBePresent)
+    {
+        JsonObject condition = new() { ["properties"] = new JsonObject { [key] = valueSchema } };
+
+        if (mustBePresent)
+        {
+            condition["required"] = new JsonArray(key);
+        }
+
+        return condition;
+    }
+
+    public override JsonObject HasKey(string key)
+    {
+        return new() { ["required"] = new JsonArray(key) };
+    }
+
+    public override string Pattern(string key)
+    {
+        return Escape(key);
+    }
+
+    public override JsonObject Presence(
+        string key,
+        bool notNull)
+    {
+        var presence = HasKey(key);
+
+        if (notNull)
+        {
+            presence["properties"] = new JsonObject { [key] = new JsonObject { ["not"] = new JsonObject { ["type"] = "null" } } };
+        }
+
+        return presence;
+    }
+}
+
+/// <summary>
+///     Writes keys that match in any letter case, by the comparer System.Text.Json matches them with.
+/// </summary>
+/// <remarks>
+///     <para>
+///         JSON Schema can't compare keys in any letter case. Its patterns don't take flags either, so each letter is a
+///         class of the letters <see cref="StringComparer.OrdinalIgnoreCase"/> equates with it, such as <c>[sS]</c>.
+///         A key keeps its entry in <c>properties</c> for an editor to complete. A pattern refers to that entry.
+///     </para>
+///     <para>
+///         The classes come from the framework that exports the schema. The frameworks fold some letters outside ASCII
+///         differently, so a schema exported on 1 framework can disagree with a reader on another one for such a key.
+///     </para>
+/// </remarks>
+file sealed class AnyCaseSchemaKeys : SchemaKeys
+{
+    // Maps each UTF-16 unit that folds to another one to its class, without the brackets.
+    private static readonly Dictionary<char, string> _classes = CreateClasses();
+
+    public override void AddProperty(
+        JsonObject properties,
+        JsonObject patternProperties,
+        string key,
+        JsonNode schema,
+        string propertiesPointer)
+    {
+        properties[key] = schema;
+        patternProperties[Anchored(key)] = new JsonObject { ["$ref"] = propertiesPointer + PointerSegment(key) };
+    }
+
+    public override void AddRequired(
+        string key,
+        List<string> required,
+        List<JsonNode> rules)
+    {
+        rules.Add(HasKey(key));
+    }
+
+    public override JsonObject Condition(
+        string key,
+        JsonNode valueSchema,
+        bool mustBePresent)
+    {
+        JsonObject condition = new() { ["patternProperties"] = new JsonObject { [Anchored(key)] = valueSchema } };
+
+        if (mustBePresent)
+        {
+            condition["not"] = NoKey(key);
+        }
+
+        return condition;
+    }
+
+    // Matches an object with a key that matches the pattern, by negating NoKey.
+    public override JsonObject HasKey(string key)
+    {
+        return new() { ["not"] = NoKey(key) };
+    }
+
+    public override string Pattern(string key)
+    {
+        StringBuilder builder = new(key.Length * 4);
+
+        for (int i = 0; i < key.Length; i++)
+        {
+            if (char.IsHighSurrogate(key[i]) && i + 1 < key.Length && char.IsLowSurrogate(key[i + 1]))
+            {
+                AppendPair(builder, key.Substring(i, 2));
+                i++;
+            }
+            else if (_classes.TryGetValue(key[i], out string? letters))
+            {
+                builder.Append('[').Append(letters).Append(']');
+            }
+            else
+            {
+                AppendEscaped(builder, key[i]);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    public override JsonObject Presence(
+        string key,
+        bool notNull)
+    {
+        var presence = HasKey(key);
+
+        if (notNull)
+        {
+            presence["patternProperties"] = new JsonObject { [Anchored(key)] = new JsonObject { ["not"] = new JsonObject { ["type"] = "null" } } };
+        }
+
+        return presence;
+    }
+
+    // Appends a character outside the Basic Multilingual Plane as an alternation of its forms, because a class can't
+    // take a surrogate pair in a pattern without the u flag.
+    private static void AppendPair(
+        StringBuilder builder,
+        string pair)
+    {
+        List<string> forms = [];
+
+        // Takes the small form as well, because a key in capitals has to match its small letters too.
+#pragma warning disable CA1308
+        foreach (string form in (string[])[pair.ToLowerInvariant(), pair.ToUpperInvariant(), pair])
+#pragma warning restore CA1308
+        {
+            if (!forms.Contains(form) && StringComparer.OrdinalIgnoreCase.Equals(form, pair))
+            {
+                forms.Add(form);
+            }
+        }
+
+        builder.Append(forms.Count == 1 ? pair : "(?:" + string.Join("|", forms) + ")");
+    }
+
+    // Groups the units with the comparer of the reader, because a class has to match exactly the units the reader
+    // equates. The comparer equates 2 units when their upper cases are equal, so every unit is in exactly 1 group.
+    private static Dictionary<char, string> CreateClasses()
+    {
+        Dictionary<string, List<char>> groups = [with(StringComparer.OrdinalIgnoreCase)];
+
+        for (int unit = char.MinValue; unit <= char.MaxValue; unit++)
+        {
+            char c = (char)unit;
+
+            if (char.IsSurrogate(c))
+            {
+                continue;
+            }
+
+            string text = char.ToString(c);
+
+            if (!groups.TryGetValue(text, out var group))
+            {
+                groups.Add(text, group = []);
+            }
+
+            group.Add(c);
+        }
+
+        Dictionary<char, string> classes = [];
+
+        foreach (var group in groups.Values)
+        {
+            if (group.Count == 1)
+            {
+                continue;
+            }
+
+            // Sorts the small letters first, as in [sS].
+            group.Sort(static (left, right) => char.IsLower(left) == char.IsLower(right) ? left.CompareTo(right) : char.IsLower(left) ? -1 : 1);
+            string letters = new([.. group]);
+
+            foreach (char c in group)
+            {
+                classes[c] = letters;
+            }
+        }
+
+        return classes;
+    }
+
+    // Escapes a key for a JSON pointer in a URI fragment: ~ and / as RFC 6901 escapes them, then the rest as section 6
+    // of RFC 6901 percent-encodes it.
+    private static string PointerSegment(string key)
+    {
+        return Uri.EscapeDataString(key.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal));
+    }
+
+    private string Anchored(string key)
+    {
+        return "^" + Pattern(key) + "$";
+    }
+
+    // Matches an object where no key matches the pattern.
+    private JsonObject NoKey(string key)
+    {
+        return new() { ["propertyNames"] = new JsonObject { ["not"] = new JsonObject { ["pattern"] = Anchored(key) } } };
     }
 }

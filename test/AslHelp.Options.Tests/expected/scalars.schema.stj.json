@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "x",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "I8": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "U8": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "I16": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "U16": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "I32": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "U32": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "I64": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "U64": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "Native": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9223372036854775808,
+          "maximum": 9223372036854775807
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "NativeUnsigned": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "I32Nullable": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "Ratio": {
+      "type": "number",
+      "minimum": -1.7976931348623157E+308,
+      "maximum": 1.7976931348623157E+308,
+      "default": 0
+    },
+    "RatioNullable": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": -1.7976931348623157E+308,
+          "maximum": 1.7976931348623157E+308
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "Single": {
+      "type": "number",
+      "exclusiveMinimum": -3.4028235677973366E+38,
+      "exclusiveMaximum": 3.4028235677973366E+38,
+      "default": 0
+    },
+    "Money": {
+      "type": "number",
+      "minimum": -79228162514264337593543950335,
+      "maximum": 79228162514264337593543950335,
+      "default": 0
+    },
+    "Enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "EnabledNullable": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "Name": {
+      "type": "string",
+      "default": ""
+    },
+    "NameNullable": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "propertyNames": {
+    "anyOf": [
+      {
+        "not": {
+          "pattern": "^(?:I8|U8|I16|U16|I32|U32|I64|U64|Native|NativeUnsigned|I32Nullable|Ratio|RatioNullable|Single|Money|Enabled|EnabledNullable|Name|NameNullable):"
+        }
+      }
+    ]
+  },
+  "additionalProperties": true
+}

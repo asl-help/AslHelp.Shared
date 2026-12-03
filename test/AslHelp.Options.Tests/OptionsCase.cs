@@ -15,6 +15,20 @@ public sealed record OptionsCase(
     string Json,
     OptionsExpectation Expect)
 {
+    /// <summary>
+    ///     Gets the profiles the document and its expectation are written for. A case of the default profile doesn't
+    ///     have any. The other profiles read it with renamed keys.
+    /// </summary>
+    public IReadOnlyList<OptionsProfile> Profiles { get; init; } = [];
+
+    /// <summary>
+    ///     Returns the case written for a profile, which only runs under its profiles.
+    /// </summary>
+    public OptionsCase In(OptionsProfile profile)
+    {
+        return this with { Profiles = [.. Profiles, profile] };
+    }
+
     public override string ToString()
     {
         return Name;
@@ -35,19 +49,24 @@ public sealed record ExpectFail(
     int SchemaAccepts = 0) : OptionsExpectation;
 
 /// <summary>
-///     Calls <see cref="OptionsReader.Read{T}(string, string)"/> for a type known at run time.
+///     Calls <see cref="OptionsReader.Read{T}(string, string, OptionsReaderSettings)"/> for a type known at run time.
 /// </summary>
 public static class TypedReader
 {
     private static readonly MethodInfo _readText = typeof(OptionsReader).GetMethods()
         .Single(static method => method.Name == nameof(OptionsReader.Read)
             && method.IsGenericMethodDefinition
-            && method.GetParameters().Length == 2
+            && method.GetParameters().Length == 3
             && method.GetParameters()[0].ParameterType == typeof(string));
 
     public static (object? Value, OptionsErrors? Errors) Read(Type type, string json, string origin = "case.jsonc")
     {
-        object result = _readText.MakeGenericMethod(type).Invoke(null, [json, origin])!;
+        return Read(type, json, OptionsReaderSettings.Default, origin);
+    }
+
+    public static (object? Value, OptionsErrors? Errors) Read(Type type, string json, OptionsReaderSettings settings, string origin = "case.jsonc")
+    {
+        object result = _readText.MakeGenericMethod(type).Invoke(null, [json, origin, settings])!;
         var resultType = result.GetType();
 
         return ((OptionsErrors?)resultType.GetProperty("Error")!.GetValue(result)) is { } errors

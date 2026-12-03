@@ -1,5 +1,6 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -19,35 +20,33 @@ internal static class TextValue
 {
     private const char ColonSeparator = ':';
 
-    // The JSON text of a pair is written into the root object, so it can nest one level less than a document.
-    private const int JsonTextMaxDepth = OptionsReaderSettings.ReaderMaxDepth - 1;
-
-    private static readonly JsonReaderOptions _readerOptions = new()
-    {
-        AllowTrailingCommas = true,
-        CommentHandling = JsonCommentHandling.Skip,
-        MaxDepth = JsonTextMaxDepth,
-    };
-
     /// <summary>
     ///     Writes the document of the pairs, and returns the errors of texts that should be JSON and aren't.
     /// </summary>
+    /// <remarks>
+    ///     The pairs whose keys reach the same member join 1 group, which is written with the key of its first pair. So
+    ///     <c>--Size</c> and <c>--size</c> are 1 member when the settings match keys in any letter case.
+    /// </remarks>
     public static (byte[] Utf8, List<OptionsError> Errors) ToDocument(
         IReadOnlyList<KeyValuePair<string, string?>> pairs,
-        TypeContract root)
+        TypeContract root,
+        OptionsReaderSettings settings)
     {
-        Dictionary<string, List<string?>> byKey = [];
-        List<string> keys = [];
+        Dictionary<string, PairGroup> groups = [with(StringComparer.Ordinal)];
+        List<PairGroup> ordered = [];
 
         foreach (var (key, text) in pairs)
         {
-            if (!byKey.TryGetValue(key, out var texts))
+            var (target, path, resolvedKey) = Resolve(root, key);
+
+            if (!groups.TryGetValue(resolvedKey ?? key, out var group))
             {
-                byKey.Add(key, texts = []);
-                keys.Add(key);
+                group = new(key, target, path, []);
+                groups.Add(resolvedKey ?? key, group);
+                ordered.Add(group);
             }
 
-            texts.Add(text);
+            group.Texts.Add(text);
         }
 
         List<OptionsError> errors = [];
@@ -57,11 +56,8 @@ internal static class TextValue
         {
             writer.WriteStartObject();
 
-            foreach (string key in keys)
+            foreach (var (key, target, path, texts) in ordered)
             {
-                var texts = byKey[key];
-                var (target, path) = Resolve(root, key);
-
                 // Half of a surrogate pair has no UTF-8 form, so the pair is an error, as the escape is in a document.
                 if (TextChecks.HasUnpairedSurrogate(key) || texts.Exists(static text => text is not null && TextChecks.HasUnpairedSurrogate(text)))
                 {
@@ -113,7 +109,7 @@ internal static class TextValue
                         writer.WritePropertyName(key);
                         WriteScalar(writer, text, target);
                     }
-                    else if (ReadJson(text, path!, errors) is { } utf8)
+                    else if (ReadJson(text, path!, settings, errors) is { } utf8)
                     {
                         writer.WritePropertyName(key);
                         writer.WriteRawValue(utf8, skipInputValidation: true);
@@ -127,32 +123,34 @@ internal static class TextValue
         return (buffer.ToArray(), errors);
     }
 
-    // Returns the contract of the value a key reaches and the path of that value, or no contract for a key that
-    // reaches no member, which the pass reports.
-    private static (TypeContract? Target, OptionsPath? Path) Resolve(
+    // Returns the contract of the value a key reaches, the path of that value and the key spelled with the key of each
+    // member. A key that doesn't reach a member doesn't get a contract and the pass reports it.
+    private static (TypeContract? Target, OptionsPath? Path, string? ResolvedKey) Resolve(
         TypeContract root,
         string key)
     {
         if (root is not ObjectContract section)
         {
-            return (null, null);
+            return (null, null, null);
         }
 
         string[] names = key.Split(ColonSeparator);
         var path = OptionsPath.Document;
+        string resolvedKey = "";
 
         for (int i = 0; i < names.Length; i++)
         {
             if (!section.TryGetMember(names[i], out var member))
             {
-                return (null, null);
+                return (null, null, null);
             }
 
             path = path.Append(member.Key);
+            resolvedKey = i == 0 ? member.Key : resolvedKey + ColonSeparator + member.Key;
 
             if (i == names.Length - 1)
             {
-                return (member.Type, path);
+                return (member.Type, path, resolvedKey);
             }
 
             switch (member.Type)
@@ -164,16 +162,18 @@ internal static class TextValue
                 }
                 case DictionaryContract dictionary:
                 {
-                    return (dictionary.Value, path.Append(string.Join(":", names, i + 1, names.Length - i - 1)));
+                    // Keeps the rest whole and in its letter case, because it's 1 key of the dictionary.
+                    string rest = string.Join(":", names, i + 1, names.Length - i - 1);
+                    return (dictionary.Value, path.Append(rest), resolvedKey + ColonSeparator + rest);
                 }
                 default:
                 {
-                    return (null, null);
+                    return (null, null, null);
                 }
             }
         }
 
-        return (null, null);
+        return (null, null, null);
     }
 
     private static bool IsScalar(TypeContract type)
@@ -228,13 +228,17 @@ internal static class TextValue
     private static byte[]? ReadJson(
         string text,
         OptionsPath path,
+        OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
         byte[] utf8 = Encoding.UTF8.GetBytes(text);
 
+        // The JSON text of a pair is written into the root object, so it can nest 1 level less than a document.
+        int maxDepth = settings.ReaderMaxDepth - 1;
+
         try
         {
-            Utf8JsonReader reader = new(utf8, _readerOptions);
+            Utf8JsonReader reader = new(utf8, settings.ReaderOptions with { MaxDepth = maxDepth });
 
             while (reader.Read())
             {
@@ -242,8 +246,8 @@ internal static class TextValue
         }
         catch (JsonException exception)
         {
-            errors.Add(TextChecks.FindTooDeep(utf8, JsonTextMaxDepth) is var (_, inner)
-                ? OptionsError.TooDeep(path.Append(inner).ToString(), OptionsReaderSettings.MaxDepth)
+            errors.Add(TextChecks.FindTooDeep(utf8, settings, maxDepth) is var (_, inner)
+                ? OptionsError.TooDeep(path.Append(inner).ToString(), settings.MaxDepth)
                 : OptionsError.Syntax(path.ToString(), StjMessages.WithoutPosition(exception.Message)));
 
             return null;
@@ -320,3 +324,13 @@ internal static class TextValue
         return i > start;
     }
 }
+
+/// <summary>
+///     The pairs whose keys reach the same member, with the key of the first pair, the contract and path of the member
+///     and the text of each pair.
+/// </summary>
+file sealed record PairGroup(
+    string Key,
+    TypeContract? Target,
+    OptionsPath? Path,
+    List<string?> Texts);

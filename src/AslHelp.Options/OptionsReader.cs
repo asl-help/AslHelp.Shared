@@ -17,10 +17,12 @@ namespace AslHelp.Options;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A document is JSON with comments and trailing commas. Keys match exactly, in the camel case of the member
-///         names or as <see cref="System.Text.Json.Serialization.JsonPropertyNameAttribute"/> gives them. A key that
-///         isn't an option fails, at every depth. A key such as <c>"output:kind"</c> sets <c>kind</c> in the section
-///         <c>output</c>.
+///         Under <see cref="OptionsReaderSettings.Default"/>, a document is JSON with comments and trailing commas. Keys
+///         match exactly. A key is the member in camel case or the key that
+///         <see cref="System.Text.Json.Serialization.JsonPropertyNameAttribute"/> sets. A key that isn't an option
+///         fails at every depth. Other settings change these rules as
+///         <see cref="OptionsReaderSettings(JsonSerializerOptions)"/> describes. A key such as
+///         <c>"output:kind"</c> sets <c>kind</c> in the section <c>output</c>.
 ///     </para>
 ///     <para>
 ///         The read checks every source before it binds, so a failed read returns every problem at once in an
@@ -32,14 +34,6 @@ namespace AslHelp.Options;
 /// </remarks>
 public static class OptionsReader
 {
-    private static readonly JsonDocumentOptions _documentOptions = new()
-    {
-        AllowDuplicateProperties = true,
-        AllowTrailingCommas = true,
-        CommentHandling = JsonCommentHandling.Skip,
-        MaxDepth = OptionsReaderSettings.ReaderMaxDepth,
-    };
-
     /// <summary>
     ///     Reads a JSONC document into an options type.
     /// </summary>
@@ -268,15 +262,15 @@ public static class OptionsReader
     ///     declares.
     /// </summary>
     /// <param name="types">
-    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member and without
-    ///     <c>[JsonUnmappedMemberHandling(Skip)]</c>. 2 types can't declare the same root key.
+    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member. 2 types can't
+    ///     declare the same root key.
     /// </param>
     /// <param name="source">The base source.</param>
     /// <param name="overrides">The sources that override the base, from the first to the last.</param>
     /// <returns>
     ///     A value of each type in the order of <paramref name="types"/> or an <see cref="OptionsErrors"/> with every
     ///     problem of every source. A root key that none of the types declares is an error that lists the keys of
-    ///     every type.
+    ///     every type, unless every type drops unknown keys.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or has a <see langword="null"/>, <paramref name="overrides"/> has a
@@ -303,15 +297,15 @@ public static class OptionsReader
     /// </summary>
     /// <param name="settings">The settings of the read.</param>
     /// <param name="types">
-    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member and without
-    ///     <c>[JsonUnmappedMemberHandling(Skip)]</c>. 2 types can't declare the same root key.
+    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member. 2 types can't
+    ///     declare the same root key.
     /// </param>
     /// <param name="source">The base source.</param>
     /// <param name="overrides">The sources that override the base, from the first to the last.</param>
     /// <returns>
     ///     A value of each type in the order of <paramref name="types"/> or an <see cref="OptionsErrors"/> with every
     ///     problem of every source. A root key that none of the types declares is an error that lists the keys of
-    ///     every type.
+    ///     every type, unless every type drops unknown keys.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or has a <see langword="null"/>, <paramref name="overrides"/> has a
@@ -336,7 +330,7 @@ public static class OptionsReader
         var contract = RootContract.Get(types, settings);
         byte[]? normalized = Check(contract, sources, settings, out var errors);
 
-        return errors is null ? BindParts(contract, normalized!, sources) : OptionsErrors.Create(errors);
+        return errors is null ? BindParts(contract, normalized!, sources, settings) : OptionsErrors.Create(errors);
     }
 
     // Returns the base and the overrides as one list, in source order.
@@ -391,7 +385,7 @@ public static class OptionsReader
                 return normalized.ToArray();
             }
 
-            errors = Place(checker.Errors, sourceErrors, sources, parsed);
+            errors = Place(checker.Errors, sourceErrors, sources, parsed, settings);
             return null;
         }
         finally
@@ -418,10 +412,10 @@ public static class OptionsReader
             }
             case OptionsSourceKind.Text:
             {
-                var (utf8, textErrors) = TextValue.ToDocument(source.Pairs, contract.Root);
+                var (utf8, textErrors) = TextValue.ToDocument(source.Pairs, contract.Root, settings);
                 errors.AddRange(textErrors.Select(error => (index, error.At(source.Origin, null, null))));
 
-                return new(JsonDocument.Parse(utf8, _documentOptions), default, null);
+                return new(JsonDocument.Parse(utf8, settings.DocumentOptions), default, null);
             }
             case OptionsSourceKind.Object:
             {
@@ -438,17 +432,18 @@ public static class OptionsReader
                     return default;
                 }
 
-                return new(JsonDocument.Parse(utf8, _documentOptions), default, null);
+                return new(JsonDocument.Parse(utf8, settings.DocumentOptions), default, null);
             }
             default:
             {
-                return ParseJson(source, errors, index);
+                return ParseJson(source, settings, errors, index);
             }
         }
     }
 
     private static ParsedSource ParseJson(
         OptionsSource source,
+        OptionsReaderSettings settings,
         List<(int Source, OptionsError Error)> errors,
         int index)
     {
@@ -476,14 +471,14 @@ public static class OptionsReader
 
         try
         {
-            document = JsonDocument.Parse(utf8, _documentOptions);
+            document = JsonDocument.Parse(utf8, settings.DocumentOptions);
         }
         catch (JsonException exception)
         {
-            if (TextChecks.FindTooDeep(utf8, OptionsReaderSettings.ReaderMaxDepth) is var (offset, path))
+            if (TextChecks.FindTooDeep(utf8, settings, settings.ReaderMaxDepth) is var (offset, path))
             {
                 var (deepLine, deepColumn) = SourcePositions.ToLineAndColumn(utf8, offset);
-                var tooDeep = OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth);
+                var tooDeep = OptionsError.TooDeep(path.ToString(), settings.MaxDepth);
                 errors.Add((index, tooDeep.At(source.Origin, deepLine, deepColumn)));
 
                 return default;
@@ -552,7 +547,8 @@ public static class OptionsReader
         IReadOnlyList<PlacedError> errors,
         List<(int Source, OptionsError Error)> sourceErrors,
         OptionsSource[] sources,
-        ParsedSource[] parsed)
+        ParsedSource[] parsed,
+        OptionsReaderSettings settings)
     {
         var positions = new Dictionary<(SourcePlace, PlaceToken), (int Line, int Column)>[sources.Length];
         string allOrigins = string.Join(", ", sources.Select(static source => source.Origin));
@@ -562,7 +558,7 @@ public static class OptionsReader
             int source = i;
             var wanted = errors.Where(error => error.Source == source && !error.IsAbsence).Select(static error => (error.Place, error.Token));
 
-            positions[i] = parsed[i].Utf8 is { } utf8 ? SourcePositions.Find(utf8, [.. wanted]) : [];
+            positions[i] = parsed[i].Utf8 is { } utf8 ? SourcePositions.Find(utf8, [.. wanted], settings.ReaderOptions) : [];
         }
 
         OptionsError placeOne(PlacedError error)
@@ -616,9 +612,10 @@ public static class OptionsReader
     private static Result<IReadOnlyList<object>> BindParts(
         RootContract contract,
         byte[] normalized,
-        OptionsSource[] sources)
+        OptionsSource[] sources,
+        OptionsReaderSettings settings)
     {
-        using var document = JsonDocument.Parse(normalized);
+        using var document = JsonDocument.Parse(normalized, settings.DocumentOptions);
         var values = new object[contract.Parts.Count];
 
         for (int i = 0; i < values.Length; i++)

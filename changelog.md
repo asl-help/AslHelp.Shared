@@ -20,6 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
 - **Breaking:** Changed `LogInterpolatedStringHandler` to `LogInterpolatedStringHandler<TLevel>`. Its `TLevel` is a marker from `LogLevels`.
+- **Breaking:** Changed `[RequiredWhen]` and `[RequiredAnyOf]` to take the C# name of a member, such as `nameof(Kind)`, instead of its key.
+- **Breaking:** Renamed `RequiredAnyOfAttribute.Keys` to `Members`.
+- Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` stay exact.
+- Changed the reader and the schema to drop unknown keys when `UnmappedMemberHandling` is `Skip`. A type marked `[JsonUnmappedMemberHandling]` keeps its own handling.
+- Changed the reader to stop at the `MaxDepth` of the settings instead of 64. A value that nests deeper than the stack of the thread allows fails as nested too deep.
+- Changed the reader to read comments and trailing commas as `ReadCommentHandling` and `AllowTrailingCommas` set them.
+- Changed `OptionsReader.Read(types, source, overrides)` to take a type that drops unknown keys. It only refuses a type with a `[JsonExtensionData]` member.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

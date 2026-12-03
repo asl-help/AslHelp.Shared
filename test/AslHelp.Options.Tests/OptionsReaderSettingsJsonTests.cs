@@ -126,13 +126,135 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // The reader refuses an unknown key under plain options too, as the constructor documents.
+    // Plain options drop an unknown key at every depth and bind the rest, as System.Text.Json does.
     [Test]
-    public void Read_PlainOptionsWithAnUnknownKey_ReturnsUnknownKey()
+    public void Read_SkipUnmappedUnknownKey_IsDroppedAtEveryDepth()
     {
-        var error = ((OptionsErrors)OptionsReader.Read<Counter>("""{"count":3}""", "a.jsonc", _plainSettings).UnwrapErr()).Errors.Single();
+        const string Json = """{"zz":1,"Count":2,"Inner":{"zz":[1],"Count":3},"Items":[{"zz":{},"Count":4}],"ByName":{"a":{"zz":null,"Count":5}}}""";
 
-        Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.UnknownKey, "count")));
+        var deep = OptionsReader.Read<Deep>(Json, "a.jsonc", _plainSettings).Unwrap();
+        var expected = JsonSerializer.Deserialize<Deep>(Json, _plainSettings.Json)!;
+
+        Assert.That(
+            (deep.Count, deep.Inner.Count, deep.Items.Single().Count, deep.ByName["a"].Count),
+            Is.EqualTo((expected.Count, expected.Inner.Count, expected.Items.Single().Count, expected.ByName["a"].Count)).And.EqualTo((2, 3, 4, 5)));
+    }
+
+    // A type marked to refuse unknown keys refuses them under plain options too, as System.Text.Json does.
+    [Test]
+    public void Read_SkipUnmappedTypeMarkedDisallow_ReturnsUnknownKey()
+    {
+        const string Json = """{"Closed":{"zz":1}}""";
+
+        var error = ((OptionsErrors)OptionsReader.Read<Guarded>(Json, "a.jsonc", _plainSettings).UnwrapErr()).Errors.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.UnknownKey, "Closed.zz")));
+            Assert.That(() => JsonSerializer.Deserialize<Guarded>(Json, _plainSettings.Json), Throws.TypeOf<JsonException>());
+        }
+    }
+
+    // A colon key into a leaf stays an error when unknown keys are dropped, while an unknown colon key is dropped.
+    [Test]
+    public void Read_SkipUnmappedColonKeyIntoALeaf_StaysInvalidColonKey()
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<Counter>("""{"Count:zz":1}""", "a.jsonc", _plainSettings).UnwrapErr()).Errors.Single();
+        var counter = OptionsReader.Read<Counter>("""{"zz:a":1,"Count":1}""", "a.jsonc", _plainSettings).Unwrap();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.InvalidColonKey, "[\"Count:zz\"]")));
+            Assert.That(counter.Count, Is.EqualTo(1));
+        }
+    }
+
+    // $schema keeps its check for a string when unknown keys are dropped.
+    [Test]
+    public void Read_SkipUnmappedSchemaKeyNotAString_ReturnsTypeMismatch()
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<Counter>("""{"$schema":1}""", "a.jsonc", _plainSettings).UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.TypeMismatch, "$schema")));
+    }
+
+    // An unknown key is refused or dropped under each handling of the options and of the type, as System.Text.Json does.
+    [TestCase(JsonUnmappedMemberHandling.Skip, """{"Count":1,"zz":1}""")]
+    [TestCase(JsonUnmappedMemberHandling.Disallow, """{"Count":1,"zz":1}""")]
+    [TestCase(JsonUnmappedMemberHandling.Skip, """{"Closed":{"zz":1}}""")]
+    [TestCase(JsonUnmappedMemberHandling.Disallow, """{"Count":1,"Loose":{"zz":1}}""")]
+    public void Read_UnknownKeyUnderEachHandling_MatchesSystemTextJson(JsonUnmappedMemberHandling handling, string json)
+    {
+        OptionsReaderSettings settings = new(new JsonSerializerOptions { UnmappedMemberHandling = handling });
+
+        bool readerAccepts = OptionsReader.Read<Handled>(json, "a.jsonc", settings).IsOk;
+        bool serializerAccepts = Deserializes<Handled>(json, settings.Json);
+
+        Assert.That(readerAccepts, Is.EqualTo(serializerAccepts));
+    }
+
+    // A key matches its member in any letter case under the any-case options. Under the preset it only matches exactly.
+    [Test]
+    public void Read_CaseInsensitiveKeyInAnotherCase_BindsTheMember()
+    {
+        var counter = OptionsReader.Read<Counter>("""{"COUNT":1}""", "a.jsonc", OptionsProfiles.AnyCase.Settings).Unwrap();
+        var error = ((OptionsErrors)OptionsReader.Read<Counter>("""{"COUNT":1}""", "a.jsonc").UnwrapErr()).Errors.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(counter.Count, Is.EqualTo(1));
+            Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.UnknownKey, "COUNT")));
+        }
+    }
+
+    // The keys of a dictionary stay exact when member keys match in any letter case, as System.Text.Json reads them.
+    [Test]
+    public void Read_CaseInsensitiveDictionaryKeys_StayExact()
+    {
+        const string Json = """{"names":{"a":"x","A":"y"}}""";
+
+        var labels = OptionsReader.Read<Labels>(Json, "a.jsonc", OptionsProfiles.AnyCase.Settings).Unwrap();
+        var expected = JsonSerializer.Deserialize<Labels>(Json, OptionsProfiles.AnyCase.Settings.Json)!;
+
+        Assert.That(labels.Names, Is.EqualTo(expected.Names).And.Count.EqualTo(2));
+    }
+
+    // A key outside ASCII matches in another letter case exactly when System.Text.Json matches it, on every framework.
+    [TestCase("ÉCOLE")]
+    [TestCase("éCOLE")]
+    [TestCase("ſIZE")]
+    [TestCase("SıZE")]
+    public void Read_CaseInsensitiveKeyOutsideAscii_MatchesAsSystemTextJson(string key)
+    {
+        var json = OptionsProfiles.AnyCase.Settings.Json;
+        string document = "{" + JsonSerializer.Serialize(key) + ":1}";
+        JsonSerializerOptions strict = new(json) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+
+        bool readerAccepts = OptionsReader.Read<Accented>(document, "a.jsonc", OptionsProfiles.AnyCase.Settings).IsOk;
+
+        Assert.That(readerAccepts, Is.EqualTo(Deserializes<Accented>(document, strict)));
+    }
+
+    // Layers merge a member whose key each layer writes in another letter case. The later layer wins.
+    [Test]
+    public void Read_CaseInsensitiveLayers_MergeAcrossCases()
+    {
+        var counter = OptionsReader.Read<Counter>(
+            OptionsProfiles.AnyCase.Settings,
+            OptionsSource.Json("""{"count":1}""", "a.jsonc"),
+            OptionsSource.Json("""{"COUNT":2}""", "b.jsonc")).Unwrap();
+
+        Assert.That(counter.Count, Is.EqualTo(2));
+    }
+
+    // A key in another letter case sets the decider of [RequiredWhen], whose message prints the key of the member.
+    [Test]
+    public void Read_CaseInsensitiveRequiredWhenDecider_FiresForAnyCaseOfTheKey()
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<Widget>("""{"size":1,"output":{"KIND":"file"}}""", "a.jsonc", OptionsProfiles.AnyCase.Settings)
+            .UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Path, error.Message), Is.EqualTo(("output.path", "'output.path' is required when 'output.kind' is \"file\".")));
     }
 
     // A read-only instance such as the default options of System.Text.Json is copied, not refused.
@@ -252,16 +374,98 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(targets.Names, Is.EqualTo(["b"]));
     }
 
-    // Keys that only differ in letter case stay 2 members, because the reader matches keys exactly.
+    // System.Text.Json refuses 2 keys that only differ in letter case when keys match in any letter case.
     [Test]
-    public void Read_PropertyNameCaseInsensitive_KeepsKeysThatDifferInCaseApart()
+    public void Get_CaseInsensitiveKeysThatDifferOnlyInCase_ThrowsTheSerializersRefusal()
     {
-        JsonSerializerOptions json = new(OptionsReaderSettings.Default.Json) { PropertyNameCaseInsensitive = true };
-        OptionsReaderSettings settings = new(json);
+        var cased = OptionsReader.Read<Cased>("""{"size":1,"SIZE":2}""", "a.jsonc").Unwrap();
 
-        var cased = OptionsReader.Read<Cased>("""{"size":1,"SIZE":2}""", "a.jsonc", settings).Unwrap();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((cased.Size, cased.Loud), Is.EqualTo((1, 2)));
+            Assert.That(
+                () => RootContract.Get(typeof(Cased), OptionsProfiles.AnyCase.Settings),
+                Throws.InvalidOperationException.With.Message.StartsWith("Cased: System.Text.Json can't read the type.")
+                    .And.Message.Contains("collides with another property"));
+        }
+    }
 
-        Assert.That((cased.Size, cased.Loud), Is.EqualTo((1, 2)));
+    // The reader stops at the MaxDepth of the settings, like System.Text.Json does.
+    [TestCase(1)]
+    [TestCase(3)]
+    [TestCase(0)]
+    [TestCase(300)]
+    public void Read_MaxDepthOfTheSettings_StopsWhereSystemTextJsonStops(int maxDepth)
+    {
+        int levels = maxDepth == 0 ? 64 : maxDepth;
+        OptionsReaderSettings settings = new(new JsonSerializerOptions(OptionsReaderSettings.Default.Json) { MaxDepth = maxDepth });
+
+        string fits = Nested(levels);
+        string tooDeep = Nested(levels + 1);
+        var errors = ((OptionsErrors)OptionsReader.Read<Untyped>(tooDeep, "a.jsonc", settings).UnwrapErr()).Errors;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OptionsReader.Read<Untyped>(fits, "a.jsonc", settings).IsOk, Is.EqualTo(Deserializes<Untyped>(fits, settings.Json)).And.True);
+            Assert.That(Deserializes<Untyped>(tooDeep, settings.Json), Is.False);
+            Assert.That(errors.Select(static error => error.Kind), Is.EqualTo([OptionsErrorKind.TooDeep]));
+            Assert.That(errors[0].Message, Does.Contain($"deeper than {levels} levels"));
+        }
+    }
+
+    // A MaxDepth above the 256 levels the readers always allow still parses 1 level past it, so the error has its position.
+    [Test]
+    public void Read_MaxDepthAboveTheReaderMinimum_ReportsTooDeepWithItsPosition()
+    {
+        OptionsReaderSettings settings = new(new JsonSerializerOptions(OptionsReaderSettings.Default.Json) { MaxDepth = 300 });
+
+        var error = ((OptionsErrors)OptionsReader.Read<Untyped>(Nested(301), "a.jsonc", settings).UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Kind, error.Line, error.Column), Is.EqualTo((OptionsErrorKind.TooDeep, (int?)1, (int?)309)));
+    }
+
+    // A refused comment in front of text that nests too deep is the syntax error of the comment.
+    [Test]
+    public void Read_CommentBeforeDeepNestingUnderDisallow_ReturnsSyntax()
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<Untyped>("/* c */" + Nested(5000), "a.jsonc", OptionsProfiles.Strict.Settings)
+            .UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Kind, error.Line, error.Column), Is.EqualTo((OptionsErrorKind.Syntax, (int?)1, (int?)1)));
+    }
+
+    // Comments and trailing commas read or fail like System.Text.Json reads them with the same options.
+    [TestCase(JsonCommentHandling.Skip, true, "{\"Count\":1, // c\n}", true)]
+    [TestCase(JsonCommentHandling.Skip, false, "{\"Count\":1 // c\n}", true)]
+    [TestCase(JsonCommentHandling.Skip, false, "{\"Count\":1,}", false)]
+    [TestCase(JsonCommentHandling.Disallow, true, "{\"Count\":1,}", true)]
+    [TestCase(JsonCommentHandling.Disallow, true, "{\"Count\":1 /* c */}", false)]
+    [TestCase(JsonCommentHandling.Disallow, false, "{\"Count\":1}", true)]
+    public void Read_CommentAndCommaSettings_MatchSystemTextJson(JsonCommentHandling comments, bool trailingCommas, string json, bool reads)
+    {
+        OptionsReaderSettings settings = new(new JsonSerializerOptions { ReadCommentHandling = comments, AllowTrailingCommas = trailingCommas });
+
+        var result = OptionsReader.Read<Counter>(json, "a.jsonc", settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.IsOk, Is.EqualTo(Deserializes<Counter>(json, settings.Json)).And.EqualTo(reads));
+
+            if (!reads)
+            {
+                var error = ((OptionsErrors)result.UnwrapErr()).Errors.Single();
+                Assert.That((error.Kind, error.Line), Is.EqualTo((OptionsErrorKind.Syntax, (int?)1)));
+            }
+        }
+    }
+
+    // JsonSerializerOptions throws for JsonCommentHandling.Allow on every framework, so the settings only get Skip or Disallow.
+    [Test]
+    public void JsonSerializerOptions_ReadCommentHandlingAllow_Throws()
+    {
+        Assert.That(
+            () => new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Allow },
+            Throws.TypeOf<ArgumentOutOfRangeException>());
     }
 
     // A null JsonSerializerOptions throws an ArgumentNullException for `json`.
@@ -373,6 +577,25 @@ public class OptionsReaderSettingsJsonTests
         return Assert.Throws<ArgumentNullException>(code).ParamName;
     }
 
+    private static bool Deserializes<T>(string json, JsonSerializerOptions options)
+    {
+        try
+        {
+            _ = JsonSerializer.Deserialize<T>(json, options);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    // Returns a document that nests that many levels, counting the root object.
+    private static string Nested(int levels)
+    {
+        return "{\"value\":" + new string('[', levels - 1) + "1" + new string(']', levels - 1) + "}";
+    }
+
     private static void RenameCount(JsonTypeInfo typeInfo)
     {
         if (typeInfo.Type == typeof(Counter))
@@ -474,6 +697,45 @@ file sealed class Cased
     public int Loud { get; set; }
 
     public int Size { get; set; }
+}
+
+file sealed class Accented
+{
+    [JsonPropertyName("école")]
+    public int? School { get; set; }
+
+    public int? Size { get; set; }
+}
+
+file sealed class Deep
+{
+    public int Count { get; set; }
+
+    public Counted Inner { get; set; } = new();
+
+    public List<Counted> Items { get; set; } = [];
+
+    public Dictionary<string, Counted> ByName { get; set; } = [];
+}
+
+file sealed class Counted
+{
+    public int Count { get; set; }
+}
+
+file sealed class Handled
+{
+    public int Count { get; set; }
+
+    public Closed Closed { get; set; } = new();
+
+    public Loose Loose { get; set; } = new();
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+file sealed class Loose
+{
+    public int B { get; set; }
 }
 
 file sealed class Coded

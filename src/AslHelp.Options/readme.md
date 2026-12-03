@@ -42,11 +42,11 @@ public sealed class Output
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind", OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
     public string? Path { get; set; }
 }
 
-[RequiredAnyOf("hash", "size")]
+[RequiredAnyOf(nameof(Hash), nameof(Size))]
 public sealed class Target
 {
     [RegularExpression("[0-9a-fA-F]{64}")]
@@ -108,6 +108,17 @@ static readonly OptionsReaderSettings ReaderSettings = new(new JsonSerializerOpt
 var result = OptionsReader.Read<Settings>(File.ReadAllText(path), path, ReaderSettings);
 var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
 ```
+
+| Option | Effect |
+|---|---|
+| `PropertyNamingPolicy` | The key of each member. |
+| `PropertyNameCaseInsensitive` | Keys of members match in any letter case. Dictionary keys and `$schema` stay exact. |
+| `UnmappedMemberHandling` | `Skip` drops a key that isn't an option, unless its type is marked `Disallow`. |
+| `MaxDepth` | How deep a value can nest. 0 means 64. |
+| `ReadCommentHandling`, `AllowTrailingCommas` | Comments and trailing commas in a document. |
+| `IncludeFields` | Public fields are options too. |
+| `RespectRequiredConstructorParameters` | A constructor parameter without a default is required. |
+| `Converters`, `TypeInfoResolver` | A type with a converter is read as 1 value. A resolver changes the members. |
 
 ### Layered sources
 

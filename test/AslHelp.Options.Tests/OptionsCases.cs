@@ -14,6 +14,101 @@ public static class OptionsCases
 {
     public static IEnumerable<OptionsCase> All => Scalars.Concat(Members).Concat(Collections).Concat(Choices).Concat(ColonKeys).Concat(Rules);
 
+    /// <summary>
+    ///     Gets every case with a declared expectation.
+    /// </summary>
+    public static IEnumerable<OptionsCase> Declared => All.Concat(Profiled);
+
+    /// <summary>
+    ///     Gets the cases written for 1 profile, in the keys of that profile.
+    /// </summary>
+    public static IEnumerable<OptionsCase> Profiled
+    => [
+        Ok<Widget>("AnyCase_KeyInUpperCase_Binds", """{"SIZE":1}""", static w => w.Size == 1).In(OptionsProfiles.AnyCase),
+        Ok<Widget>(
+            "AnyCase_SectionInAnotherCase_Binds",
+            """{"Size":1,"Output":{"KIND":"file","Path":"p"}}""",
+            static w => w.Output is { Kind: OutputKind.File, Path: "p" }).In(OptionsProfiles.AnyCase),
+        Ok<Widget>(
+            "AnyCase_ColonKeyInAnotherCase_Binds",
+            """{"size":1,"OUTPUT:Kind":"file","output:PATH":"p"}""",
+            static w => w.Output is { Kind: OutputKind.File, Path: "p" }).In(OptionsProfiles.AnyCase),
+        Fail<Widget>("AnyCase_SameKeyIn2Cases_IsADuplicate", """{"size":1,"SIZE":2}""", 1, (DuplicateKey, "size")).In(OptionsProfiles.AnyCase),
+        Fail<Widget>("AnyCase_ValueError_HasThePathOfTheMember", """{"SIZE":"x"}""", (InvalidNumber, "size")).In(OptionsProfiles.AnyCase),
+        Ok<Lists>(
+            "AnyCase_DictionaryKeys_StayExact",
+            """{"counts":{"a":1,"A":2}}""",
+            static l => l.Counts.Count == 2).In(OptionsProfiles.AnyCase),
+        Fail<Widget>("AnyCase_SchemaKey_StaysExact", """{"$SCHEMA":"x","size":1}""", (UnknownKey, "$SCHEMA")).In(OptionsProfiles.AnyCase),
+        Fail<Widget>(
+            "AnyCase_RequiredWhenDeciderInAnotherCase_RequiresTheMember",
+            """{"size":1,"output":{"KIND":"file"}}""",
+            (MissingRequired, "output.path")).In(OptionsProfiles.AnyCase),
+        Ok<Widget>(
+            "AnyCase_RequiredWhenBothInAnotherCase_Binds",
+            """{"size":1,"output":{"KIND":"file","PATH":"p"}}""",
+            static w => w.Output.Path == "p").In(OptionsProfiles.AnyCase),
+        Fail<Widget>("AnyCase_UnknownKey_IsRefused", """{"size":1,"SISE":1}""", (UnknownKey, "SISE")).In(OptionsProfiles.AnyCase),
+        Ok<Open>(
+            "AnyCase_ExtensionDataKeys_KeepTheirCase",
+            """{"zz":1,"Zz":2}""",
+            static o => o.Rest.ContainsKey("zz") && o.Rest.ContainsKey("Zz")).In(OptionsProfiles.AnyCase),
+        Ok<Widget>(
+            "AnyCase_RequiredAnyOfInAnotherCase_Binds",
+            """{"size":1,"versions":[{"VERSION":"1","MEMORYSIZE":2}]}""",
+            static w => w.Versions[0].MemorySize == 2).In(OptionsProfiles.AnyCase),
+        Fail<Widget>(
+            "AnyCase_SectionBothWaysIn2Cases_IsAConflict",
+            """{"size":1,"OUTPUT":{},"output:kind":"file"}""",
+            (ColonKeyConflict, "output")).In(OptionsProfiles.AnyCase),
+        Ok<Shapes>("AnyCase_RenamedKeyInAnotherCase_Binds", """{"RENAMED-KEY":1}""", static s => s.Renamed == 1).In(OptionsProfiles.AnyCase),
+        Fail<Widget>("AnyCase_KeyWithATrailingLineFeed_IsUnknown", """{"size":1,"size\n":1}""", 10, (UnknownKey, "[\"size\\n\"]"))
+            .In(OptionsProfiles.AnyCase),
+        Ok<Widget>("Stj_UnknownRootKey_IsDropped", """{"Size":1,"zz":1}""", static w => w.Size == 1).In(OptionsProfiles.Stj),
+        Ok<Widget>("Stj_UnknownKeyInASection_IsDropped", """{"Size":1,"Output":{"zz":1}}""", static w => w.Size == 1).In(OptionsProfiles.Stj),
+        Ok<Widget>(
+            "Stj_UnknownKeyInAListItemAndADictionaryValue_IsDropped",
+            """{"Size":1,"Versions":[{"Version":"1","MemorySize":1,"zz":1}],"Named":{"a":{"Version":"1","Hash":null,"MemorySize":1,"zz":2}}}""",
+            static w => w.Versions[0].MemorySize == 1 && w.Named["a"].MemorySize == 1).In(OptionsProfiles.Stj),
+        Ok<Widget>("Stj_UnknownColonKey_IsDropped", """{"Size":1,"zz:a":1}""", static w => w.Size == 1).In(OptionsProfiles.Stj),
+        Fail<Widget>("Stj_ColonKeyIntoALeaf_StaysInvalid", """{"Size":1,"Size:zz":1}""", (InvalidColonKey, "[\"Size:zz\"]")).In(OptionsProfiles.Stj),
+        Fail<Widget>("Stj_SchemaKeyNotAString_IsATypeMismatch", """{"$schema":1,"Size":1}""", (TypeMismatch, "$schema")).In(OptionsProfiles.Stj),
+        Fail<Widget>("Stj_Comment_IsSyntax", """{"Size":1 /* c */}""", (Syntax, "")).In(OptionsProfiles.Stj),
+        Fail<Widget>("Stj_TrailingComma_IsSyntax", """{"Size":1,}""", (Syntax, "")).In(OptionsProfiles.Stj),
+        Fail<Widget>("Stj_CamelCaseKey_IsDropped", """{"size":1}""", (MissingRequired, "Size")).In(OptionsProfiles.Stj),
+        Fail<Guarded>("Stj_TypeMarkedDisallow_RefusesAnUnknownKey", """{"A":1,"Closed":{"B":1,"zz":1}}""", (UnknownKey, "Closed.zz"))
+            .In(OptionsProfiles.Stj),
+        Fail<Widget>("Stj_DuplicateKey_StaysAnError", """{"Size":1,"Size":2}""", 1, (DuplicateKey, "Size")).In(OptionsProfiles.Stj),
+        Ok<Rec>("Stj_ConstructorParameterMissing_TakesItsDefault", """{"B":"x"}""", static r => r is { A: 0, B: "x" }).In(OptionsProfiles.Stj),
+        Fail<Scalars>("Strict_Comment_IsSyntax", "// c\n{\"I32\":1}", (Syntax, "")).In(OptionsProfiles.Strict),
+        Fail<Scalars>("Strict_UnknownKey_IsRefused", """{"I32":1,"zz":1}""", (UnknownKey, "zz")).In(OptionsProfiles.Strict),
+        Fail<Scalars>("Strict_CamelCaseKey_IsUnknown", """{"i32":1}""", (UnknownKey, "i32")).In(OptionsProfiles.Strict),
+        Ok<Scalars>(
+            "Snake_Keys_BindTheMembers",
+            """{"i32_nullable":1,"native_unsigned":"0x1"}""",
+            static s => s.I32Nullable == 1 && s.NativeUnsigned == 1).In(OptionsProfiles.Snake),
+        Ok<Widget>(
+            "Snake_KeyInAListItem_Binds",
+            """{"size":1,"versions":[{"version":"1","memory_size":1}]}""",
+            static w => w.Versions[0].MemorySize == 1).In(OptionsProfiles.Snake),
+        Fail<Scalars>("Snake_CamelCaseKey_IsUnknown", """{"i32Nullable":1}""", (UnknownKey, "i32Nullable")).In(OptionsProfiles.Snake),
+        Fail<Widget>("Snake_RequiredAnyOfNotSet_IsMissingRequired", """{"size":1,"versions":[{"version":"1"}]}""", (MissingRequired, "versions[0]"))
+            .In(OptionsProfiles.Snake),
+    ];
+
+    /// <summary>
+    ///     Returns the cases a profile runs. These are the cases of the default profile with renamed keys, plus the
+    ///     cases written for the profile.
+    /// </summary>
+    public static IEnumerable<OptionsCase> For(OptionsProfile profile)
+    {
+        var renamed = profile == OptionsProfiles.Default
+            ? All
+            : All.Select(@case => @case with { Json = CorpusKeys.Rename(@case.Json, @case.Type, OptionsReaderSettings.Default, profile.Settings) });
+
+        return renamed.Concat(Profiled.Where(@case => @case.Profiles.Contains(profile)));
+    }
+
     public static IEnumerable<OptionsCase> Scalars
     => [
         Ok<Scalars>("Int_Number", """{"i32":64}""", static s => s.I32 == 64),

@@ -8,6 +8,7 @@ namespace AslHelp.Options.Contracts;
 /// </summary>
 internal sealed class MemberContract(
     string key,
+    string memberName,
     string label,
     JsonPropertyInfo property,
     TypeContract type,
@@ -53,6 +54,12 @@ internal sealed class MemberContract(
     ///     The type and member name for the message of a contract error, such as <c>Widget.Size</c>.
     /// </summary>
     public string Label { get; } = label;
+
+    /// <summary>
+    ///     The C# name of the member, such as <c>Size</c>, which <see cref="RequiredWhenAttribute"/> and
+    ///     <see cref="RequiredAnyOfAttribute"/> point at.
+    /// </summary>
+    public string MemberName { get; } = memberName;
 
     public JsonPropertyInfo Property { get; } = property;
 

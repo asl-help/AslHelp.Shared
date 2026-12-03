@@ -18,19 +18,11 @@ namespace AslHelp.Options;
 /// </remarks>
 public sealed class OptionsReaderSettings
 {
-    /// <summary>
-    ///     The deepest a value can nest, which the pass checks and the bind allows.
-    /// </summary>
-    internal const int MaxDepth = 64;
+    // System.Text.Json reads a MaxDepth of 0 as this depth.
+    private const int DefaultMaxDepth = 64;
 
-    /// <summary>
-    ///     The deepest JSON text can nest for the readers that parse it, well above <see cref="MaxDepth"/>.
-    /// </summary>
-    /// <remarks>
-    ///     Parsing takes time that grows with the square of the depth, so text past this depth fails right away and the
-    ///     read reports it as nested too deep, instead of taking minutes for a small file of brackets.
-    /// </remarks>
-    internal const int ReaderMaxDepth = 256;
+    // The readers that parse JSON text always allow this depth.
+    private const int MinReaderMaxDepth = 256;
 
     // Resolves the kind of a type with a plain resolver, because the modifier runs while the bind options are built.
     private static readonly JsonSerializerOptions _kindOptions = new() { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
@@ -53,21 +45,27 @@ public sealed class OptionsReaderSettings
     ///     <para>
     ///         The reader and the exporter use <see cref="JsonSerializerOptions.Converters"/>,
     ///         <see cref="JsonSerializerOptions.TypeInfoResolver"/>, <see cref="JsonSerializerOptions.PropertyNamingPolicy"/>,
-    ///         <see cref="JsonSerializerOptions.IncludeFields"/> and
-    ///         <see cref="JsonSerializerOptions.RespectRequiredConstructorParameters"/>. A type with a converter in the
-    ///         options is read as 1 value, like a type with a <see cref="JsonConverterAttribute"/>. Every other option
-    ///         reaches the metadata and the bind of System.Text.Json unchanged.
+    ///         <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>, <see cref="JsonSerializerOptions.IncludeFields"/>,
+    ///         <see cref="JsonSerializerOptions.RespectRequiredConstructorParameters"/>,
+    ///         <see cref="JsonSerializerOptions.UnmappedMemberHandling"/>, <see cref="JsonSerializerOptions.MaxDepth"/>,
+    ///         <see cref="JsonSerializerOptions.ReadCommentHandling"/> and <see cref="JsonSerializerOptions.AllowTrailingCommas"/>.
+    ///         A type with a converter in the options is read as 1 value, like a type with a
+    ///         <see cref="JsonConverterAttribute"/>. Every other option reaches the metadata and the bind of
+    ///         System.Text.Json unchanged.
     ///     </para>
     ///     <para>
-    ///         The reader ignores <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>,
-    ///         <see cref="JsonSerializerOptions.UnmappedMemberHandling"/>, <see cref="JsonSerializerOptions.MaxDepth"/>,
-    ///         <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>,
-    ///         <see cref="JsonSerializerOptions.RespectNullableAnnotations"/>,
-    ///         <see cref="JsonSerializerOptions.PreferredObjectCreationHandling"/>,
-    ///         <see cref="JsonSerializerOptions.ReadCommentHandling"/> and
-    ///         <see cref="JsonSerializerOptions.AllowTrailingCommas"/>. It always matches keys exactly, refuses unknown
-    ///         and repeated keys, refuses null for a member that isn't nullable, replaces the value of a member with a
-    ///         setter, stops at a depth of 64 and reads comments and trailing commas.
+    ///         Keys of members match in any letter case when <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>
+    ///         is on, as System.Text.Json matches them. Dictionary keys, the keys of a <see cref="JsonExtensionDataAttribute"/>
+    ///         member and <c>$schema</c> stay exact. A <see cref="JsonSerializerOptions.MaxDepth"/> of 0 means 64. A value
+    ///         that nests deeper than the stack of the thread allows is nested too deep, whatever the
+    ///         <see cref="JsonSerializerOptions.MaxDepth"/>. <see cref="JsonSerializerOptions"/> refuses
+    ///         <see cref="JsonCommentHandling.Allow"/>. The reader either skips comments or refuses them.
+    ///     </para>
+    ///     <para>
+    ///         The reader ignores <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>,
+    ///         <see cref="JsonSerializerOptions.RespectNullableAnnotations"/> and
+    ///         <see cref="JsonSerializerOptions.PreferredObjectCreationHandling"/>. It always refuses repeated keys,
+    ///         refuses null for a member that isn't nullable and replaces the value of a member with a setter.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
@@ -99,20 +97,38 @@ public sealed class OptionsReaderSettings
 
         // Allows repeated keys at the bind, because the checker reports them itself. That way a key of the document
         // replaces the entry a getter-only dictionary starts with, as a later source replaces an entry of an earlier one.
-        // Matches keys exactly and replaces settable members, because the checker writes exact keys and checks a
-        // settable member as replaced.
+        // Replaces settable members, because the checker checks a settable member as replaced. Keeps the key case of
+        // Json, so System.Text.Json refuses 2 keys that only differ in case when it builds the metadata.
         BindOptions = new(Json)
         {
             AllowDuplicateProperties = true,
-            MaxDepth = MaxDepth,
             PreferredObjectCreationHandling = JsonObjectCreationHandling.Replace,
-            PropertyNameCaseInsensitive = false,
             TypeInfoResolver = Json.TypeInfoResolver.WithAddedModifier(PopulateGetterOnlyMembers),
         };
 
         BindOptions.Converters.Add(new NativeIntegerConverter());
         BindOptions.Converters.Add(new NativeUnsignedIntegerConverter());
         BindOptions.MakeReadOnly();
+
+        // Uses the comparer System.Text.Json builds its property cache with in JsonTypeInfo.ConfigureProperties.
+        KeyComparer = Json.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        MaxDepth = Json.MaxDepth == 0 ? DefaultMaxDepth : Json.MaxDepth;
+        // Keeps the depth below int.MaxValue because TextChecks.FindTooDeep reads 1 level past it. A MaxDepth of
+        // int.MaxValue is valid for System.Text.Json.
+        ReaderMaxDepth = (int)Math.Min(Math.Max(MinReaderMaxDepth, MaxDepth + 1L), int.MaxValue - 1);
+        ReaderOptions = new()
+        {
+            AllowTrailingCommas = Json.AllowTrailingCommas,
+            CommentHandling = Json.ReadCommentHandling,
+            MaxDepth = ReaderMaxDepth,
+        };
+        DocumentOptions = new()
+        {
+            AllowDuplicateProperties = true,
+            AllowTrailingCommas = Json.AllowTrailingCommas,
+            CommentHandling = Json.ReadCommentHandling,
+            MaxDepth = ReaderMaxDepth,
+        };
     }
 
     /// <summary>
@@ -155,9 +171,8 @@ public sealed class OptionsReaderSettings
     public TimeSpan RegexMatchTimeout { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    ///     Gets the options that bind the checked document. They copy <see cref="Json"/>, allow repeated keys, match
-    ///     keys exactly, replace the value of a settable member, stop at <see cref="MaxDepth"/>, convert native integers
-    ///     and populate getter-only members.
+    ///     Gets the options that bind the checked document. They copy <see cref="Json"/>, allow repeated keys, replace
+    ///     the value of a settable member, convert native integers and populate getter-only members.
     /// </summary>
     internal JsonSerializerOptions BindOptions { get; }
 
@@ -172,9 +187,44 @@ public sealed class OptionsReaderSettings
     internal ConcurrentDictionary<Type, RootContract> Contracts { get; } = new();
 
     /// <summary>
+    ///     Gets the options that parse a document. They use the comments and trailing commas of <see cref="Json"/>, allow
+    ///     repeated keys and stop at <see cref="ReaderMaxDepth"/>.
+    /// </summary>
+    internal JsonDocumentOptions DocumentOptions { get; }
+
+    /// <summary>
+    ///     Gets the comparer of the keys of members, which ignores the letter case when
+    ///     <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/> is on.
+    /// </summary>
+    internal StringComparer KeyComparer { get; }
+
+    /// <summary>
+    ///     Gets the deepest a value can nest, which the pass checks and the bind allows. It's
+    ///     <see cref="JsonSerializerOptions.MaxDepth"/>, with 0 read as 64.
+    /// </summary>
+    internal int MaxDepth { get; }
+
+    /// <summary>
     ///     Gets the contract of each list of types of a read of several types, built on first use.
     /// </summary>
     internal ConcurrentDictionary<TypeList, RootContract> PartContracts { get; } = new();
+
+    /// <summary>
+    ///     Gets the deepest JSON text can nest for the readers that parse it, which is the larger of 256 and 1 more than
+    ///     <see cref="MaxDepth"/>, up to 1 less than <see cref="int.MaxValue"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Text up to 1 level past <see cref="MaxDepth"/> parses. That lets the pass report the first value that's too
+    ///     deep with its position. Text past this depth fails right away as nested too deep, because parsing time grows
+    ///     with the square of the depth.
+    /// </remarks>
+    internal int ReaderMaxDepth { get; }
+
+    /// <summary>
+    ///     Gets the options that read JSON text token by token, with the comments, trailing commas and depth of
+    ///     <see cref="DocumentOptions"/>.
+    /// </summary>
+    internal JsonReaderOptions ReaderOptions { get; }
 
     // Starts from the strict preset of System.Text.Json, which refuses unknown and repeated keys and null for a member
     // that isn't nullable.

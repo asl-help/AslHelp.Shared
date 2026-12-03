@@ -13,12 +13,6 @@ namespace AslHelp.Options.Reading;
 /// </remarks>
 internal static class TextChecks
 {
-    private static readonly JsonReaderOptions _readerOptions = new()
-    {
-        AllowTrailingCommas = true,
-        CommentHandling = JsonCommentHandling.Skip,
-        MaxDepth = OptionsReaderSettings.ReaderMaxDepth,
-    };
 
     /// <summary>
     ///     Returns the offset of the first byte that doesn't belong to a well-formed UTF-8 sequence, or -1.
@@ -104,9 +98,11 @@ internal static class TextChecks
     /// <summary>
     ///     Returns the start and path of each string or key that escapes an unpaired surrogate, or none.
     /// </summary>
+    /// <param name="utf8">The text, which has to be valid JSON.</param>
     /// <remarks>
-    ///     The text has to be valid JSON. The path of a key that can't be decoded is the path of its object, and so
-    ///     is the path of every value under it.
+    ///     A key that can't be decoded gets the path of its object. So does every value under it. The text is read with
+    ///     comments, trailing commas and any depth, because it parsed already and the element of a caller may come from
+    ///     other options than the settings.
     /// </remarks>
     public static List<(int Offset, OptionsPath Path)>? FindUnpairedSurrogates(ReadOnlySpan<byte> utf8)
     {
@@ -119,7 +115,12 @@ internal static class TextChecks
         List<(int Offset, OptionsPath Path)>? found = null;
         Stack<(OptionsPath Path, bool IsArray, int NextIndex)> containers = [];
         var path = OptionsPath.Document;
-        Utf8JsonReader reader = new(utf8, _readerOptions);
+        Utf8JsonReader reader = new(utf8, new JsonReaderOptions
+        {
+            AllowTrailingCommas = true,
+            CommentHandling = JsonCommentHandling.Skip,
+            MaxDepth = int.MaxValue,
+        });
 
         while (reader.Read())
         {
@@ -178,19 +179,24 @@ internal static class TextChecks
     ///     <see cref="OptionsReaderSettings.MaxDepth"/> levels, when the text nests past <paramref name="limit"/> levels
     ///     before its first syntax error; otherwise, <see langword="null"/>.
     /// </summary>
+    /// <param name="utf8">The text.</param>
+    /// <param name="settings">The settings, whose comments and trailing commas the text is read with.</param>
+    /// <param name="limit">The depth the text failed to parse at.</param>
     /// <remarks>
     ///     A parser with <paramref name="limit"/> as its maximum depth fails for such text, and the result separates
-    ///     that failure from a syntax error. The path is the one the pass reports for a document that nests too deep.
-    ///     The reader stops at the limit, so the time stays linear in the length of the text.
+    ///     that failure from a syntax error. A comment or a trailing comma the settings refuse is a syntax error too.
+    ///     The path is the one the pass reports for a document that nests too deep. The reader stops at the limit, so
+    ///     the time stays linear in the length of the text.
     /// </remarks>
     public static (int Offset, OptionsPath Path)? FindTooDeep(
         ReadOnlySpan<byte> utf8,
+        OptionsReaderSettings settings,
         int limit)
     {
         (int Offset, OptionsPath Path)? first = null;
         Stack<(OptionsPath Path, bool IsArray, int NextIndex)> containers = [];
         var path = OptionsPath.Document;
-        Utf8JsonReader reader = new(utf8, _readerOptions with { MaxDepth = limit + 1 });
+        Utf8JsonReader reader = new(utf8, settings.ReaderOptions with { MaxDepth = limit + 1 });
 
         try
         {
@@ -223,7 +229,7 @@ internal static class TextChecks
                     continue;
                 }
 
-                if (containers.Count == OptionsReaderSettings.MaxDepth)
+                if (containers.Count == settings.MaxDepth)
                 {
                     first ??= ((int)reader.TokenStartIndex, path);
                 }

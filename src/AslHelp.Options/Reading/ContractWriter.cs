@@ -139,8 +139,8 @@ internal static class ContractWriter
         }
     }
 
-    // Writes a value at the depth of the object or list it's in. A section, list or dictionary past the depth limit is
-    // an error, which a collection that contains itself reaches too.
+    // Writes a value at the depth of the object or list it's in. A section, list or dictionary past the depth limit or
+    // past the stack of the thread is an error, which a collection that contains itself reaches too.
     private static void WriteValue(
         Utf8JsonWriter writer,
         object? value,
@@ -156,11 +156,11 @@ internal static class ContractWriter
             return;
         }
 
-        if (type is ObjectContract or CollectionContract && depth >= OptionsReaderSettings.MaxDepth)
+        if (type is ObjectContract or CollectionContract && (depth >= settings.MaxDepth || !ExecutionStack.IsSufficient()))
         {
             if (!errors.Exists(static error => error.Kind == OptionsErrorKind.TooDeep))
             {
-                errors.Add(OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth));
+                errors.Add(OptionsError.TooDeep(path.ToString(), Math.Min(depth, settings.MaxDepth)));
             }
 
             return;
@@ -263,7 +263,7 @@ internal static class ContractWriter
         OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
-        if (HasUnpairedSurrogate(value, depth: 0))
+        if (HasUnpairedSurrogate(value, depth: 0, settings))
         {
             errors.Add(OptionsError.Syntax(path.ToString(), SR.UnpairedSurrogate));
             return;
@@ -279,7 +279,7 @@ internal static class ContractWriter
         }
         catch (JsonException)
         {
-            errors.Add(OptionsError.TooDeep(path.ToString(), OptionsReaderSettings.MaxDepth));
+            errors.Add(OptionsError.TooDeep(path.ToString(), settings.MaxDepth));
             return;
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or InvalidOperationException)
@@ -292,12 +292,14 @@ internal static class ContractWriter
     }
 
     // Looks through the values a JSON value can be made of: strings, characters, elements, nodes and collections. It
-    // stops at the depth limit, where System.Text.Json throws anyway.
+    // stops at the depth limit, where System.Text.Json throws anyway. It also stops where the stack of the thread runs
+    // out, because a MaxDepth up to int.MaxValue doesn't bound the recursion.
     private static bool HasUnpairedSurrogate(
         object? value,
-        int depth)
+        int depth,
+        OptionsReaderSettings settings)
     {
-        if (depth > OptionsReaderSettings.MaxDepth)
+        if (depth > settings.MaxDepth || !ExecutionStack.IsSufficient())
         {
             return false;
         }
@@ -319,19 +321,20 @@ internal static class ContractWriter
             }
             case JsonValue node:
             {
-                return node.TryGetValue(out JsonElement element) ? HasUnpairedSurrogate(element, depth)
-                    : node.TryGetValue(out string? text) ? HasUnpairedSurrogate(text, depth)
+                return node.TryGetValue(out JsonElement element) ? HasUnpairedSurrogate(element, depth, settings)
+                    : node.TryGetValue(out string? text) ? HasUnpairedSurrogate(text, depth, settings)
                     : node.TryGetValue(out char character) && char.IsSurrogate(character);
             }
             case JsonObject node:
             {
-                return node.Any(property => TextChecks.HasUnpairedSurrogate(property.Key) || HasUnpairedSurrogate(property.Value, depth + 1));
+                return node.Any(property =>
+                    TextChecks.HasUnpairedSurrogate(property.Key) || HasUnpairedSurrogate(property.Value, depth + 1, settings));
             }
             case IDictionary dictionary:
             {
                 foreach (DictionaryEntry entry in dictionary)
                 {
-                    if (HasUnpairedSurrogate(entry.Key, depth + 1) || HasUnpairedSurrogate(entry.Value, depth + 1))
+                    if (HasUnpairedSurrogate(entry.Key, depth + 1, settings) || HasUnpairedSurrogate(entry.Value, depth + 1, settings))
                     {
                         return true;
                     }
@@ -343,7 +346,7 @@ internal static class ContractWriter
             {
                 foreach (object? item in items)
                 {
-                    if (HasUnpairedSurrogate(item, depth + 1))
+                    if (HasUnpairedSurrogate(item, depth + 1, settings))
                     {
                         return true;
                     }

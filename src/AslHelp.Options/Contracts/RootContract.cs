@@ -78,8 +78,8 @@ internal sealed class RootContract
     ///     <paramref name="types"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     A type has an invalid declaration, isn't an object, keeps or drops unknown keys, is listed twice, or has a
-    ///     root key another type has too.
+    ///     A type has an invalid declaration, isn't an object, has a <c>[JsonExtensionData]</c> member, is listed twice,
+    ///     or has a root key another type has too.
     /// </exception>
     public static RootContract Get(
         IReadOnlyList<Type> types,
@@ -130,7 +130,7 @@ internal sealed class RootContract
         OptionsReaderSettings settings)
     {
         List<RootContract> parts = [];
-        Dictionary<string, Type> owners = [with(StringComparer.Ordinal)];
+        Dictionary<string, Type> owners = [with(settings.KeyComparer)];
 
         foreach (var type in types)
         {
@@ -148,9 +148,10 @@ internal sealed class RootContract
                 throw new InvalidOperationException(SR.FormatContractPartNotAnObject(label));
             }
 
-            if (section.IsOpen)
+            // Refuses extension data because it would take the root keys of the other types.
+            if (section.KeepsUnknownKeys)
             {
-                throw new InvalidOperationException(SR.FormatContractPartOpen(label));
+                throw new InvalidOperationException(SR.FormatContractPartExtensionData(label));
             }
 
             foreach (var member in section.Members)
@@ -166,7 +167,7 @@ internal sealed class RootContract
             parts.Add(part);
         }
 
-        var combined = ObjectContract.Combine([.. parts.Select(static part => (ObjectContract)part.Root)]);
+        var combined = ObjectContract.Combine([.. parts.Select(static part => (ObjectContract)part.Root)], settings.KeyComparer);
         return new(typeof(object), combined, isNullable: false, typeInfo: null, parts);
     }
 }
