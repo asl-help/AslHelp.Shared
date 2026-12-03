@@ -1,0 +1,400 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "x",
+  "type": "object",
+  "description": "A widget.",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "level": {
+      "anyOf": [
+        {
+          "enum": [
+            "trace",
+            "debug",
+            "information",
+            "debug-game",
+            "info"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[dD][eE][bB][uU][gG]-[gG][aA][mM][eE]|[iI][nN][fF][oO])$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The lowest level to log."
+    },
+    "size": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Entry"
+      }
+    },
+    "named": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Entry"
+      }
+    },
+    "any": {},
+    "output:kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "console",
+            "file"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+        }
+      ],
+      "default": "console"
+    },
+    "output:path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "patternProperties": {
+    "^[lL][eE][vV][eE][lL]$": {
+      "$ref": "#/properties/level"
+    },
+    "^[sS][iI][zZ][eE]$": {
+      "$ref": "#/properties/size"
+    },
+    "^[oO][uU][tT][pP][uU][tT]$": {
+      "$ref": "#/properties/output"
+    },
+    "^[vV][eE][rR][sS][iI][oO][nN][sS]$": {
+      "$ref": "#/properties/versions"
+    },
+    "^[nN][aA][mM][eE][dD]$": {
+      "$ref": "#/properties/named"
+    },
+    "^[aA][nN][yY]$": {
+      "$ref": "#/properties/any"
+    },
+    "^[oO][uU][tT][pP][uU][tT]:[kK][iI][nN][dD]$": {
+      "$ref": "#/properties/output%3Akind"
+    },
+    "^[oO][uU][tT][pP][uU][tT]:[pP][aA][tT][hH]$": {
+      "$ref": "#/properties/output%3Apath"
+    },
+    "^[nN][aA][mM][eE][dD]:[\\s\\S]+$": {
+      "$ref": "#/$defs/Entry"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "not": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^[sS][iI][zZ][eE]$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "propertyNames": {
+            "not": {
+              "pattern": "^[oO][uU][tT][pP][uU][tT]$"
+            }
+          }
+        }
+      },
+      "then": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^[oO][uU][tT][pP][uU][tT]:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "propertyNames": {
+            "not": {
+              "pattern": "^[nN][aA][mM][eE][dD]$"
+            }
+          }
+        }
+      },
+      "then": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^[nN][aA][mM][eE][dD]:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "propertyNames": {
+            "not": {
+              "pattern": "^[oO][uU][tT][pP][uU][tT]:"
+            }
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "if": {
+              "patternProperties": {
+                "^[oO][uU][tT][pP][uU][tT]:[kK][iI][nN][dD]$": {
+                  "type": "string",
+                  "pattern": "^(?:[fF][iI][lL][eE])$"
+                }
+              },
+              "not": {
+                "propertyNames": {
+                  "not": {
+                    "pattern": "^[oO][uU][tT][pP][uU][tT]:[kK][iI][nN][dD]$"
+                  }
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "propertyNames": {
+                  "not": {
+                    "pattern": "^[oO][uU][tT][pP][uU][tT]:[pP][aA][tT][hH]$"
+                  }
+                }
+              },
+              "patternProperties": {
+                "^[oO][uU][tT][pP][uU][tT]:[pP][aA][tT][hH]$": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "Output": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "console",
+                "file"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+            }
+          ],
+          "default": "console"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "patternProperties": {
+        "^[kK][iI][nN][dD]$": {
+          "$ref": "#/$defs/Output/properties/kind"
+        },
+        "^[pP][aA][tT][hH]$": {
+          "$ref": "#/$defs/Output/properties/path"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "patternProperties": {
+              "^[kK][iI][nN][dD]$": {
+                "type": "string",
+                "pattern": "^(?:[fF][iI][lL][eE])$"
+              }
+            },
+            "not": {
+              "propertyNames": {
+                "not": {
+                  "pattern": "^[kK][iI][nN][dD]$"
+                }
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "propertyNames": {
+                "not": {
+                  "pattern": "^[pP][aA][tT][hH]$"
+                }
+              }
+            },
+            "patternProperties": {
+              "^[pP][aA][tT][hH]$": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "hash": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "pattern": "^(?:[0-9a-fA-F]{64})$"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memorySize": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^-?0x[0-9a-fA-F]+$"
+                    }
+                  ]
+                },
+                {
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "patternProperties": {
+        "^[hH][aA][sS][hH]$": {
+          "$ref": "#/$defs/Entry/properties/hash"
+        },
+        "^[mM][eE][mM][oO][rR][yY][sS][iI][zZ][eE]$": {
+          "$ref": "#/$defs/Entry/properties/memorySize"
+        },
+        "^[vV][eE][rR][sS][iI][oO][nN]$": {
+          "$ref": "#/$defs/Entry/properties/version"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "not": {
+            "propertyNames": {
+              "not": {
+                "pattern": "^[vV][eE][rR][sS][iI][oO][nN]$"
+              }
+            }
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "not": {
+                "propertyNames": {
+                  "not": {
+                    "pattern": "^[hH][aA][sS][hH]$"
+                  }
+                }
+              },
+              "patternProperties": {
+                "^[hH][aA][sS][hH]$": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "not": {
+                "propertyNames": {
+                  "not": {
+                    "pattern": "^[mM][eE][mM][oO][rR][yY][sS][iI][zZ][eE]$"
+                  }
+                }
+              },
+              "patternProperties": {
+                "^[mM][eE][mM][oO][rR][yY][sS][iI][zZ][eE]$": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

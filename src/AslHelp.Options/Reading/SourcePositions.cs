@@ -14,21 +14,21 @@ namespace AslHelp.Options.Reading;
 /// </remarks>
 internal static class SourcePositions
 {
-    private static readonly JsonReaderOptions _readerOptions = new()
-    {
-        AllowTrailingCommas = true,
-        CommentHandling = JsonCommentHandling.Skip,
-        MaxDepth = SerializerSettings.ReaderMaxDepth,
-    };
-
+    /// <summary>
+    ///     Returns the line and column of each place that the text has.
+    /// </summary>
+    /// <param name="utf8">The text of a source that parsed.</param>
+    /// <param name="wanted">The places to find.</param>
+    /// <param name="readerOptions">The options the text parsed with.</param>
     public static Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)> Find(
         ReadOnlySpan<byte> utf8,
-        IReadOnlyCollection<(SourcePlace Place, PlaceToken Token)> wanted)
+        IReadOnlyCollection<(SourcePlace Place, PlaceToken Token)> wanted,
+        JsonReaderOptions readerOptions)
     {
         Dictionary<(SourcePlace, PlaceToken), (int, int)> found = [];
         HashSet<(SourcePlace, PlaceToken)> remaining = [.. wanted];
 
-        Utf8JsonReader reader = new(utf8, _readerOptions);
+        Utf8JsonReader reader = new(utf8, readerOptions);
         LineCounter counter = new(utf8);
         Stack<(SourcePlace Place, int NextOrdinal)> containers = [];
         var pending = SourcePlace.Document;

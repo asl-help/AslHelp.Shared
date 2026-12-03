@@ -180,10 +180,27 @@ Unknown_WrongCase | MissingRequired | size | 1,1 | 'size' is required.
 Unknown_ComputedMember | UnknownKey | count | 1,2 | 'count' isn't an option. Options: section, numbers, map, preset.
 Unknown_GetterOnlyArray | UnknownKey | fixed | 1,2 | 'fixed' isn't an option. Options: section, numbers, map, preset.
 Unknown_ReplacedGetterOnly | UnknownKey | replaced | 1,2 | 'replaced' isn't an option. Options: section, numbers, map, preset.
-DuplicateKey_Root | DuplicateKey | size | 1,11 | 'size' is set twice.
-DuplicateKey_EscapedSpelling | DuplicateKey | size | 1,11 | 'size' is set twice.
-DuplicateKey_Nested | DuplicateKey | output.path | 1,46 | 'output.path' is set twice.
-DuplicateKey_InUntypedValue | DuplicateKey | any.a | 1,24 | 'any.a' is set twice.
+RepeatedKey_Root_TakesTheLast | ok
+RepeatedKey_EscapedSpelling_TakesTheLast | ok
+RepeatedKey_Nested_TakesTheLast | ok
+RepeatedKey_InUntypedValue_KeepsBoth | ok
+RepeatedKey_FirstInvalid_IsChecked | InvalidNumber | size | 1,9 | 'size' has the text "x", which isn't a "0x" hex string.
+RepeatedKey_LastInvalid_IsChecked | InvalidNumber | size | 1,18 | 'size' has the text "x", which isn't a "0x" hex string.
+RepeatedKey_BothInvalid_ReportsBothInOrder | InvalidNumber | size | 1,9 | 'size' has the text "x", which isn't a "0x" hex string.
+RepeatedKey_BothInvalid_ReportsBothInOrder | TypeMismatch | size | 1,20 | 'size' must be a whole number or a "0x" hex string, not a boolean.
+RepeatedSection_TakesTheLastWhole | ok
+RepeatedSection_FirstMissesARequiredMember_IsMissingRequired | MissingRequired | output.path | 1,20 | 'output.path' is required when 'output.kind' is "file".
+RepeatedSection_NullThenSet_IsNullNotAllowed | NullNotAllowed | output | 1,20 | 'output' can't be null.
+RepeatedDecider_LastRequiresTheMember | MissingRequired | output.path | 1,20 | 'output.path' is required when 'output.kind' is "file".
+GetterOnlyList_Twice_AddsBoth | ok
+GetterOnlySection_Twice_FillsFromTheLast | ok
+GetterOnlyList_TwiceFirstBad_IsAnInvalidNumber | InvalidNumber | numbers[0] | 1,13 | 'numbers[0]' has the text "x", which isn't a "0x" hex string.
+GetterOnlySection_BadThenNull_ChecksBoth | InvalidNumber | section.a | 1,17 | 'section.a' has the text "x", which isn't a "0x" hex string.
+GetterOnlySection_BadThenNull_ChecksBoth | NullNotAllowed | section | 1,32 | 'section' can't be null.
+Unknown_RepeatedKey_IsUnknownTwice | UnknownKey | zz | 1,11 | 'zz' isn't an option. Options: level, size, output, versions, named, any.
+Unknown_RepeatedKey_IsUnknownTwice | UnknownKey | zz | 1,18 | 'zz' isn't an option. Options: level, size, output, versions, named, any.
+SchemaKey_Twice_Passes | ok
+SchemaKey_Twice_FirstNotAString_IsATypeMismatch | TypeMismatch | $schema | 1,12 | '$schema' must be a string, not a number.
 GetterOnlySection_Fills | ok
 GetterOnlyList_AddsAfterItsItems | ok
 GetterOnlyDictionary_Fills | ok
@@ -194,8 +211,8 @@ Struct_Root | ok
 Record_Root | ok
 Open_UnknownKeyIsKept | ok
 Skipping_UnknownKeyIsDropped | ok
-Skipping_DuplicateUnknownKey | DuplicateKey | zz | 1,9 | 'zz' is set twice.
-Skipping_DuplicateKeyInADroppedValue | DuplicateKey | zz.a | 1,14 | 'zz.a' is set twice.
+Skipping_RepeatedUnknownKey_IsDropped | ok
+Skipping_RepeatedKeyInADroppedValue_IsDropped | ok
 Order_KeyErrorAfterAValueError | InvalidNumber | size | 1,9 | 'size' has the text "x", which isn't a "0x" hex string.
 Order_KeyErrorAfterAValueError | UnknownKey | zz | 2,1 | 'zz' isn't an option. Options: level, size, output, versions, named, any.
 Order_InAListItem | TypeMismatch | versions[0].version | 1,34 | 'versions[0].version' must be a string, not a number.
@@ -239,7 +256,7 @@ NestedTypeWithoutAnyMark_ValueChecked | InvalidNumber | plain.a | 1,15 | 'plain.
 Unknown_TwoInOneObject_BothReported | UnknownKey | a | 1,11 | 'a' isn't an option. Options: level, size, output, versions, named, any.
 Unknown_TwoInOneObject_BothReported | UnknownKey | b | 1,17 | 'b' isn't an option. Options: level, size, output, versions, named, any.
 Section_NotAnObject | TypeMismatch | output | 1,20 | 'output' must be an object, not a list.
-Open_DuplicateUnknownKey | DuplicateKey | zz | 1,9 | 'zz' is set twice.
+Open_RepeatedUnknownKey_KeepsTheLast | ok
 Depth_SixtyFive | TooDeep | value[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0] | 1,73 | 'value[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0]' nests deeper than 64 levels.
 List_Items | ok
 List_NotAnArray | TypeMismatch | names | 1,10 | 'names' must be a list, not an object.
@@ -259,19 +276,22 @@ Key_Int_Decimal | ok
 Key_Int_Hex | ok
 Key_Int_Bad | InvalidNumber | ports.http | 1,11 | 'ports' has the key "http", which must be a whole number or a "0x" hex string.
 Key_Int_PastRange | OutOfRange | ports["4294967296"] | 1,11 | 'ports["4294967296"]' must be between -2147483648 and 2147483647, not 4294967296.
-Key_Int_TwoSpellings | DuplicateKey | ports.0x1 | 1,19 | 'ports.0x1' is set twice.
+Key_Int_2Spellings_TakesTheLast | ok
 Key_ULong_Max | ok
 Key_Enum_Name | ok
 Key_Enum_Alias | ok
 Key_Enum_OtherCase | ok
 Key_Enum_Unknown | UnknownChoice | levels.verbose | 1,12 | 'levels.verbose' must be one of trace, debug, information, debug-game, info, not "verbose".
-Key_Enum_NameAndAlias | DuplicateKey | levels.info | 1,28 | 'levels.info' is set twice.
+Key_Enum_NameAndAlias_TakesTheLast | ok
 DictionaryOfLists_ItemError | InvalidNumber | map.a[2] | 1,18 | 'map.a[2]' has the text "x", which isn't a "0x" hex string.
 List_Empty | ok
 List_String | TypeMismatch | names | 1,10 | 'names' must be a list, not a string.
 Dictionary_Entries | ok
 Dictionary_NotAnObject | TypeMismatch | counts | 1,11 | 'counts' must be an object, not a list.
-Dictionary_DuplicateKey | DuplicateKey | counts.a | 1,18 | 'counts.a' is set twice.
+Dictionary_RepeatedKey_TakesTheLast | ok
+Dictionary_RepeatedKey_FirstInvalid_IsChecked | InvalidNumber | counts.a | 1,16 | 'counts.a' has the text "x", which isn't a "0x" hex string.
+RepeatedList_TakesTheLast | ok
+RepeatedDictionaryMember_TakesTheLastWhole | ok
 Dictionary_KeyWithBracket | TypeMismatch | settings["a[0]"] | 1,21 | 'settings["a[0]"]' must be a string, not a number.
 Dictionary_KeyWithQuote | TypeMismatch | settings["a\"b"] | 1,21 | 'settings["a\"b"]' must be a string, not a number.
 Key_Int_Fraction | InvalidNumber | ports["1.5"] | 1,11 | 'ports' has the key "1.5", which must be a whole number or a "0x" hex string.
@@ -330,7 +350,7 @@ Colon_DictionaryKeyStaysWhole | ok
 Colon_SectionBothWays_SpelledFirst | ColonKeyConflict | output | 1,23 | 'output' is set as a section and also through 'output:kind'.
 Colon_SectionBothWays_ColonFirst | ColonKeyConflict | output | 1,11 | 'output' is set as a section and also through 'output:kind'.
 Colon_SectionNullAndColon | ColonKeyConflict | output | 1,25 | 'output' is set as a section and also through 'output:kind'.
-Colon_LeafTwice | DuplicateKey | output.kind | 1,35 | 'output.kind' is set twice.
+Colon_LeafTwice_TakesTheLast | ok
 Colon_ThroughScalar | InvalidColonKey | ["size:x"] | 1,2 | The key 'size:x' reaches into 'size', which isn't a section.
 Colon_ThroughList | InvalidColonKey | ["versions:0"] | 1,11 | The key 'versions:0' reaches into 'versions', which isn't a section.
 Colon_ThroughUntyped | InvalidColonKey | ["any:a"] | 1,11 | The key 'any:a' reaches into 'any', which isn't a section.
@@ -365,7 +385,7 @@ Colon_RequiredSectionMissing | MissingRequired | output | 1,1 | 'output' is requ
 Colon_SectionOfAnyOfMissingItsRequired | MissingRequired | holder.entry.version | 1,2 | 'holder.entry.version' is required.
 Colon_AnyOfThroughColons | MissingRequired | holder.entry | 1,2 | 'holder.entry' requires one of hash, memorySize.
 Colon_AnyOfThroughColons_Set | ok
-Colon_IntoDictionary_KeyTwice | DuplicateKey | settings.a | 1,19 | 'settings.a' is set twice.
+Colon_IntoDictionary_KeyTwice_TakesTheLast | ok
 Colon_IntoDictionary_IntKeyChecked | InvalidNumber | ports.http | 1,2 | 'ports' has the key "http", which must be a whole number or a "0x" hex string.
 Colon_SeventySegments | InvalidColonKey | ["child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child"] | 1,2 | The key 'child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child:child' enters 'child' a second time. Spell the section out instead.
 Pattern_Match | ok
@@ -388,6 +408,7 @@ Required_Missing | MissingRequired | title | 1,1 | 'title' is required.
 Required_Null | MissingRequired | title | 1,10 | 'title' is required.
 Required_EmptyString | MissingRequired | title | 1,10 | 'title' can't be empty.
 Required_SpacesOnly | MissingRequired | title | 1,10 | 'title' can't be empty.
+RepeatedKey_RequiredNullThenText_IsMissingRequired | MissingRequired | title | 1,10 | 'title' is required.
 Required_NonBreakingSpace | ok
 RequiredWhen_Fires | MissingRequired | output.path | 1,20 | 'output.path' is required when 'output.kind' is "file".
 RequiredWhen_OtherValue | ok

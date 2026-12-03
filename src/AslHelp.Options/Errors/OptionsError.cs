@@ -86,7 +86,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     An object sets a key twice.
+    ///     An object sets a key twice and the settings refuse repeated keys.
     /// </summary>
     internal static OptionsError DuplicateKey(string path)
     {

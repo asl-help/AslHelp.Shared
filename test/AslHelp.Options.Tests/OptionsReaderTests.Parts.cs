@@ -140,7 +140,7 @@ public partial class OptionsReaderTests
 
     // Types that can't share the root object are refused at the first read and export.
     [TestCase(typeof(PluginPart), typeof(SharesLevel), "SharesLevel.Level: the key 'level' is also a key of PluginPart.")]
-    [TestCase(typeof(PluginPart), typeof(Open), "Open: a type of a read of several types can't keep or drop unknown keys.")]
+    [TestCase(typeof(PluginPart), typeof(Open), "Open: a type of a read of several types can't have a [JsonExtensionData] member.")]
     [TestCase(typeof(PluginPart), typeof(List<int>), "List<int>: a type of a read of several types has to be an object.")]
     [TestCase(typeof(PluginPart), typeof(PluginPart), "PluginPart: the read lists the type more than once.")]
     public void Parts_InvalidTypes_Throw(Type first, Type second, string message)
@@ -151,6 +151,69 @@ public partial class OptionsReaderTests
                 () => OptionsReader.Read([first, second], OptionsSource.Json("{}", "a")),
                 Throws.InvalidOperationException.With.Message.EqualTo(message));
             Assert.That(() => OptionsSchemaExporter.Export([first, second], "x"), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        }
+    }
+
+    // A type that drops unknown keys can share the root with a type that refuses them.
+    [Test]
+    public void Parts_TypeMarkedSkip_IsAccepted()
+    {
+        Type[] types = [typeof(SkippingPart), typeof(EnginePart)];
+        var values = OptionsReader.Read(types, OptionsSource.Json("""{"a":1,"engine":"x"}""", "a")).Unwrap();
+        var error = ((OptionsErrors)OptionsReader.Read(types, OptionsSource.Json("""{"zz":1,"engine":"x"}""", "a")).UnwrapErr()).Errors.Single();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(((SkippingPart)values[0]).A, Is.EqualTo(1));
+            Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.UnknownKey, "zz")));
+        }
+    }
+
+    // The reader and the schema both drop an unknown root key when every type drops unknown keys.
+    [Test]
+    public void Parts_EveryPartDrops_DropsAnUnknownRootKey()
+    {
+        var settings = OptionsProfiles.Stj.Settings;
+        var values = OptionsReader.Read(settings, _partTypes, OptionsSource.Json("""{"zz":1,"Engine":"x"}""", "a")).Unwrap();
+        var schema = OptionsSchemaExporter.Export(_partTypes, "Parts", settings);
+        using var document = JsonDocument.Parse("""{"zz":1,"Engine":"x"}""");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(((EnginePart)values[1]).Engine, Is.EqualTo("x"));
+            Assert.That(JsonSchema.FromText(schema.ToJsonString()).Evaluate(document.RootElement, new EvaluationOptions()).IsValid, Is.True);
+        }
+    }
+
+    // The reader and the schema both refuse an unknown root key when 1 type refuses unknown keys.
+    [Test]
+    public void Parts_OnePartDisallows_ReturnsUnknownKey()
+    {
+        var settings = OptionsProfiles.Stj.Settings;
+        Type[] types = [typeof(EnginePart), typeof(Closed)];
+        var source = OptionsSource.Json("""{"zz":1,"Engine":"x"}""", "a");
+        var error = ((OptionsErrors)OptionsReader.Read(settings, types, source).UnwrapErr()).Errors.Single();
+        var schema = OptionsSchemaExporter.Export(types, "Parts", settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.UnknownKey, "zz")));
+            Assert.That(schema["additionalProperties"]!.GetValue<bool>(), Is.False);
+        }
+    }
+
+    // 2 types can't declare root keys that only differ in letter case when keys match in any letter case.
+    [Test]
+    public void Parts_CaseInsensitiveKeysThatDifferOnlyInCase_Throw()
+    {
+        Type[] types = [typeof(PluginPart), typeof(LoudLevel)];
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OptionsReader.Read(types, OptionsSource.Json("""{"level":"debug","LEVEL":1}""", "a")).IsOk, Is.True);
+            Assert.That(
+                () => OptionsReader.Read(OptionsProfiles.AnyCase.Settings, types, OptionsSource.Json("{}", "a")),
+                Throws.InvalidOperationException.With.Message.EqualTo("LoudLevel.Loud: the key 'LEVEL' is also a key of PluginPart."));
         }
     }
 
@@ -190,4 +253,16 @@ internal sealed class EnginePart
 internal sealed class SharesLevel
 {
     public Mode Level { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+internal sealed class SkippingPart
+{
+    public int A { get; set; }
+}
+
+internal sealed class LoudLevel
+{
+    [JsonPropertyName("LEVEL")]
+    public int Loud { get; set; }
 }

@@ -14,10 +14,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added `LogTrace`, `LogDebug`, `LogInformation`, `LogWarning` and `LogError` to `Logger`.
 - Added `Result.Err(error)` and `Result.Err<TValue>(error)`.
 - Added a `message` parameter to `ExceptionError.FromException`.
+- Added `OptionsReaderSettings`. It copies a `JsonSerializerOptions`, so a read and its schema use your converters, `PropertyNamingPolicy` and resolver. Its `RegexMatchTimeout` applies to a `[RegularExpression]` whose `MatchTimeoutInMilliseconds` is 0.
+- Added overloads of `OptionsReader.Read` and `OptionsSchemaExporter.Export` that take an `OptionsReaderSettings`.
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
 - **Breaking:** Changed `LogInterpolatedStringHandler` to `LogInterpolatedStringHandler<TLevel>`. Its `TLevel` is a marker from `LogLevels`.
+- **Breaking:** Changed `[RequiredWhen]` and `[RequiredAnyOf]` to take the C# name of a member, such as `nameof(Kind)`, instead of its key.
+- **Breaking:** Renamed `RequiredAnyOfAttribute.Keys` to `Members`.
+- **Breaking:** Changed the reader to take the last value of a key that a document sets twice, as System.Text.Json does. `AllowDuplicateProperties = false` in the settings makes it an error.
+- Changed the reader to skip the checks of a value that a later source replaces.
+- Changed the reader to fill a populated section, dictionary or list with every value of a repeated key, also when only the declaring type is marked `[JsonObjectCreationHandling(Populate)]`.
+- Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` stay exact.
+- Changed the reader and the schema to drop unknown keys when `UnmappedMemberHandling` is `Skip`. A type marked `[JsonUnmappedMemberHandling]` keeps its own handling.
+- Changed the reader to stop at the `MaxDepth` of the settings instead of 64. A value that nests deeper than the stack of the thread allows fails as nested too deep.
+- Changed the reader to read comments and trailing commas as `ReadCommentHandling` and `AllowTrailingCommas` set them.
+- Changed `OptionsReader.Read(types, source, overrides)` to take a type that drops unknown keys. It only refuses a type with a `[JsonExtensionData]` member.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

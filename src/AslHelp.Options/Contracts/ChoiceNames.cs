@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -26,8 +25,6 @@ internal sealed record ChoiceName(
 /// </remarks>
 internal sealed class ChoiceNames
 {
-    private static readonly ConcurrentDictionary<Type, ChoiceNames> _enumNames = new();
-
     private readonly Dictionary<string, ulong> _bitsByName;
 
     private ChoiceNames(
@@ -68,14 +65,18 @@ internal sealed class ChoiceNames
     public IReadOnlyList<string> Names { get; }
 
     /// <summary>
-    ///     Returns the names of an enum with the aliases on its own members, built once per enum.
+    ///     Returns the choices of an enum with the aliases on its own members, built once per enum and settings instance.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     The enum has no members, or two of its names clash.
     /// </exception>
-    public static ChoiceNames Get(Type enumType)
+    public static ChoiceNames Get(
+        Type enumType,
+        OptionsReaderSettings settings)
     {
-        return _enumNames.GetOrAdd(enumType, static enumType => Create(enumType));
+        return settings.ChoiceNames.TryGetValue(enumType, out var names)
+            ? names
+            : settings.ChoiceNames.GetOrAdd(enumType, Create(enumType));
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using AslHelp.Options.Contracts;
+using AslHelp.Options.Errors;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
@@ -20,7 +21,7 @@ public class OptionsContractTests
     [Test]
     public void Get_GetterOnlyMembers_OnlyFillableOnesAreOptions()
     {
-        var root = (ObjectContract)RootContract.Get(typeof(Getters)).Root;
+        var root = (ObjectContract)RootContract.Get(typeof(Getters), OptionsReaderSettings.Default).Root;
 
         Assert.That(root.Members.Select(static member => member.Key), Is.EqualTo(["section", "numbers", "map", "preset"]));
     }
@@ -29,9 +30,9 @@ public class OptionsContractTests
     [Test]
     public void Get_RequiredMembers_AreMarkedRequired()
     {
-        var widget = (ObjectContract)RootContract.Get(typeof(Widget)).Root;
-        var record = (ObjectContract)RootContract.Get(typeof(Rec)).Root;
-        var relaxed = (ObjectContract)RootContract.Get(typeof(SetsRequired)).Root;
+        var widget = (ObjectContract)RootContract.Get(typeof(Widget), OptionsReaderSettings.Default).Root;
+        var record = (ObjectContract)RootContract.Get(typeof(Rec), OptionsReaderSettings.Default).Root;
+        var relaxed = (ObjectContract)RootContract.Get(typeof(SetsRequired), OptionsReaderSettings.Default).Root;
 
         using (Assert.EnterMultipleScope())
         {
@@ -45,8 +46,8 @@ public class OptionsContractTests
     [Test]
     public void Get_Twice_ReturnsTheSameContract()
     {
-        var first = RootContract.Get(typeof(Widget));
-        var second = RootContract.Get(typeof(Widget));
+        var first = RootContract.Get(typeof(Widget), OptionsReaderSettings.Default);
+        var second = RootContract.Get(typeof(Widget), OptionsReaderSettings.Default);
 
         Assert.That(second, Is.SameAs(first));
     }
@@ -62,7 +63,7 @@ public class OptionsContractTests
         var threads = Enumerable.Range(0, Count).Select(index => new Thread(() =>
         {
             barrier.SignalAndWait();
-            contracts[index] = RootContract.Get(typeof(ThreadTree));
+            contracts[index] = RootContract.Get(typeof(ThreadTree), OptionsReaderSettings.Default);
         })).ToArray();
 
         foreach (var thread in threads)
@@ -124,7 +125,7 @@ public class OptionsContractTests
     [Test]
     public void Get_RecursiveCollections_ResolveToThemselves()
     {
-        var root = (ObjectContract)RootContract.Get(typeof(HoldsRecursiveCollections)).Root;
+        var root = (ObjectContract)RootContract.Get(typeof(HoldsRecursiveCollections), OptionsReaderSettings.Default).Root;
         var list = (ListContract)root.Members[0].Type;
         var dictionary = (DictionaryContract)root.Members[1].Type;
 
@@ -139,7 +140,9 @@ public class OptionsContractTests
     [Test]
     public void Get_TypeNestedInAGenericType_Builds()
     {
-        Assert.That(((ObjectContract)RootContract.Get(typeof(GenericOuter<int>.Settings)).Root).Members[0].Key, Is.EqualTo("a"));
+        var root = (ObjectContract)RootContract.Get(typeof(GenericOuter<int>.Settings), OptionsReaderSettings.Default).Root;
+
+        Assert.That(root.Members[0].Key, Is.EqualTo("a"));
     }
 
     // Messages spell a type the way C# does.
@@ -161,7 +164,7 @@ public class OptionsContractTests
     [Test]
     public void Range_Bounds_AreComparedExactly()
     {
-        var members = ((ObjectContract)RootContract.Get(typeof(ExactRanges)).Root).Members;
+        var members = ((ObjectContract)RootContract.Get(typeof(ExactRanges), OptionsReaderSettings.Default).Root).Members;
         var money = (RangeRule)members[0].ItemRules[0];
         var atMost = (RangeRule)members[1].ItemRules[0];
 
@@ -318,7 +321,7 @@ public class OptionsContractTests
     [TestCase(typeof(MaxLengthOnInt), "MaxLengthOnInt.Size: [MaxLength] doesn't fit an option of type int.")]
     public void Rule_OnAMemberItDoesNotFit_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // A minimum above the maximum admits no value.
@@ -346,7 +349,7 @@ public class OptionsContractTests
     [Test]
     public void RequiredWhen_UnknownSibling_Throws()
     {
-        AssertThrows<WhenUnknown>("WhenUnknown.Path: [RequiredWhen] names 'knd', which isn't a sibling option.");
+        AssertThrows<WhenUnknown>("WhenUnknown.Path: [RequiredWhen] takes the C# name of an option, but the type doesn't have 'Knd'.");
     }
 
     // Each value has to have the sibling's type, so a typo can't make the rule never fire.
@@ -377,25 +380,57 @@ public class OptionsContractTests
         AssertThrows<WhenSelf>("WhenSelf.Path: [RequiredWhen] can't name the option it's placed on.");
     }
 
-    // Each key has to be a member of the type.
+    // Each name has to be the C# name of a member of the type.
     [Test]
-    public void RequiredAnyOf_UnknownKey_Throws()
+    public void RequiredAnyOf_UnknownMember_Throws()
     {
-        AssertThrows<AnyOfUnknown>("AnyOfUnknown: [RequiredAnyOf] names 'hsh', which isn't an option of the type.");
+        AssertThrows<AnyOfUnknown>("AnyOfUnknown: [RequiredAnyOf] takes the C# names of options, but the type doesn't have 'Hsh'.");
     }
 
-    // 1 key would just be [Required].
+    // 1 member would just be [Required].
     [Test]
     public void RequiredAnyOf_OneKey_Throws()
     {
-        AssertThrows<AnyOfOne>("AnyOfOne: [RequiredAnyOf] needs at least two keys.");
+        AssertThrows<AnyOfOne>("AnyOfOne: [RequiredAnyOf] needs at least 2 members.");
     }
 
-    // A key listed twice is a mistake in the mark.
+    // A member listed twice is a mistake in the attribute. The message prints its key.
     [Test]
     public void RequiredAnyOf_Repeat_Throws()
     {
         AssertThrows<AnyOfRepeat>("AnyOfRepeat: [RequiredAnyOf] lists 'a' more than once.");
+    }
+
+    // The key of the sibling in the document isn't its C# name, so it doesn't point at the sibling.
+    [Test]
+    public void RequiredWhen_DocumentKey_Throws()
+    {
+        AssertThrows<WhenDocumentKey>("WhenDocumentKey.Path: [RequiredWhen] takes the C# name of an option, but the type doesn't have 'kind'.");
+    }
+
+    // The document keys hash and memorySize aren't the C# names of the members, so [RequiredAnyOf] doesn't find them.
+    [Test]
+    public void RequiredAnyOf_DocumentKey_Throws()
+    {
+        AssertThrows<AnyOfDocumentKeys>("AnyOfDocumentKeys: [RequiredAnyOf] takes the C# names of options, but the type doesn't have 'hash'.");
+    }
+
+    // A sibling with a key of its own is found as nameof writes it. The error of a document prints the key.
+    [Test]
+    public void RequiredWhen_SiblingWithJsonPropertyName_PrintsTheDocumentKey()
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<WhenRenamed>("""{"mode":"file"}""", "a.jsonc").UnwrapErr()).Errors.Single();
+
+        Assert.That(error.Message, Is.EqualTo("'path' is required when 'mode' is \"file\"."));
+    }
+
+    // The members are found as nameof writes them under any policy. The error prints the keys of the policy.
+    [Test]
+    public void RequiredAnyOf_UnderSnakeCase_PrintsTheKeysOfThePolicy()
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<AnyOfSnake>("{}", "a.jsonc", OptionsProfiles.Snake.Settings).UnwrapErr()).Errors.Single();
+
+        Assert.That(error.Message, Is.EqualTo("The document requires one of hash, memory_size."));
     }
 
     // A type System.Text.Json can't create is refused before any document sets it.
@@ -405,7 +440,9 @@ public class OptionsContractTests
     [TestCase(typeof(ThrowsForTheDefaultArgument), "ThrowsForTheDefaultArgument: the constructor throws on a new instance.")]
     public void Type_SerializerCanNotCreate_Throws(Type type, string messageStart)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
+        Assert.That(
+            () => RootContract.Get(type, OptionsReaderSettings.Default),
+            Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
     }
 
     // A getter-only member whose object a document can't fill is refused before any document sets it.
@@ -413,7 +450,7 @@ public class OptionsContractTests
     [TestCase(typeof(ReadOnlyGetter), "ReadOnlyGetter.Items: the getter returns an array or a read-only collection, which a document can't fill.")]
     public void Type_GetterOnlyMemberThatCanNotBeFilled_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // An enum name the contract refuses gets its own message on every framework, before System.Text.Json sees it.
@@ -480,7 +517,7 @@ public class OptionsContractTests
     [TestCase(typeof(DeciderGetterThrows), "DeciderGetterThrows.Kind: the getter throws on a new instance. broken")]
     public void Type_CodeThrowsOnANewInstance_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // A declaration that no document can meet, or that never applies, is a mistake in the declaration.
@@ -500,16 +537,16 @@ public class OptionsContractTests
         "HoldsTuple.Pair: ValueTuple<int, string> is a tuple, which has no options. Declare a type with properties instead.")]
     public void Declaration_ThatCanNotApply_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // A null where the attribute takes a list counts as no values.
     [TestCase(typeof(WhenNullValues), "WhenNullValues.Path: [RequiredWhen] needs at least one value.")]
     [TestCase(typeof(WhenNullValue), "WhenNullValue.Path: the value 'null' of [RequiredWhen] doesn't have the type of 'kind'.")]
-    [TestCase(typeof(AnyOfNull), "AnyOfNull: [RequiredAnyOf] needs at least two keys.")]
+    [TestCase(typeof(AnyOfNull), "AnyOfNull: [RequiredAnyOf] needs at least 2 members.")]
     public void Attribute_WithNull_Throws(Type type, string message)
     {
-        Assert.That(() => RootContract.Get(type), Throws.InvalidOperationException.With.Message.EqualTo(message));
+        Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
     // An invalid declaration throws from the first read and from an export, every time, since a failed build isn't cached.
@@ -528,7 +565,9 @@ public class OptionsContractTests
 
     private static void AssertThrows<T>(string messageStart)
     {
-        Assert.That(() => RootContract.Get(typeof(T)), Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
+        Assert.That(
+            () => RootContract.Get(typeof(T), OptionsReaderSettings.Default),
+            Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
     }
 }
 
@@ -800,7 +839,7 @@ file sealed class WhenUnknown
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("knd", OutputKind.File)]
+    [RequiredWhen("Knd", OutputKind.File)]
     public string? Path { get; set; }
 }
 
@@ -808,7 +847,7 @@ file sealed class WhenWrongType
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind", "file")]
+    [RequiredWhen(nameof(Kind), "file")]
     public string? Path { get; set; }
 }
 
@@ -816,7 +855,7 @@ file sealed class WhenFlags
 {
     public Sinks Sinks { get; set; }
 
-    [RequiredWhen("sinks", Sinks.File)]
+    [RequiredWhen(nameof(Sinks), Sinks.File)]
     public string? Path { get; set; }
 }
 
@@ -824,13 +863,13 @@ file sealed class WhenNoValues
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind")]
+    [RequiredWhen(nameof(Kind))]
     public string? Path { get; set; }
 }
 
 file sealed class WhenSelf
 {
-    [RequiredWhen("path", "x")]
+    [RequiredWhen(nameof(Path), "x")]
     public string? Path { get; set; }
 }
 
@@ -928,7 +967,7 @@ file sealed class DeciderGetterThrows
         set => _reason = value.ToString();
     }
 
-    [RequiredWhen("kind", OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
     public string? Path { get; set; }
 }
 
@@ -936,7 +975,7 @@ file sealed class WhenNullValues
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind", null!)]
+    [RequiredWhen(nameof(Kind), null!)]
     public string? Path { get; set; }
 }
 
@@ -944,7 +983,7 @@ file sealed class WhenNullValue
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind", OutputKind.File, null!)]
+    [RequiredWhen(nameof(Kind), OutputKind.File, null!)]
     public string? Path { get; set; }
 }
 
@@ -952,7 +991,7 @@ file sealed record WhenNoDefault(int A)
 {
     public OutputKind Kind { get; init; } = OutputKind.File;
 
-    [RequiredWhen("kind", OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
     public string? Path { get; init; }
 }
 
@@ -960,7 +999,7 @@ file sealed class WhenNotAMember
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind", (OutputKind)99)]
+    [RequiredWhen(nameof(Kind), (OutputKind)99)]
     public string? Path { get; set; }
 }
 
@@ -968,7 +1007,7 @@ file sealed class WhenRepeated
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind", OutputKind.File, OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File, OutputKind.File)]
     public string? Path { get; set; }
 }
 
@@ -1021,20 +1060,53 @@ file sealed class AnyOfNull
     public string? A { get; set; }
 }
 
-[RequiredAnyOf("hash", "hsh")]
+[RequiredAnyOf(nameof(Hash), "Hsh")]
 file sealed class AnyOfUnknown
 {
     public string? Hash { get; set; }
 }
 
-[RequiredAnyOf("hash")]
+[RequiredAnyOf(nameof(Hash))]
 file sealed class AnyOfOne
 {
     public string? Hash { get; set; }
 }
 
-[RequiredAnyOf("a", "a")]
+[RequiredAnyOf(nameof(A), nameof(A))]
 file sealed class AnyOfRepeat
 {
     public string? A { get; set; }
+}
+
+file sealed class WhenDocumentKey
+{
+    public OutputKind Kind { get; set; }
+
+    [RequiredWhen("kind", OutputKind.File)]
+    public string? Path { get; set; }
+}
+
+[RequiredAnyOf("hash", "memorySize")]
+file sealed class AnyOfDocumentKeys
+{
+    public string? Hash { get; set; }
+
+    public int? MemorySize { get; set; }
+}
+
+file sealed class WhenRenamed
+{
+    [JsonPropertyName("mode")]
+    public OutputKind Kind { get; set; }
+
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
+    public string? Path { get; set; }
+}
+
+[RequiredAnyOf(nameof(Hash), nameof(MemorySize))]
+file sealed class AnyOfSnake
+{
+    public string? Hash { get; set; }
+
+    public int? MemorySize { get; set; }
 }

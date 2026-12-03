@@ -14,7 +14,7 @@ just check
 
 The `net4.8.1` tests only run on Windows. `just test` and `just check` run the options tests a third time, against the `netstandard2.0` asset of AslHelp.Options, because that's the asset AslHelp.Engines compiles against.
 
-`test/AslHelp.Options.Tests/expected/corpus.txt` has the kind, path, position and message of every error in the options corpus, and every run compares against it. The `.schema.json` files next to it have the exported schemas of 2 fixture types. When a case, a message or a schema changes on purpose, the failing run writes the new text into the test output folder, as `corpus.actual.txt` or under the name of the schema file. Check it, then copy it over the expected file.
+`test/AslHelp.Options.Tests/expected/corpus.txt` lists the kind, path, position and message of every error in the options corpus. Every run compares against it. The corpus also runs under each settings profile of `OptionsProfiles`, with its keys renamed for the profile. `corpus.<profile>.txt` is the result under each one. The `.schema.json` files next to it contain the exported schemas of 2 fixture types. The `.schema.anycase.json` and `.schema.stj.json` files are the same schemas exported under those 2 profiles. When a case, a message or a schema changes on purpose, the failing run writes the new text into the test output folder, as `corpus.actual.txt`, `corpus.<profile>.actual.txt` or under the name of the schema file. Check it, then copy it over the expected file.
 
 ## Layout
 

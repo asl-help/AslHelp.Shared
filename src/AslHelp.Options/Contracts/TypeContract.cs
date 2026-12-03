@@ -39,13 +39,18 @@ internal abstract class TypeContract
 /// </summary>
 internal sealed class ObjectContract : TypeContract
 {
-    private readonly Dictionary<string, MemberContract> _membersByKey = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, MemberContract> _membersByKey;
 
+    /// <param name="type">The type of the section.</param>
+    /// <param name="typeInfo">The metadata of the type, or <see langword="null"/> for the root of several types.</param>
+    /// <param name="keyComparer">The comparer that matches a key of the document with the key of a member.</param>
     public ObjectContract(
         Type type,
-        JsonTypeInfo? typeInfo) : base(type)
+        JsonTypeInfo? typeInfo,
+        StringComparer keyComparer) : base(type)
     {
         TypeInfo = typeInfo;
+        _membersByKey = [with(keyComparer)];
     }
 
     /// <summary>
@@ -72,7 +77,8 @@ internal sealed class ObjectContract : TypeContract
     public bool KeepsUnknownKeys { get; private set; }
 
     /// <summary>
-    ///     Whether an unknown key is dropped, because the type is marked <c>[JsonUnmappedMemberHandling(Skip)]</c>.
+    ///     Whether an unknown key is dropped, because the type has <c>[JsonUnmappedMemberHandling(Skip)]</c> or the
+    ///     options skip unmapped members and the type doesn't have the attribute.
     /// </summary>
     public bool DropsUnknownKeys { get; private set; }
 
@@ -92,17 +98,20 @@ internal sealed class ObjectContract : TypeContract
     public JsonTypeInfo? TypeInfo { get; }
 
     /// <summary>
-    ///     Returns the root object of several types, which has the members and the rules of each.
+    ///     Returns the root object of several types, which has the members and the rules of each. It drops an unknown key
+    ///     only when every type drops it.
     /// </summary>
-    public static ObjectContract Combine(IReadOnlyList<ObjectContract> parts)
+    public static ObjectContract Combine(
+        IReadOnlyList<ObjectContract> parts,
+        StringComparer keyComparer)
     {
-        ObjectContract combined = new(typeof(object), typeInfo: null);
+        ObjectContract combined = new(typeof(object), typeInfo: null, keyComparer);
         combined.Complete(
             [.. parts.SelectMany(static part => part.Members)],
             [],
             description: null,
             keepsUnknownKeys: false,
-            dropsUnknownKeys: false);
+            dropsUnknownKeys: parts.All(static part => part.DropsUnknownKeys));
         combined.AnyOfGroups = [.. parts.SelectMany(static part => part.AnyOfGroups)];
 
         return combined;

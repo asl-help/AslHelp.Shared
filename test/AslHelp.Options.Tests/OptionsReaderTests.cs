@@ -14,47 +14,50 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public partial class OptionsReaderTests
 {
-    // Every document of the corpus gives its value, or exactly its errors in document order.
-    [TestCaseSource(typeof(OptionsCases), nameof(OptionsCases.All))]
+    // Every test document reads into its value or returns exactly its errors, under each profile it's written for.
+    [TestCaseSource(typeof(OptionsCases), nameof(OptionsCases.Declared))]
     public void Read_Case_MatchesTheExpectation(OptionsCase @case)
     {
-        var (value, errors) = TypedReader.Read(@case.Type, @case.Json);
-
-        switch (@case.Expect)
+        foreach (var profile in @case.Profiles.DefaultIfEmpty(OptionsProfiles.Default))
         {
-            case ExpectOk ok:
-            {
-                using (Assert.EnterMultipleScope())
-                {
-                    Assert.That(errors?.Message, Is.Null);
-                    Assert.That(ok.Check(value), Is.True);
-                }
+            var (value, errors) = TypedReader.Read(@case.Type, @case.Json, profile.Settings);
 
-                break;
-            }
-            case ExpectFail fail:
+            switch (@case.Expect)
             {
-                Assert.That(errors, Is.Not.Null);
-                Assert.That(errors!.Errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo(fail.Errors), errors.Message);
-                break;
+                case ExpectOk ok:
+                {
+                    using (Assert.EnterMultipleScope())
+                    {
+                        Assert.That(errors?.Message, Is.Null, profile.Name);
+                        Assert.That(ok.Check(value), Is.True, profile.Name);
+                    }
+
+                    break;
+                }
+                case ExpectFail fail:
+                {
+                    Assert.That(errors, Is.Not.Null, profile.Name);
+                    Assert.That(errors!.Errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo(fail.Errors), errors.Message);
+                    break;
+                }
             }
         }
     }
 
-    // Every run, on every framework and asset, gives the kinds, paths, positions and messages of 1 checked-in file.
-    [Test]
-    public void Read_Corpus_SameKindsPathsAndMessagesInEveryRun()
+    // Every run returns the kinds, paths, positions and messages of 1 checked-in file per profile.
+    [TestCaseSource(typeof(OptionsProfiles), nameof(OptionsProfiles.All))]
+    public void Read_CorpusUnderEachProfile_MatchesItsExpectedFile(OptionsProfile profile)
     {
-        AssertCorpusMatchesTheExpectedFile();
+        AssertCorpusMatchesTheExpectedFile(profile);
     }
 
-    // A read under another culture gives the same values and the same texts, because nothing reads the culture.
-    [Test]
+    // A read under another culture returns the same values and texts, also for keys in any letter case.
+    [TestCaseSource(typeof(OptionsProfiles), nameof(OptionsProfiles.All))]
     [SetCulture("tr-TR")]
     [SetUICulture("de-DE")]
-    public void Read_UnderTurkishAndGermanCulture_SameResultAndText()
+    public void Read_UnderTurkishAndGermanCulture_SameResultAndText(OptionsProfile profile)
     {
-        AssertCorpusMatchesTheExpectedFile();
+        AssertCorpusMatchesTheExpectedFile(profile);
     }
 
     // The Turkish capital I folds to the ASCII i under the Turkish culture too, because only ASCII letters fold.
@@ -126,7 +129,6 @@ public partial class OptionsReaderTests
             (OptionsErrorKind.TypeMismatch, "versions[0].version"),
             (OptionsErrorKind.MissingRequired, "versions[0]"),
             (OptionsErrorKind.NullNotAllowed, "named.a"),
-            (OptionsErrorKind.DuplicateKey, "any.b"),
             (OptionsErrorKind.MissingRequired, "size"),
         ]));
     }
@@ -134,7 +136,6 @@ public partial class OptionsReaderTests
     // The messages follow one form per kind.
     [TestCase("""{"sise":1,"size":1}""", "'sise' isn't an option. Options: level, size, output, versions, named, any.")]
     [TestCase("""{"size":1,"output":{"knd":1}}""", "'output.knd' isn't an option. Options of 'output': kind, path.")]
-    [TestCase("""{"size":1,"size":2}""", "'size' is set twice.")]
     [TestCase("{}", "'size' is required.")]
     [TestCase("""{"size":null}""", "'size' can't be null.")]
     [TestCase("null", "The document can't be null.")]
@@ -637,29 +638,36 @@ public partial class OptionsReaderTests
         return OptionsReader.Read<T>(json, origin);
     }
 
-    private static void AssertCorpusMatchesTheExpectedFile()
+    private static void AssertCorpusMatchesTheExpectedFile(OptionsProfile profile)
     {
-        // Git may check the file out with CR LF line ends, and no message has a raw line break.
-        string expected = File.ReadAllText(
-            Path.Combine(TestContext.CurrentContext.TestDirectory, "expected", "corpus.txt")).Replace("\r\n", "\n", StringComparison.Ordinal);
-        string actual = CorpusText();
+        string name = profile == OptionsProfiles.Default ? "corpus" : "corpus." + profile.Name;
+        string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "expected", name + ".txt");
+
+        // Git may check the file out with CR LF line ends. Messages don't contain raw line breaks.
+        string? expected = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal) : null;
+        string actual = CorpusText(profile);
 
         if (actual != expected)
         {
-            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, "corpus.actual.txt"), actual);
+            File.WriteAllText(Path.Combine(TestContext.CurrentContext.WorkDirectory, name + ".actual.txt"), actual);
+        }
+
+        if (expected is null)
+        {
+            Assert.Fail($"{path} doesn't exist.");
         }
 
         Assert.That(actual, Is.EqualTo(expected));
     }
 
     // 1 line per case that reads, and 1 line per error of a case that fails, with a line break in a message escaped.
-    private static string CorpusText()
+    private static string CorpusText(OptionsProfile profile)
     {
         StringBuilder builder = new();
 
-        foreach (var @case in OptionsCases.All)
+        foreach (var @case in OptionsCases.For(profile))
         {
-            var (_, errors) = TypedReader.Read(@case.Type, @case.Json);
+            var (_, errors) = TypedReader.Read(@case.Type, @case.Json, profile.Settings);
 
             if (errors is null)
             {

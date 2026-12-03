@@ -111,11 +111,11 @@
   <data name="ContractObjectSourceValueMember" xml:space="preserve">
     <value>{0}: declare it nullable to read it from an object, because its default can't be told from a set value.</value>
   </data>
+  <data name="ContractPartExtensionData" xml:space="preserve">
+    <value>{0}: a type of a read of several types can't have a [JsonExtensionData] member.</value>
+  </data>
   <data name="ContractPartNotAnObject" xml:space="preserve">
     <value>{0}: a type of a read of several types has to be an object.</value>
-  </data>
-  <data name="ContractPartOpen" xml:space="preserve">
-    <value>{0}: a type of a read of several types can't keep or drop unknown keys.</value>
   </data>
   <data name="ContractPartRepeated" xml:space="preserve">
     <value>{0}: the read lists the type more than once.</value>
@@ -151,10 +151,10 @@
     <value>{0}: [RequiredAnyOf] lists '{1}' more than once.</value>
   </data>
   <data name="ContractRequiredAnyOfTooFew" xml:space="preserve">
-    <value>{0}: [RequiredAnyOf] needs at least two keys.</value>
+    <value>{0}: [RequiredAnyOf] needs at least 2 members.</value>
   </data>
-  <data name="ContractRequiredAnyOfUnknownKey" xml:space="preserve">
-    <value>{0}: [RequiredAnyOf] names '{1}', which isn't an option of the type.</value>
+  <data name="ContractRequiredAnyOfUnknownMember" xml:space="preserve">
+    <value>{0}: [RequiredAnyOf] takes the C# names of options, but the type doesn't have '{1}'.</value>
   </data>
   <data name="ContractRequiredWhenDefaultUnknown" xml:space="preserve">
     <value>{0}: [RequiredWhen] can't read the default of '{1}', because the type has no parameterless constructor.</value>
@@ -171,8 +171,8 @@
   <data name="ContractRequiredWhenSiblingType" xml:space="preserve">
     <value>{0}: the sibling '{1}' that [RequiredWhen] names has to be a non-flags enum, a bool or a string.</value>
   </data>
-  <data name="ContractRequiredWhenUnknownSibling" xml:space="preserve">
-    <value>{0}: [RequiredWhen] names '{1}', which isn't a sibling option.</value>
+  <data name="ContractRequiredWhenUnknownMember" xml:space="preserve">
+    <value>{0}: [RequiredWhen] takes the C# name of an option, but the type doesn't have '{1}'.</value>
   </data>
   <data name="ContractRequiredWhenValueNotMember" xml:space="preserve">
     <value>{0}: the value '{1}' of [RequiredWhen] isn't a member of {2}.</value>
@@ -182,6 +182,9 @@
   </data>
   <data name="ContractRuleDoesNotFit" xml:space="preserve">
     <value>{0}: [{1}] doesn't fit an option of type {2}.</value>
+  </data>
+  <data name="ContractRuleOnConvertedType" xml:space="preserve">
+    <value>{0}: [{1}] doesn't fit an option of type {2} because a converter reads that type.</value>
   </data>
   <data name="ContractTupleType" xml:space="preserve">
     <value>{0}: {1} is a tuple, which has no options. Declare a type with properties instead.</value>
@@ -308,6 +311,12 @@
   </data>
   <data name="PatternTimeout" xml:space="preserve">
     <value>{0} took too long to match {1}.</value>
+  </data>
+  <data name="SettingsNumberHandling" xml:space="preserve">
+    <value>NumberHandling {0} isn't supported because the reader only reads plain JSON numbers.</value>
+  </data>
+  <data name="SettingsReferenceHandler" xml:space="preserve">
+    <value>A ReferenceHandler isn't supported because the reader doesn't read $id and $ref.</value>
   </data>
   <data name="SourceInstanceType" xml:space="preserve">
     <value>The source '{0}' has an instance of {1}, which isn't a type the read binds.</value>

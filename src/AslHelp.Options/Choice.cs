@@ -29,7 +29,7 @@ public static class Choice
     public static IReadOnlyList<string> GetNames<TEnum>()
         where TEnum : struct, Enum
     {
-        return ChoiceNames.Get(typeof(TEnum)).Names;
+        return ChoiceNames.Get(typeof(TEnum), OptionsReaderSettings.Default).Names;
     }
 
     /// <summary>
@@ -53,7 +53,7 @@ public static class Choice
         out TEnum value)
         where TEnum : struct, Enum
     {
-        var names = ChoiceNames.Get(typeof(TEnum));
+        var names = ChoiceNames.Get(typeof(TEnum), OptionsReaderSettings.Default);
 
         if (text is not null && names.TryGetBits(text, out ulong bits))
         {

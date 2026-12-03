@@ -136,11 +136,11 @@ internal sealed class Output
 {
     public OutputKind Kind { get; set; } = OutputKind.Console;
 
-    [RequiredWhen("kind", OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
     public string? Path { get; set; }
 }
 
-[RequiredAnyOf("hash", "memorySize")]
+[RequiredAnyOf(nameof(Hash), nameof(MemorySize))]
 internal sealed class Entry
 {
     [RegularExpression("[0-9a-fA-F]{64}")]
@@ -205,6 +205,19 @@ internal sealed class Open
 internal sealed class Skipping
 {
     public int A { get; set; }
+}
+
+internal sealed class Guarded
+{
+    public int A { get; set; }
+
+    public Closed Closed { get; set; } = new();
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed class Closed
+{
+    public int B { get; set; }
 }
 
 internal sealed class Tree
@@ -513,17 +526,17 @@ internal sealed class Deciders
 {
     public Mode Mode { get; set; }
 
-    [RequiredWhen("mode", Mode.Information)]
+    [RequiredWhen(nameof(Mode), Mode.Information)]
     public string? A { get; set; }
 
     public bool Flag { get; set; }
 
-    [RequiredWhen("flag", true)]
+    [RequiredWhen(nameof(Flag), true)]
     public string? B { get; set; }
 
     public string? Kind { get; set; }
 
-    [RequiredWhen("kind", "x")]
+    [RequiredWhen(nameof(Kind), "x")]
     public string? C { get; set; }
 }
 
@@ -531,11 +544,11 @@ internal sealed class DefaultDecider
 {
     public OutputKind Kind { get; set; } = OutputKind.File;
 
-    [RequiredWhen("kind", OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
     public string? Path { get; set; }
 }
 
-[RequiredAnyOf("a", "b")]
+[RequiredAnyOf(nameof(A), nameof(B))]
 internal sealed class Either
 {
     public int A { get; set; }

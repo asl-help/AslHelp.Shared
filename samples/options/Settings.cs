@@ -19,7 +19,7 @@ internal sealed class Output
     public OutputKind Kind { get; set; } = OutputKind.Console;
 
     [Description("The file to write to.")]
-    [RequiredWhen("kind", OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
     public string? Path { get; set; }
 }
 

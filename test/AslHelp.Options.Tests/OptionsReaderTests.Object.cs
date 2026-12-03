@@ -16,6 +16,18 @@ public partial class OptionsReaderTests
 {
     private const string FlagsBase = """{"output":"D:/players","size":64,"log":{"level":"info","path":"a.log"},"profiles":["base"],"mode":"trace","note":"from the file"}""";
 
+    // An instance that nests past the depth of the settings is an error of its source, at the first section too deep.
+    [Test]
+    public void Object_ValuePastTheMaxDepthOfTheSettings_ReturnsTooDeep()
+    {
+        OptionsReaderSettings settings = new(new JsonSerializerOptions(OptionsReaderSettings.Default.Json) { MaxDepth = 2 });
+        Tree tree = new() { Child = new() { Child = new() { Name = "c" } } };
+
+        var errors = ((OptionsErrors)OptionsReader.Read<Tree>(settings, OptionsSource.Object(tree, "code")).UnwrapErr()).Errors;
+
+        Assert.That(errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.TooDeep, "child.child")]));
+    }
+
     // A member the instance sets overrides the file.
     [Test]
     public void Object_SetMembers_Override()

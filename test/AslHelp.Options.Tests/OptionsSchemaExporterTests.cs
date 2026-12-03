@@ -1,3 +1,4 @@
+using Json.Schema;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
@@ -488,14 +489,135 @@ public class OptionsSchemaExporterTests
         Assert.That(() => OptionsSchemaExporter.Export<Widget>(null!), Throws.ArgumentNullException);
     }
 
-    // The text of the fixture schemas is the same on every framework and asset.
-    [TestCase(typeof(Widget), "widget.schema.json")]
-    [TestCase(typeof(Scalars), "scalars.schema.json")]
-    public void Export_Text_IsEqualOnBothFrameworks(Type type, string file)
+    // Keys in any letter case keep their properties for an editor and add a pattern that refers to each one.
+    [Test]
+    public void Export_CaseInsensitive_KeepsPropertiesAndAddsAPatternPerKey()
     {
-        string expected = File.ReadAllText(
-            Path.Combine(TestContext.CurrentContext.TestDirectory, "expected", file)).Replace("\r\n", "\n", StringComparison.Ordinal);
-        string actual = Export(type).ToJsonString(_indented).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        var schema = OptionsSchemaExporter.Export<Widget>("x", OptionsProfiles.AnyCase.Settings);
+        var patterns = schema["patternProperties"]!.AsObject();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(schema["properties"]!.AsObject().ContainsKey("size"), Is.True);
+            Assert.That(Text(patterns["^[sS][iI][zZ][eE]$"]), Is.EqualTo("""{"$ref":"#/properties/size"}"""));
+            Assert.That(patterns.Select(static pair => pair.Key), Has.None.Contains("[sS][cC][hH]"));
+        }
+    }
+
+    // A required key in any letter case meets the rule. The schema doesn't require the exact key.
+    [Test]
+    public void Export_CaseInsensitiveRequired_TakesTheKeyInAnyCase()
+    {
+        var schema = OptionsSchemaExporter.Export<Widget>("x", OptionsProfiles.AnyCase.Settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Accepts(schema, """{"SIZE":1}"""), Is.True);
+            Assert.That(Accepts(schema, "{}"), Is.False);
+            Assert.That(schema["required"], Is.Null);
+        }
+    }
+
+    // [RequiredWhen] reads the decider in any letter case. The member it requires is set in any letter case too.
+    [Test]
+    public void Export_CaseInsensitiveRequiredWhen_FiresForAnyCaseOfBothKeys()
+    {
+        var schema = OptionsSchemaExporter.Export<Widget>("x", OptionsProfiles.AnyCase.Settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Accepts(schema, """{"size":1,"output":{"KIND":"file"}}"""), Is.False);
+            Assert.That(Accepts(schema, """{"size":1,"output":{"KIND":"file","PATH":"p"}}"""), Is.True);
+            Assert.That(Accepts(schema, """{"size":1,"OUTPUT:KIND":"file"}"""), Is.False);
+            Assert.That(Accepts(schema, """{"size":1,"OUTPUT:KIND":"file","Output:Path":"p"}"""), Is.True);
+        }
+    }
+
+    // Each member name of a colon key matches in any letter case, while the rest into a dictionary stays exact.
+    [Test]
+    public void Export_CaseInsensitiveColonKeys_MatchTheMemberNamesWithoutCase()
+    {
+        var widget = OptionsSchemaExporter.Export<Widget>("x", OptionsProfiles.AnyCase.Settings);
+        var keys = OptionsSchemaExporter.Export<Keys>("x", OptionsProfiles.AnyCase.Settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Accepts(widget, """{"size":1,"OUTPUT:kind":"console"}"""), Is.True);
+            Assert.That(Accepts(widget, """{"size":1,"output":{},"OUTPUT:kind":"console"}"""), Is.False);
+            Assert.That(Accepts(keys, """{"SETTINGS:a":"x"}"""), Is.True);
+            Assert.That(Accepts(keys, """{"PORTS:0x10":"x"}"""), Is.True);
+            Assert.That(Accepts(keys, """{"PORTS:http":"x"}"""), Is.False);
+        }
+    }
+
+    // A key with characters that a pattern or a URI escapes still matches in any letter case and refers to its member.
+    [Test]
+    public void Export_CaseInsensitiveKeyWithPatternAndPointerCharacters_Resolves()
+    {
+        var schema = OptionsSchemaExporter.Export<Escaped>("x", OptionsProfiles.AnyCase.Settings);
+        var slashed = OptionsSchemaExporter.Export<Slashed>("x", OptionsProfiles.AnyCase.Settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Accepts(schema, "{\"A.B$C D%EÉ\":1}"), Is.True);
+            Assert.That(Accepts(schema, "{\"A.B$C D%EÉ\":\"x\"}"), Is.False);
+            Assert.That(Accepts(schema, "{\"AXB$C D%EÉ\":1}"), Is.False);
+            Assert.That(Text(slashed["patternProperties"]!["^[aA]/[bB]~[cC]$"]), Is.EqualTo("""{"$ref":"#/properties/a~1b~0c"}"""));
+        }
+    }
+
+    // A key outside ASCII in another letter case gets the verdict of the reader that runs on the same framework.
+    [TestCase("école")]
+    [TestCase("ÉCOLE")]
+    [TestCase("École")]
+    [TestCase("σ")]
+    [TestCase("Σ")]
+    [TestCase("ς")]
+    [TestCase("\U00010428")]
+    [TestCase("\U00010400")]
+    [TestCase("ſize")]
+    public void Export_CaseInsensitiveKeyOutsideAscii_AgreesWithTheReaderOfTheSameFramework(string key)
+    {
+        var settings = OptionsProfiles.AnyCase.Settings;
+        string json = "{" + JsonSerializer.Serialize(key) + ":1}";
+        bool readerAccepts = OptionsReader.Read<Letters>(json, "a.jsonc", settings).IsOk;
+
+        Assert.That(Accepts(OptionsSchemaExporter.Export<Letters>("x", settings), json), Is.EqualTo(readerAccepts));
+    }
+
+    // The schema takes unknown keys where the reader drops them.
+    [Test]
+    public void Export_SkipUnmapped_AllowsAdditionalPropertiesWhereTheReaderDrops()
+    {
+        var widget = OptionsSchemaExporter.Export<Widget>("x", OptionsProfiles.Stj.Settings);
+        var guarded = OptionsSchemaExporter.Export<Guarded>("x", OptionsProfiles.Stj.Settings);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Text(widget["additionalProperties"]), Is.EqualTo("true"));
+            Assert.That(Text(widget["$defs"]!["Output"]!["additionalProperties"]), Is.EqualTo("true"));
+            Assert.That(Text(guarded["$defs"]!["Closed"]!["additionalProperties"]), Is.EqualTo("false"));
+            Assert.That(Accepts(widget, """{"Size":1,"zz":1,"Output":{"zz":1}}"""), Is.True);
+            Assert.That(Accepts(widget, """{"Size":1,"Output:zz":1}"""), Is.True);
+            Assert.That(Accepts(widget, """{"Size":1,"Output:Kind:zz":1}"""), Is.False);
+            Assert.That(Accepts(guarded, """{"Closed":{"zz":1}}"""), Is.False);
+            Assert.That(Accepts(guarded, """{"Closed:zz":1}"""), Is.False);
+        }
+    }
+
+    // The text of the fixture schemas is the same on every framework and asset, under each profile with a file.
+    [TestCase(typeof(Widget), "default", "widget.schema.json")]
+    [TestCase(typeof(Scalars), "default", "scalars.schema.json")]
+    [TestCase(typeof(Widget), "anycase", "widget.schema.anycase.json")]
+    [TestCase(typeof(Scalars), "anycase", "scalars.schema.anycase.json")]
+    [TestCase(typeof(Widget), "stj", "widget.schema.stj.json")]
+    [TestCase(typeof(Scalars), "stj", "scalars.schema.stj.json")]
+    public void Export_Text_IsEqualOnBothFrameworks(Type type, string profileName, string file)
+    {
+        var profile = OptionsProfiles.All.Single(profile => profile.Name == profileName);
+        string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "expected", file);
+        string expected = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal) : "";
+        string actual = Export(type, profile.Settings).ToJsonString(_indented).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
 
         if (actual != expected)
         {
@@ -507,8 +629,21 @@ public class OptionsSchemaExporterTests
 
     private static JsonObject Export(Type type)
     {
-        return (JsonObject)typeof(OptionsSchemaExporter).GetMethods().Single(
-            static method => method.IsGenericMethodDefinition).MakeGenericMethod(type).Invoke(null, ["x"])!;
+        return Export(type, OptionsReaderSettings.Default);
+    }
+
+    private static JsonObject Export(Type type, OptionsReaderSettings settings)
+    {
+        return (JsonObject)typeof(OptionsSchemaExporter).GetMethods()
+            .Single(static method => method.IsGenericMethodDefinition && method.GetParameters().Length == 2)
+            .MakeGenericMethod(type)
+            .Invoke(null, ["x", settings])!;
+    }
+
+    private static bool Accepts(JsonObject schema, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return JsonSchema.FromText(schema.ToJsonString()).Evaluate(document.RootElement, new EvaluationOptions()).IsValid;
     }
 
     private static string Text(JsonNode? node)
@@ -583,4 +718,31 @@ file static class Other
     {
         public string? B { get; set; }
     }
+}
+
+file sealed class Escaped
+{
+    [JsonPropertyName("a.b$c d%eé")]
+    public int Value { get; set; }
+}
+
+file sealed class Slashed
+{
+    [JsonPropertyName("a/b~c")]
+    public int Value { get; set; }
+}
+
+// A letter with an accent, a sigma with 2 small forms and a letter outside the Basic Multilingual Plane.
+file sealed class Letters
+{
+    [JsonPropertyName("école")]
+    public int? School { get; set; }
+
+    [JsonPropertyName("σ")]
+    public int? Sigma { get; set; }
+
+    [JsonPropertyName("\U00010428")]
+    public int? Deseret { get; set; }
+
+    public int? Size { get; set; }
 }

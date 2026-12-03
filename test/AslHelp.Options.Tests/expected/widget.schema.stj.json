@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "x",
+  "type": "object",
+  "description": "A widget.",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "Level": {
+      "anyOf": [
+        {
+          "enum": [
+            "trace",
+            "debug",
+            "information",
+            "debug-game",
+            "info"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[dD][eE][bB][uU][gG]-[gG][aA][mM][eE]|[iI][nN][fF][oO])$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The lowest level to log."
+    },
+    "Size": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        {
+          "type": "string",
+          "pattern": "^-?0x[0-9a-fA-F]+$"
+        }
+      ],
+      "default": 0
+    },
+    "Output": {
+      "$ref": "#/$defs/Output"
+    },
+    "Versions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Entry"
+      }
+    },
+    "Named": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Entry"
+      }
+    },
+    "Any": {},
+    "Output:Kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "console",
+            "file"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+        }
+      ],
+      "default": "console"
+    },
+    "Output:Path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "patternProperties": {
+    "^Output:(?!(?:Kind|Path)(?::|$))[\\s\\S]": true,
+    "^Named:[\\s\\S]+$": {
+      "$ref": "#/$defs/Entry"
+    }
+  },
+  "required": [
+    "Size"
+  ],
+  "propertyNames": {
+    "anyOf": [
+      {
+        "not": {
+          "pattern": "^(?:Level|Size|Output|Versions|Named|Any):"
+        }
+      },
+      {
+        "enum": [
+          "Output:Kind",
+          "Output:Path"
+        ]
+      },
+      {
+        "pattern": "^Output:(?!(?:Kind|Path)(?::|$))[\\s\\S]"
+      },
+      {
+        "pattern": "^Named:[\\s\\S]+$"
+      }
+    ]
+  },
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "Output"
+        ]
+      },
+      "then": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^Output:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "Named"
+        ]
+      },
+      "then": {
+        "propertyNames": {
+          "not": {
+            "pattern": "^Named:"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "propertyNames": {
+            "not": {
+              "pattern": "^Output:"
+            }
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "Output:Kind": {
+                  "type": "string",
+                  "pattern": "^(?:[fF][iI][lL][eE])$"
+                }
+              },
+              "required": [
+                "Output:Kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "Output:Path"
+              ],
+              "properties": {
+                "Output:Path": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "Output": {
+      "type": "object",
+      "properties": {
+        "Kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "console",
+                "file"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+            }
+          ],
+          "default": "console"
+        },
+        "Path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "propertyNames": {
+        "anyOf": [
+          {
+            "not": {
+              "pattern": "^(?:Kind|Path):"
+            }
+          }
+        ]
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "Kind": {
+                "type": "string",
+                "pattern": "^(?:[fF][iI][lL][eE])$"
+              }
+            },
+            "required": [
+              "Kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "Path"
+            ],
+            "properties": {
+              "Path": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "Hash": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "pattern": "^(?:[0-9a-fA-F]{64})$"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "MemorySize": {
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -2147483648,
+                      "maximum": 2147483647
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^-?0x[0-9a-fA-F]+$"
+                    }
+                  ]
+                },
+                {
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "Version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Version"
+      ],
+      "propertyNames": {
+        "anyOf": [
+          {
+            "not": {
+              "pattern": "^(?:Hash|MemorySize|Version):"
+            }
+          }
+        ]
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "Hash"
+              ],
+              "properties": {
+                "Hash": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "required": [
+                "MemorySize"
+              ],
+              "properties": {
+                "MemorySize": {
+                  "not": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

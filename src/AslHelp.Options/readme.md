@@ -42,11 +42,11 @@ public sealed class Output
 {
     public OutputKind Kind { get; set; }
 
-    [RequiredWhen("kind", OutputKind.File)]
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
     public string? Path { get; set; }
 }
 
-[RequiredAnyOf("hash", "size")]
+[RequiredAnyOf(nameof(Hash), nameof(Size))]
 public sealed class Target
 {
     [RegularExpression("[0-9a-fA-F]{64}")]
@@ -96,6 +96,31 @@ These are the rules a document follows:
 
 The XML docs of `OptionsReader`, `OptionsSource` and the attributes have the rest of the rules. `Choice.TryParse` reads an enum from text that doesn't come from a document, and `HexNumber.TryParse` reads a whole number or a `"0x"` hex string.
 
+### Settings
+
+```cs
+// Create the settings once and reuse them, because each instance caches the contracts it builds.
+static readonly OptionsReaderSettings ReaderSettings = new(new JsonSerializerOptions(OptionsReaderSettings.Default.Json)
+{
+    Converters = { new PointConverter() },
+});
+
+var result = OptionsReader.Read<Settings>(File.ReadAllText(path), path, ReaderSettings);
+var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
+```
+
+| Option | Effect |
+|---|---|
+| `PropertyNamingPolicy` | The key of each member. |
+| `PropertyNameCaseInsensitive` | Keys of members match in any letter case. Dictionary keys and `$schema` stay exact. |
+| `UnmappedMemberHandling` | `Skip` drops a key that isn't an option, unless its type is marked `Disallow`. |
+| `AllowDuplicateProperties` | The last value of a key that is set twice wins. `false` makes it an error. |
+| `MaxDepth` | How deep a value can nest. 0 means 64. |
+| `ReadCommentHandling`, `AllowTrailingCommas` | Comments and trailing commas in a document. |
+| `IncludeFields` | Public fields are options too. |
+| `RespectRequiredConstructorParameters` | A constructor parameter without a default is required. |
+| `Converters`, `TypeInfoResolver` | A type with a converter is read as 1 value. A resolver changes the members. |
+
 ### Layered sources
 
 `OptionsReader.Read<T>` also takes several sources. The first is the base and each later one overrides it, such as a checked-in file and the flags of one run:
@@ -107,6 +132,7 @@ var result = OptionsReader.Read<Settings>(
 ```
 
 - A section merges member by member, and a dictionary entry by entry. Every other value, a list too, is replaced whole. `null` is a value, so it replaces the value below it.
+- The reader doesn't check a value that a later source replaces.
 - A required member, `[RequiredWhen]` and `[RequiredAnyOf]` are judged on the merged result, so a member that only a flag sets counts as set.
 - Each error names the source its value is in: `command line: 'size' has the text "big", which isn't a whole number or a "0x" hex string.`
 - `OptionsSource.Json` takes the text, the UTF-8 bytes or a `JsonElement` of a document.

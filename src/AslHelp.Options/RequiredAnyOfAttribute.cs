@@ -6,18 +6,18 @@ namespace AslHelp.Options;
 /// <summary>
 ///     Specifies that an options object must set at least one of the specified options.
 /// </summary>
-/// <param name="keys">The keys of the options as a document writes them, such as <c>hash</c> and <c>memorySize</c>.</param>
+/// <param name="members">The C# names of the options, such as <c>nameof(Hash)</c> and <c>nameof(MemorySize)</c>.</param>
 /// <remarks>
 ///     An option only counts as set when it's present and not <see langword="null"/>. The rule applies to every object
-///     of the type, also for the items of a list and the values of a dictionary. It needs at least two keys, and each
-///     key has to be a member of the type.
+///     of the type, also for the items of a list and the values of a dictionary. It needs at least 2 options. Each one
+///     has to be a member of the type. An error of a document prints the keys of the options in that document.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = true)]
 public sealed class RequiredAnyOfAttribute(
-    params string[] keys) : Attribute
+    params string[] members) : Attribute
 {
     /// <summary>
-    ///     Gets the keys of the options, at least one of which must be set.
+    ///     Gets the C# names of the options. At least 1 of them must be set.
     /// </summary>
-    public IReadOnlyList<string> Keys { get; } = keys ?? [];
+    public IReadOnlyList<string> Members { get; } = members ?? [];
 }
