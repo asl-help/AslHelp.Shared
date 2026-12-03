@@ -20,7 +20,7 @@ public readonly partial record struct Result<TValue>
         Error = null;
     }
 
-    private Result(ResultError error)
+    internal Result(ResultError error)
     {
         Value = default;
         Error = error;
@@ -108,7 +108,7 @@ public readonly partial record struct Result<TValue>
     /// </summary>
     /// <param name="defaultValue">The value to return for a failure.</param>
     /// <returns>
-    ///     The value of the result if it is a success; otherwise, <paramref name="defaultValue"/>.
+    ///     The value of a success, or <paramref name="defaultValue"/> for a failure.
     /// </returns>
     [Pure]
     public TValue UnwrapOr(TValue defaultValue)
@@ -120,7 +120,7 @@ public readonly partial record struct Result<TValue>
     ///     Returns the value of a success, or the default value of <typeparamref name="TValue"/> for a failure.
     /// </summary>
     /// <returns>
-    ///     The value of the result if it is a success; otherwise, the default value of <typeparamref name="TValue"/>.
+    ///     The value of a success, or the default value of <typeparamref name="TValue"/> for a failure.
     /// </returns>
     [Pure]
     public TValue? UnwrapOrDefault()
@@ -133,8 +133,7 @@ public readonly partial record struct Result<TValue>
     /// </summary>
     /// <param name="errorSelector">The function to convert the error to a value with.</param>
     /// <returns>
-    ///     The value of the result if it is a success; otherwise, the value that <paramref name="errorSelector"/>
-    ///     returns.
+    ///     The value of a success, or the value that <paramref name="errorSelector"/> returns for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="errorSelector"/> is <see langword="null"/>.
@@ -159,7 +158,7 @@ public readonly partial record struct Result<TValue>
     ///     <typeparamref name="TValue"/> for a failure.
     /// </param>
     /// <returns>
-    ///     <see langword="true"/> if the result is a success; otherwise, <see langword="false"/>.
+    ///     <see langword="true"/> if the result is a success, or <see langword="false"/> for a failure.
     /// </returns>
     public bool TryUnwrap([MaybeNullWhen(false)] out TValue value)
     {
@@ -179,7 +178,7 @@ public readonly partial record struct Result<TValue>
     ///     When this method returns, contains the error of a failure, or <see langword="null"/> for a success.
     /// </param>
     /// <returns>
-    ///     <see langword="true"/> if the result is a success; otherwise, <see langword="false"/>.
+    ///     <see langword="true"/> if the result is a success, or <see langword="false"/> for a failure.
     /// </returns>
     public bool TryUnwrap(
         [MaybeNullWhen(false)] out TValue value,
@@ -242,7 +241,7 @@ public readonly partial record struct Result<TValue>
     ///     When this method returns, contains the error of a failure, or <see langword="null"/> for a success.
     /// </param>
     /// <returns>
-    ///     <see langword="true"/> if the result is a failure; otherwise, <see langword="false"/>.
+    ///     <see langword="true"/> if the result is a failure, or <see langword="false"/> for a success.
     /// </returns>
     public bool TryUnwrapErr([NotNullWhen(true)] out ResultError? error)
     {

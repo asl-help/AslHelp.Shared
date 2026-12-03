@@ -110,6 +110,30 @@ public partial class ResultOfTTests
                 .And.InnerException.SameAs(exception));
     }
 
+    [TestCaseSource(typeof(ExceptionErrorCases), nameof(ExceptionErrorCases.All))]
+    public void Unwrap_OnAnyExceptionError_KeepsTheException(ExceptionError error)
+    {
+        Result<int> result = error;
+
+        Assert.That(
+            result.Unwrap,
+            Throws.InvalidOperationException
+                .With.Message.EqualTo(error.Message)
+                .And.InnerException.SameAs(error.Exception));
+    }
+
+    [TestCaseSource(typeof(ExceptionErrorCases), nameof(ExceptionErrorCases.All))]
+    public void Expect_OnAnyExceptionError_KeepsTheException(ExceptionError error)
+    {
+        Result<int> result = error;
+
+        Assert.That(
+            () => result.Expect("Reading"),
+            Throws.InvalidOperationException
+                .With.Message.EqualTo($"Reading: {error.Message}")
+                .And.InnerException.SameAs(error.Exception));
+    }
+
     // UnwrapOr returns the value of a success and the fallback on a failure.
     [Test]
     public void UnwrapOr_ForEitherState_FallsBackOnlyOnErr()

@@ -37,6 +37,45 @@ public readonly partial record struct Result
     public bool IsOk => Error is null;
 
     /// <summary>
+    ///     Returns a failed result with the specified error.
+    /// </summary>
+    /// <param name="error">The error of the result.</param>
+    /// <returns>
+    ///     A failed <see cref="Result"/> with <paramref name="error"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="error"/> is <see langword="null"/>.
+    /// </exception>
+    public static Result Err(ResultError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        return new(error);
+    }
+
+    /// <summary>
+    ///     Returns a failed result with the specified error.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the value.</typeparam>
+    /// <param name="error">The error of the result.</param>
+    /// <returns>
+    ///     A failed <see cref="Result{TValue}"/> with <paramref name="error"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="error"/> is <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    ///     When <typeparamref name="TValue"/> is a <see cref="ResultError"/>, both implicit conversions take an error,
+    ///     so converting an error is ambiguous. This method is the way to make that failure.
+    /// </remarks>
+    public static Result<TValue> Err<TValue>(ResultError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        return new(error);
+    }
+
+    /// <summary>
     ///     Returns a successful result.
     /// </summary>
     /// <returns>
@@ -150,7 +189,7 @@ public readonly partial record struct Result
     ///     When this method returns, contains the error of a failure, or <see langword="null"/> for a success.
     /// </param>
     /// <returns>
-    ///     <see langword="true"/> if the result is a failure; otherwise, <see langword="false"/>.
+    ///     <see langword="true"/> if the result is a failure, or <see langword="false"/> for a success.
     /// </returns>
     public bool TryUnwrapErr([NotNullWhen(true)] out ResultError? error)
     {

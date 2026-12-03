@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+### Added
+- Added `Result.Err(error)` and `Result.Err<TValue>(error)`.
+- Added a `message` parameter to `ExceptionError.FromException`.
+
+### Changed
+- Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
+
 ## [0.1.0-preview.1] - 2026-11-29
 
 ### Added

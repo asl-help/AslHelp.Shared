@@ -56,6 +56,68 @@ public partial class ResultTests
         Assert.That(() => (Result)error, Throws.ArgumentNullException.With.Property(nameof(ArgumentNullException.ParamName)).EqualTo("error"));
     }
 
+    [Test]
+    public void Err_WithError_IsErrWithTheError()
+    {
+        var error = TestError.Failed("boom");
+        var result = Result.Err(error);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.IsErr, Is.True);
+            Assert.That(result.Error, Is.SameAs(error));
+        }
+    }
+
+    [Test]
+    public void Err_WithNullError_Throws()
+    {
+        Assert.That(
+            static () => Result.Err(null!),
+            Throws.ArgumentNullException.With.Property(nameof(ArgumentNullException.ParamName)).EqualTo("error"));
+    }
+
+    [Test]
+    public void ErrOfT_WithError_IsErrWithTheError()
+    {
+        var error = TestError.Failed("boom");
+        var result = Result.Err<int>(error);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(result.IsErr, Is.True);
+            Assert.That(result.Error, Is.SameAs(error));
+            Assert.That(result.Value, Is.Zero);
+        }
+    }
+
+    [Test]
+    public void ErrOfT_WithNullError_Throws()
+    {
+        Assert.That(
+            static () => Result.Err<int>(null!),
+            Throws.ArgumentNullException.With.Property(nameof(ArgumentNullException.ParamName)).EqualTo("error"));
+    }
+
+    // Err and Ok tell a failure from a success when the value is itself an error, which the conversion can't.
+    [Test]
+    public void ErrAndOk_OfAResultOfError_TellFailureFromSuccess()
+    {
+        ResultError error = TestError.Failed("boom");
+
+        var failure = Result.Err<ResultError>(error);
+        var success = Result.Ok(error);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(failure.IsErr, Is.True);
+            Assert.That(failure.Error, Is.SameAs(error));
+            Assert.That(failure.Value, Is.Null);
+            Assert.That(success.IsOk, Is.True);
+            Assert.That(success.Value, Is.SameAs(error));
+        }
+    }
+
     // Ok(value) is a success with the value.
     [Test]
     public void OkOfT_WithValue_IsOkWithTheValue()
@@ -96,6 +158,30 @@ public partial class ResultTests
             Throws.InvalidOperationException
                 .With.Message.EqualTo("kaboom")
                 .And.InnerException.SameAs(exception));
+    }
+
+    [TestCaseSource(typeof(ExceptionErrorCases), nameof(ExceptionErrorCases.All))]
+    public void Unwrap_OnAnyExceptionError_KeepsTheException(ExceptionError error)
+    {
+        Result result = error;
+
+        Assert.That(
+            result.Unwrap,
+            Throws.InvalidOperationException
+                .With.Message.EqualTo(error.Message)
+                .And.InnerException.SameAs(error.Exception));
+    }
+
+    [TestCaseSource(typeof(ExceptionErrorCases), nameof(ExceptionErrorCases.All))]
+    public void Expect_OnAnyExceptionError_KeepsTheException(ExceptionError error)
+    {
+        Result result = error;
+
+        Assert.That(
+            () => result.Expect("Reading"),
+            Throws.InvalidOperationException
+                .With.Message.EqualTo($"Reading: {error.Message}")
+                .And.InnerException.SameAs(error.Exception));
     }
 
     // UnwrapErr returns the error of a failure.
