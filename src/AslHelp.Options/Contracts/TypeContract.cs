@@ -81,15 +81,10 @@ internal sealed class ObjectContract : TypeContract
     public bool IsOpen => KeepsUnknownKeys || DropsUnknownKeys;
 
     /// <summary>
-    ///     Whether the type implements <see cref="IValidatableObject"/>.
-    /// </summary>
-    public bool IsValidatable { get; private set; }
-
-    /// <summary>
     ///     Whether a bound value of the type has rules to run: the attributes on the class or
     ///     <see cref="IValidatableObject.Validate"/>.
     /// </summary>
-    public bool IsValidated => IsValidatable || ValidationAttributes.Count > 0;
+    public bool IsValidated { get; private set; }
 
     /// <summary>
     ///     Whether an unknown key goes into the <c>[JsonExtensionData]</c> member.
@@ -135,12 +130,29 @@ internal sealed class ObjectContract : TypeContract
             [.. parts.SelectMany(static part => part.Members)],
             [.. parts.SelectMany(static part => part.AnyOfGroups)],
             validationAttributes: [],
-            isValidatable: false,
             description: null,
             keepsUnknownKeys: false,
             dropsUnknownKeys: parts.All(static part => part.DropsUnknownKeys));
 
         return combined;
+    }
+
+    /// <summary>
+    ///     Returns the first member that a result of <see cref="Validate"/> points at by its C# name, or
+    ///     <see langword="null"/> when the result doesn't point at a member of the type.
+    /// </summary>
+    /// <param name="result">The result of <see cref="Validate"/>.</param>
+    public MemberContract? FindMember(ValidationResult result)
+    {
+        foreach (string? name in result.MemberNames)
+        {
+            if (Members.FirstOrDefault(member => member.MemberName == name) is { } member)
+            {
+                return member;
+            }
+        }
+
+        return null;
     }
 
     public bool TryGetMember(
@@ -179,29 +191,11 @@ internal sealed class ObjectContract : TypeContract
         return failures;
     }
 
-    /// <summary>
-    ///     Returns the first member that a result of <see cref="Validate"/> points at by its C# name, or
-    ///     <see langword="null"/> when the result doesn't point at a member of the type.
-    /// </summary>
-    public MemberContract? FindMember(ValidationResult result)
-    {
-        foreach (string? name in result.MemberNames)
-        {
-            if (Members.FirstOrDefault(member => member.MemberName == name) is { } member)
-            {
-                return member;
-            }
-        }
-
-        return null;
-    }
-
     // Fills the contract after its members were built, which may have needed this contract for a recursive type.
     internal void Complete(
         IReadOnlyList<MemberContract> members,
         IReadOnlyList<IReadOnlyList<MemberContract>> anyOfGroups,
         IReadOnlyList<ValidationAttribute> validationAttributes,
-        bool isValidatable,
         string? description,
         bool keepsUnknownKeys,
         bool dropsUnknownKeys)
@@ -209,7 +203,7 @@ internal sealed class ObjectContract : TypeContract
         Members = members;
         AnyOfGroups = anyOfGroups;
         ValidationAttributes = validationAttributes;
-        IsValidatable = isValidatable;
+        IsValidated = validationAttributes.Count > 0 || typeof(IValidatableObject).IsAssignableFrom(Type);
         Description = description;
         KeepsUnknownKeys = keepsUnknownKeys;
         DropsUnknownKeys = dropsUnknownKeys;
@@ -586,7 +580,10 @@ internal sealed class SerializerKeyContract(
         try
         {
             var dictionary = (IDictionary)JsonSerializer.Deserialize("{" + JsonSerializer.Serialize(text) + ":0}", dictionaryTypeInfo)!;
-            return dictionary.Keys.Cast<object>().Single();
+            var entry = dictionary.GetEnumerator();
+            entry.MoveNext();
+
+            return entry.Key;
         }
         catch (JsonException)
         {

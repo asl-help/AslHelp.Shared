@@ -306,7 +306,7 @@ internal sealed class ChoiceNames
     }
 
     // Returns the bits of the value an alias stands for. Any value of the enum type fits, also a combination of flags
-    // or a value that no member has, because the alias is the name of that value.
+    // or a number that isn't the value of any member, because the alias is the name of that value.
     private static ulong AliasBits(
         object member,
         Type enumType,

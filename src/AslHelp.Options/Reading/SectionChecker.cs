@@ -39,16 +39,7 @@ internal static class SectionChecker
             return;
         }
 
-        int errorCount = context.Errors.Count;
-        byte[] normalized = context.WriteToBuffer(() => WriteSection(checker, section, grouping, path, depth));
-        CheckObjectRules(context, section, grouping, path, anchor);
-
-        if (context.Errors.Count == errorCount)
-        {
-            AttributeRunner.RunObjectRules(context, normalized, section, grouping, path, anchor, start);
-        }
-
-        context.Writer.WriteRawValue(normalized, skipInputValidation: true);
+        CheckWithObjectRules(checker, section, grouping, path, anchor, depth, start);
     }
 
     private static void CheckGroup(
@@ -173,6 +164,31 @@ internal static class SectionChecker
         {
             entry.Value.WriteTo(context.Writer);
         }
+    }
+
+    // Writes the section into a buffer, binds it for its rules when it doesn't have an error and then writes it. The
+    // lambda is in a method of its own, because C# creates the closure of captured parameters when the method starts,
+    // also on a path that doesn't run the lambda.
+    private static void CheckWithObjectRules(
+        DocumentChecker checker,
+        ObjectContract section,
+        SectionEntries grouping,
+        OptionsPath path,
+        Anchor anchor,
+        int depth,
+        object? start)
+    {
+        var context = checker.Context;
+        int errorCount = context.Errors.Count;
+        byte[] normalized = context.WriteToBuffer(() => WriteSection(checker, section, grouping, path, depth));
+        CheckObjectRules(context, section, grouping, path, anchor);
+
+        if (context.Errors.Count == errorCount)
+        {
+            AttributeRunner.RunObjectRules(context, normalized, section, grouping, path, anchor, start);
+        }
+
+        context.Writer.WriteRawValue(normalized, skipInputValidation: true);
     }
 
     private static bool IsRequiredBy(

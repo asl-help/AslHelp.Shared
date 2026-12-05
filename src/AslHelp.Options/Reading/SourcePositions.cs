@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -79,6 +80,28 @@ internal static class SourcePositions
         }
 
         return found;
+    }
+
+    /// <summary>
+    ///     Returns the line and column of each wanted place, with 1 map per source.
+    /// </summary>
+    /// <param name="wanted">The places to find, each with the index of its source.</param>
+    /// <param name="texts">The text of each source, or <see langword="null"/> for a source without positions.</param>
+    /// <param name="readerOptions">The options the texts parsed with.</param>
+    public static Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)>[] FindEach(
+        IEnumerable<(int Source, SourcePlace Place, PlaceToken Token)> wanted,
+        byte[]?[] texts,
+        JsonReaderOptions readerOptions)
+    {
+        var bySource = wanted.ToLookup(static place => place.Source, static place => (place.Place, place.Token));
+        var positions = new Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)>[texts.Length];
+
+        for (int i = 0; i < texts.Length; i++)
+        {
+            positions[i] = texts[i] is { } utf8 ? Find(utf8, [.. bySource[i]], readerOptions) : [];
+        }
+
+        return positions;
     }
 
     /// <summary>

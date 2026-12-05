@@ -336,7 +336,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A converter or a validation attribute refused the value with a message of its own.
+    ///     A converter, a validation attribute or IValidatableObject.Validate refused the value with a message of its own.
     /// </summary>
     internal static OptionsError InvalidValue(string path, string? message)
     {

@@ -35,7 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** Changed `OptionsSource.Text` to add the items of a text that is a JSON array, such as `["a", "b"]`, to a list of single values, such as numbers or strings. Any other text is still 1 item.
 - Changed the reader to skip the checks of a value that a later source replaces.
 - Changed the reader to fill a populated section, dictionary or list with every value of a repeated key, also when only the declaring type is marked `[JsonObjectCreationHandling(Populate)]`.
-- Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` stay exact.
+- Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` aren't affected.
 - Changed the reader and the schema to drop unknown keys when `UnmappedMemberHandling` is `Skip`. A type marked `[JsonUnmappedMemberHandling]` keeps its own handling.
 - Changed the reader to stop at the `MaxDepth` of the settings instead of 64. A value that nests deeper than the stack of the thread allows fails as nested too deep.
 - Changed the reader to read comments and trailing commas as `ReadCommentHandling` and `AllowTrailingCommas` set them.
@@ -43,7 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Changed the reader and the schema to take `null` for an item or a value whose annotation allows it, such as in `List<string?>`.
 - Changed the reader and the schema to take `null` for every reference member, item and value when `RespectNullableAnnotations` is off.
 - Changed the reader and the schema to take `null` for the items of a collection that a member doesn't reach through its type arguments, such as the root or a class that derives from `List<string>`.
-- Changed the reader and the schema to take the C# name of an enum member and a number of its underlying type, also one that no member has, as `JsonStringEnumConverter` reads them.
+- Changed the reader and the schema to take the C# name of an enum member and a number of its underlying type, also a number that isn't the value of any member, as `JsonStringEnumConverter` reads them.
 - Changed the reader and the schema to take enum names joined by commas, such as `"console, file"`, with white space around each name.
 - Changed the reader and the schema to take a single name, a number or names joined by commas for a flags enum, besides a list. A list also takes numbers.
 - Changed `Choice.TryParse` to take the C# name of a member.
@@ -74,6 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Fixed
 - Fixed `OptionsSource.Object`, which refused an instance of the struct when the options type was a nullable struct.
+- Fixed the reader, which threw the `JsonException` of a converter or a callback that failed while it bound a value for a validation attribute. The read returns it as an error at that value, with the other errors of the document.
 
 ## [0.1.0-preview.1] - 2026-11-29
 

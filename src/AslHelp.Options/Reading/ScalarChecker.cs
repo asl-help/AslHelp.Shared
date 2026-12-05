@@ -12,16 +12,16 @@ namespace AslHelp.Options.Reading;
 /// </summary>
 internal static class ScalarChecker
 {
-    private const string DecimalLimit = "79228162514264337593543950335";
-
-    // The exact value of double.MaxValue.
-    private const string DoubleLimit =
-        "1797693134862315708145274237317043567980705675258449965989174768031572607800285387605895586327668781715"
-        + "4045895351438246423432132688946418276846754670353751698604991057655128207624549009038932894407586850845"
-        + "5133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368";
-
     // The midpoint between float.MaxValue and 2^128, the least double that rounds to infinity as a float.
     private const double SingleLimit = 3.4028235677973366E+38;
+
+    private static readonly ExactNumber.Parsed _decimalLimit = ExactNumber.Parsed.From("79228162514264337593543950335");
+
+    // The exact value of double.MaxValue.
+    private static readonly ExactNumber.Parsed _doubleLimit = ExactNumber.Parsed.From(
+        "1797693134862315708145274237317043567980705675258449965989174768031572607800285387605895586327668781715"
+        + "4045895351438246423432132688946418276846754670353751698604991057655128207624549009038932894407586850845"
+        + "5133942304583236903222948165808559332123348274797826204144723168738177180919299881250404026184124858368");
 
     public static void CheckBoolean(
         CheckContext context,
@@ -95,8 +95,9 @@ internal static class ScalarChecker
         }
 
         string text = value.GetRawText();
+        var parsed = ExactNumber.Parsed.From(text);
 
-        if (!ExactNumber.ExponentFitsDecimal(text))
+        if (!ExactNumber.ExponentFitsDecimal(parsed))
         {
             context.Report(OptionsError.ExponentOutOfRange(path.ToString(), text), place, PlaceToken.Value);
             return;
@@ -104,7 +105,8 @@ internal static class ScalarChecker
 
         // Digits past the precision of decimal round, but a value past decimal.MaxValue doesn't fit, even when it
         // would round down to it.
-        if (ExactNumber.CompareMagnitude(text, DecimalLimit) > 0 || !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        if (ExactNumber.CompareMagnitude(parsed, _decimalLimit) > 0
+            || !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
             context.Report(OptionsError.OutOfRange(path.ToString(), SR.BoundsDecimal, text), place, PlaceToken.Value);
             return;
@@ -128,8 +130,9 @@ internal static class ScalarChecker
         }
 
         string text = value.GetRawText();
+        var parsed = ExactNumber.Parsed.From(text);
 
-        if (!ExactNumber.ExponentFitsDouble(text))
+        if (!ExactNumber.ExponentFitsDouble(parsed))
         {
             context.Report(OptionsError.ExponentOutOfRange(path.ToString(), text), place, PlaceToken.Value);
             return;
@@ -140,8 +143,8 @@ internal static class ScalarChecker
         // and a double at the midpoint between float.MaxValue and 2^128 rounds to infinity, so the limit is that
         // double on every framework.
         bool fits = number.IsSingle
-            ? double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && Math.Abs(parsed) < SingleLimit
-            : ExactNumber.CompareMagnitude(text, DoubleLimit) <= 0;
+            ? double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double single) && Math.Abs(single) < SingleLimit
+            : ExactNumber.CompareMagnitude(parsed, _doubleLimit) <= 0;
 
         if (!fits)
         {

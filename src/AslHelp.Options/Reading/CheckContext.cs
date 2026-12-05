@@ -130,6 +130,8 @@ internal sealed class CheckContext(
         SourcePlace place,
         PlaceToken token)
     {
+        // Uses the null-conditional assignment of C# 14, which skips the index, the value and the path text when Places
+        // is null, because only a failed check needs the places.
         Places?[path.ToString()] = new(source, place, token);
     }
 

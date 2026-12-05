@@ -318,8 +318,22 @@ internal static class TextValue
         OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
+        // Returns early for a text that can't start an array, because a plain word would cost a failed parse. Only an
+        // array or a comment can come after the white space of JSON.
+        int first = 0;
+
+        while (first < text.Length && text[first] is ' ' or '\t' or '\n' or '\r')
+        {
+            first++;
+        }
+
+        if (first == text.Length || text[first] is not ('[' or '/'))
+        {
+            return null;
+        }
+
         byte[] utf8 = Encoding.UTF8.GetBytes(text);
-        List<ReadOnlyMemory<byte>> items = [];
+        List<ReadOnlyMemory<byte>> items;
 
         // The array is written into the root object, so it can nest 1 level less than a document.
         int maxDepth = settings.ReaderMaxDepth - 1;
@@ -332,6 +346,8 @@ internal static class TextValue
             {
                 return null;
             }
+
+            items = [];
 
             while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {

@@ -48,6 +48,9 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
     private readonly Dictionary<Type, TypeContract> _contracts = [];
 
+    // The bind options without a DictionaryKeyPolicy, created once per builder for the keys that a policy would change.
+    private JsonSerializerOptions? _keyWriteOptions;
+
     // The forms of the types System.Text.Json reads itself. A pattern states the form System.Text.Json reads, and
     // System.Text.Json still checks the value, such as the hours of a time span or the day of a date. A date and time
     // gets no "date-time" format, because that format needs the seconds and the offset, which System.Text.Json reads
@@ -200,7 +203,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         _contracts[type] = contract;
 
         // Lets a reference value take null, as System.Text.Json reads it, because only the member that reaches the
-        // dictionary has annotations. WithNullability narrows it to them.
+        // dictionary has annotations. WithNullability narrows the copy of a member to the annotations of that member.
         var valueType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(valueType);
         contract.Complete(Build(underlying ?? valueType, label), valueIsNullable: underlying is not null || !valueType.IsValueType);
@@ -218,7 +221,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         _contracts[type] = contract;
 
         // Lets a reference item take null, as System.Text.Json reads it, because only the member that reaches the list
-        // has annotations. WithNullability narrows it to them.
+        // has annotations. WithNullability narrows the copy of a member to the annotations of that member.
         var itemType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(itemType);
         contract.Complete(Build(underlying ?? itemType, label), itemIsNullable: underlying is not null || !itemType.IsValueType);
@@ -347,7 +350,6 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             members,
             PresenceRuleBuilder.CreateAnyOfGroups(type, members),
             [.. type.GetCustomAttributes<ValidationAttribute>(inherit: true)],
-            typeof(IValidatableObject).IsAssignableFrom(type),
             type.GetCustomAttribute<DescriptionAttribute>()?.Description,
             keepsUnknownKeys,
             dropsUnknownKeys: !keepsUnknownKeys && handling == JsonUnmappedMemberHandling.Skip);
@@ -400,7 +402,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         // an enum applies the policy to the keys it writes.
         var writeTypeInfo = settings.BindOptions.DictionaryKeyPolicy is null
             ? dictionaryTypeInfo
-            : GetTypeInfo(dictionaryType, label, new JsonSerializerOptions(settings.BindOptions) { DictionaryKeyPolicy = null });
+            : GetTypeInfo(dictionaryType, label, _keyWriteOptions ??= new(settings.BindOptions) { DictionaryKeyPolicy = null });
 
         // Leaves a key under a converter to the converter, which reads its own form, as Build does for a value.
         var form = !IsConverted(keyType) && _leafForms.TryGetValue(keyType, out var leafForm) ? leafForm : null;

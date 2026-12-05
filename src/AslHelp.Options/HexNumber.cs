@@ -164,7 +164,7 @@ public static class HexNumber
             return false;
         }
 
-        var unsigned = text.StartsWith('-', StringComparison.Ordinal) ? text.AsSpan(1) : text.AsSpan();
+        var unsigned = text.Length > 0 && text[0] == '-' ? text.AsSpan(1) : text.AsSpan();
 
         return unsigned.StartsWith("0x".AsSpan(), StringComparison.OrdinalIgnoreCase)
             ? TryReadHex(text, isSigned, out number)

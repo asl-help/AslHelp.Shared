@@ -82,7 +82,8 @@ public enum OptionsErrorKind
     PatternTimeout,
 
     /// <summary>
-    ///     A converter or a validation attribute refused the value.
+    ///     A converter, a validation attribute or <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/>
+    ///     refused the value.
     /// </summary>
     InvalidValue,
 }

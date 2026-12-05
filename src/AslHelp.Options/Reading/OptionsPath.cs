@@ -268,15 +268,15 @@ internal sealed class SourcePlace : IEquatable<SourcePlace>
 ///     of <see cref="OptionsPath"/>.
 /// </summary>
 /// <remarks>
-///     It's only used for an exception of the final bind, which the pass is meant to rule out.
+///     It's only used for an exception of a bind, which the pass is meant to rule out.
 /// </remarks>
 internal static class StjPath
 {
-    public static string Translate(string? path)
+    public static OptionsPath Translate(string? path)
     {
         if (path is null || !path.StartsWith('$', StringComparison.Ordinal))
         {
-            return "";
+            return OptionsPath.Document;
         }
 
         var result = OptionsPath.Document;
@@ -308,7 +308,7 @@ internal static class StjPath
 
                     if (close < 0)
                     {
-                        return "";
+                        return OptionsPath.Document;
                     }
 
                     result = result.Append(path[(position + 2)..close].Replace("\\'", "'", StringComparison.Ordinal));
@@ -321,15 +321,15 @@ internal static class StjPath
                 }
                 else
                 {
-                    return "";
+                    return OptionsPath.Document;
                 }
             }
             else
             {
-                return "";
+                return OptionsPath.Document;
             }
         }
 
-        return result.ToString();
+        return result;
     }
 }

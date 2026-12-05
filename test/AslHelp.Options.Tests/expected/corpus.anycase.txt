@@ -308,6 +308,8 @@ Key_Int_Fraction | InvalidNumber | ports["1.5"] | 1,11 | 'ports' has the key "1.
 Key_Int_UpperHexPrefix | ok
 Key_Int_NegativeHex | ok
 Key_ULong_Negative | InvalidNumber | big.-0x1 | 1,9 | 'big' has the key "-0x1", which must be a whole number or a "0x" hex string.
+Key_ULong_UpperHexPrefix | ok
+Key_ULong_NegativeUpperHexPrefix | InvalidNumber | big.-0X1 | 1,9 | 'big' has the key "-0X1", which must be a whole number or a "0x" hex string.
 NestedLists_InnerNotAList | TypeMismatch | grid[1] | 1,14 | 'grid[1]' must be a list, not a number.
 Null_ItemOfANullableStringList | ok
 Null_ItemOfANullableStringArray | ok

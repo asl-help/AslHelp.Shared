@@ -191,6 +191,34 @@ public partial class OptionsReaderTests
         }
     }
 
+    // A message shows a long dictionary key that doesn't convert whole.
+    [Test]
+    public void Message_LongInvalidKey_IsWhole()
+    {
+        string key = new('k', 300);
+        var errors = ((OptionsErrors)Read<Keys>($$$"""{"ports":{"{{{key}}}":"a"},"ids":{"{{{key}}}":"b"}}""").UnwrapErr()).Errors;
+
+        Assert.That(
+            errors.Select(static error => error.Message),
+            Is.EqualTo(
+            [
+                $"'ports' has the key \"{key}\", which must be a whole number or a \"0x\" hex string.",
+                $"'ids' has the key \"{key}\", which isn't a valid Guid.",
+            ]));
+    }
+
+    // A message shows a long text value of a whole number whole.
+    [Test]
+    public void Message_LongTextValue_IsWhole()
+    {
+        string text = new('x', 300);
+        var result = OptionsReader.Read<Widget>(OptionsSource.Text([new("size", text)], "command line"));
+
+        Assert.That(
+            ((OptionsErrors)result.UnwrapErr()).Errors.Single().Message,
+            Is.EqualTo($"'size' has the text \"{text}\", which isn't a whole number or a \"0x\" hex string."));
+    }
+
     // The message of a rule's author replaces the message of the options layer.
     [Test]
     public void Message_ConverterOwnText_IsKept()

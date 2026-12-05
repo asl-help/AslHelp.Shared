@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace AslHelp.Options.Tests;
 
@@ -455,6 +456,36 @@ public class OptionsReaderChoiceTests
         Assert.That(Accepts(schema, $$"""{"value":{{spelling}}}"""), Is.True);
     }
 
+    // The schema takes white space around a number for exactly the characters where char.IsWhiteSpace is true, which are
+    // the ones the reader trims, on every framework.
+    [Test]
+    public void Export_WhiteSpaceAroundANumber_MatchesTheCharactersTheReaderTrims()
+    {
+        var schema = OptionsSchemaExporter.Export<Holder<Access>>("Holder");
+        string pattern = Patterns(schema).Distinct().Single(static pattern => pattern.Contains("[+-]?[0-9]+", StringComparison.Ordinal));
+        Regex numberText = new(pattern, RegexOptions.ECMAScript);
+        List<string> mismatches = [];
+
+        for (int code = char.MinValue; code <= char.MaxValue; code++)
+        {
+            char c = (char)code;
+            bool isWhiteSpace = char.IsWhiteSpace(c);
+
+            if (numberText.IsMatch(c + "-1") != isWhiteSpace)
+            {
+                mismatches.Add($"schema U+{code:X4}");
+            }
+
+            if ((isWhiteSpace || c is '\u180E' or '\u200B' or '\uFEFF')
+                && (ReadValue(typeof(Access), JsonSerializer.Serialize(c + "1"), OptionsReaderSettings.Default) is Access.Read) != isWhiteSpace)
+            {
+                mismatches.Add($"reader U+{code:X4}");
+            }
+        }
+
+        Assert.That(mismatches, Is.Empty);
+    }
+
     // Without numbers, the reader reads what JsonStringEnumConverter reads without integer values, as the same value.
     [TestCaseSource(nameof(WithoutNumbersSpellings))]
     public void Read_WithoutNumbers_MatchesTheStringConverterWithoutIntegers(Type enumType, JsonNamingPolicy? policy, string spelling)
@@ -582,6 +613,44 @@ public class OptionsReaderChoiceTests
         catch (JsonException)
         {
             return null;
+        }
+    }
+
+    // Returns every pattern in the schema.
+    private static IEnumerable<string> Patterns(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject schema:
+            {
+                foreach (var pair in schema)
+                {
+                    if (pair.Key == "pattern" && pair.Value is JsonValue value)
+                    {
+                        yield return value.GetValue<string>();
+                        continue;
+                    }
+
+                    foreach (string pattern in Patterns(pair.Value))
+                    {
+                        yield return pattern;
+                    }
+                }
+
+                break;
+            }
+            case JsonArray items:
+            {
+                foreach (var item in items)
+                {
+                    foreach (string pattern in Patterns(item))
+                    {
+                        yield return pattern;
+                    }
+                }
+
+                break;
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 
@@ -12,6 +13,62 @@ namespace AslHelp.Options.Reading;
 /// </summary>
 internal static class AttributeRunner
 {
+    // Returns the error of a bind of the value at a path, at the path of the exception inside that value.
+    public static OptionsError BindError(
+        JsonException exception,
+        OptionsPath path)
+    {
+        string message = exception.Message;
+
+        return OptionsError.InvalidValue(path.Append(StjPath.Translate(exception.Path)).ToString(), StjMessages.IsStjText(message) ? null : message);
+    }
+
+    // Checks the merged value of a member with validation attributes, which check the merged value like [Required]. The
+    // lambda is in a method of its own, because C# creates the closure of captured parameters when the method starts,
+    // also on a path that doesn't run the lambda.
+    public static void CheckMerged(
+        DocumentChecker checker,
+        List<Entry> values,
+        TypeContract type,
+        ValueRules rules,
+        MemberContract member,
+        OptionsPath path,
+        int depth,
+        bool isRoot,
+        object? start,
+        Entry last,
+        PlaceToken token)
+    {
+        CheckWithAttributes(
+            checker.Context,
+            member,
+            path,
+            last.Source,
+            last.Place,
+            token,
+            () => checker.CheckMerged(values, type, rules, path, depth, isRoot, start));
+    }
+
+    // Checks a value of a member with validation attributes in a method of its own, as CheckMerged does.
+    public static void CheckValue(
+        DocumentChecker checker,
+        JsonElement value,
+        SourcePlace place,
+        MemberContract member,
+        OptionsPath path,
+        int depth,
+        int firstItem)
+    {
+        CheckWithAttributes(
+            checker.Context,
+            member,
+            path,
+            checker.Context.Source,
+            place,
+            PlaceToken.Value,
+            () => checker.CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth, firstItem));
+    }
+
     // The other validation attributes run on the bound value, also on null, so the member's value is checked and
     // written on its own first, then bound by STJ and handed to each attribute, when the check didn't find an error.
     public static void CheckWithAttributes(
@@ -50,9 +107,21 @@ internal static class AttributeRunner
         Anchor anchor,
         object? start)
     {
-        object bound = start is null
-            ? JsonSerializer.Deserialize(normalized, context.Settings.BindOptions.GetTypeInfo(section.Type))!
-            : Fill(context, normalized, section, start);
+        object bound;
+
+        try
+        {
+            bound = start is null
+                ? JsonSerializer.Deserialize(normalized, context.Settings.BindOptions.GetTypeInfo(section.Type))!
+                : Fill(context, normalized, section, start);
+        }
+        catch (JsonException exception)
+        {
+            // Reports the error that the bind reports, because the bind doesn't run after an error, and a converter or a
+            // callback with state of its own may not throw there again.
+            context.Report(BindError(exception, path), anchor.Source, anchor.Place, anchor.Token);
+            return;
+        }
 
         foreach (var result in section.Validate(bound, OptionsError.Subject(path.ToString())))
         {
@@ -100,7 +169,19 @@ internal static class AttributeRunner
             ? leaf.ValueTypeInfo
             : context.Settings.BindOptions.GetTypeInfo(member.Property.PropertyType);
 
-        object? bound = JsonSerializer.Deserialize(normalized, typeInfo);
+        object? bound;
+
+        try
+        {
+            bound = JsonSerializer.Deserialize(normalized, typeInfo);
+        }
+        catch (JsonException exception)
+        {
+            // Reports the error that the bind reports, as RunObjectRules does.
+            context.Report(BindError(exception, path), place, token);
+            return;
+        }
+
         ValidationContext validation = new(bound ?? new object()) { DisplayName = OptionsError.Subject(path.ToString()), MemberName = member.Key };
 
         foreach (var rule in member.AttributeRules)

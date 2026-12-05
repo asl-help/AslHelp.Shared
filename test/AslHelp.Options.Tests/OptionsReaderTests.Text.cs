@@ -21,6 +21,7 @@ public partial class OptionsReaderTests
     // An integer takes a number in any JSON form or a hex string.
     [TestCase("58", 58)]
     [TestCase("0x3A", 58)]
+    [TestCase("0X3A", 58)]
     [TestCase("1e2", 100)]
     public void Text_Int_Reads(string text, int expected)
     {
@@ -233,6 +234,48 @@ public partial class OptionsReaderTests
         {
             Assert.That(FromText<Tool>(("output", "x"), ("profiles", text)).Unwrap().Profiles, Is.EqualTo(["a"]));
             Assert.That(FromText<Tool>(new OptionsReaderSettings(json), ("output", "x"), ("profiles", text)).Unwrap().Profiles, Is.EqualTo([text]));
+        }
+    }
+
+    // A JSON array follows the trailing comma setting of the settings, so a trailing comma under false makes the text 1 item.
+    [Test]
+    public void Text_List_JsonArrayWithATrailingComma_FollowsTheSettings()
+    {
+        JsonSerializerOptions json = new(OptionsReaderSettings.Default.Json) { AllowTrailingCommas = false };
+        string text = """["a", "b",]""";
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("profiles", text)).Unwrap().Profiles, Is.EqualTo(["a", "b"]));
+            Assert.That(FromText<Tool>(new OptionsReaderSettings(json), ("output", "x"), ("profiles", text)).Unwrap().Profiles, Is.EqualTo([text]));
+        }
+    }
+
+    // An array or an object inside a JSON array is an item of the wrong kind, as it is in a document.
+    [TestCase("""["a", ["b"]]""", "profiles[1]")]
+    [TestCase("""[{"a": 1}, "b"]""", "profiles[0]")]
+    public void Text_List_JsonArrayWithANestedItem_IsTypeMismatch(string text, string path)
+    {
+        Assert.That(TextErrors<Tool>(("output", "x"), ("profiles", text)), Is.EqualTo([(OptionsErrorKind.TypeMismatch, path)]));
+    }
+
+    // A null pair between texts and JSON arrays is 1 null item at its place in the list.
+    [Test]
+    public void Text_List_JsonArrayWithANullPair_AddsANullItem()
+    {
+        var lists = OptionsReader.Read<Lists>(OptionsSource.Text([new("maybe", "1"), new("maybe", null), new("maybe", "[2, 3]")], "x")).Unwrap();
+
+        Assert.That(lists.Maybe, Is.EqualTo(new int?[] { 1, null, 2, 3 }));
+    }
+
+    // A JSON array after white space still adds its items, while a word that starts with a slash is 1 item.
+    [Test]
+    public void Text_List_WhiteSpaceBeforeAJsonArrayOrAWordWithASlash_ReadsAsJsonOrOneItem()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("profiles", " \t[\"a\"]")).Unwrap().Profiles, Is.EqualTo(["a"]));
+            Assert.That(FromText<Tool>(("output", "x"), ("profiles", "/a")).Unwrap().Profiles, Is.EqualTo(["/a"]));
         }
     }
 

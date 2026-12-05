@@ -157,7 +157,8 @@ public class SchemaRoundTripTests
     private static bool IsOnTheList(OptionsError error)
     {
         bool isHexOutOfRange = error.Kind == OptionsErrorKind.OutOfRange
-            && (error.Message.Contains(", not 0x", StringComparison.Ordinal) || error.Message.Contains(", not -0x", StringComparison.Ordinal));
+            && (error.Message.Contains(", not 0x", StringComparison.OrdinalIgnoreCase)
+                || error.Message.Contains(", not -0x", StringComparison.OrdinalIgnoreCase));
 
         return isHexOutOfRange
             || error.Kind is OptionsErrorKind.DuplicateKey

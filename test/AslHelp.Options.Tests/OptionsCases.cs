@@ -426,6 +426,8 @@ public static class OptionsCases
         Ok<Keys>("Key_Int_UpperHexPrefix", """{"ports":{"0X10":"x"}}""", static k => k.Ports[16] == "x"),
         Ok<Keys>("Key_Int_NegativeHex", """{"ports":{"-0x10":"x"}}""", static k => k.Ports[-16] == "x"),
         Fail<Keys>("Key_ULong_Negative", """{"big":{"-0x1":"x"}}""", (InvalidNumber, "big.-0x1")),
+        Ok<Keys>("Key_ULong_UpperHexPrefix", """{"big":{"0X10":"x"}}""", static k => k.Big[16] == "x"),
+        Fail<Keys>("Key_ULong_NegativeUpperHexPrefix", """{"big":{"-0X1":"x"}}""", (InvalidNumber, "big.-0X1")),
         Fail<Lists>("NestedLists_InnerNotAList", """{"grid":[[1],2]}""", (TypeMismatch, "grid[1]")),
     ];
 

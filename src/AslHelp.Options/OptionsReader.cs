@@ -28,8 +28,9 @@ namespace AslHelp.Options;
 ///         The read checks every source before it binds, so a failed read returns every problem at once in an
 ///         <see cref="OptionsErrors"/>, each with its path, origin, line and column. Exceptions are only thrown for
 ///         invalid arguments and for an options type whose declarations are invalid, never for the content of a
-///         source. An exception that code of the options type throws during the read, such as a setter, a converter or
-///         a validation attribute, isn't caught.
+///         source. An exception that code of the options type throws during the read, such as a setter, a converter,
+///         a validation attribute or <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/>,
+///         isn't caught.
 ///     </para>
 /// </remarks>
 public static class OptionsReader
@@ -265,7 +266,8 @@ public static class OptionsReader
     /// <param name="settings">The settings of the read.</param>
     /// <param name="check">
     ///     The check of the bound value. It returns an error for each problem, such as one from
-    ///     <see cref="OptionsError.Create(string, string)"/>, or nothing when the value is valid.
+    ///     <see cref="OptionsError.Create(string, string)"/>, or nothing when the value is valid. The read throws a
+    ///     <see cref="NullReferenceException"/> when the check returns <see langword="null"/>.
     /// </param>
     /// <param name="source">The base source.</param>
     /// <param name="overrides">The sources that override the base, from the first to the last.</param>
@@ -632,16 +634,11 @@ public static class OptionsReader
         ParsedSource[] parsed,
         OptionsReaderSettings settings)
     {
-        var positions = new Dictionary<(SourcePlace, PlaceToken), (int Line, int Column)>[sources.Length];
+        var positions = SourcePositions.FindEach(
+            errors.Where(static error => !error.IsAbsence).Select(static error => (error.Source, error.Place, error.Token)),
+            [.. parsed.Select(static source => source.Utf8)],
+            settings.ReaderOptions);
         string allOrigins = JoinOrigins(sources);
-
-        for (int i = 0; i < sources.Length; i++)
-        {
-            int source = i;
-            var wanted = errors.Where(error => error.Source == source && !error.IsAbsence).Select(static error => (error.Place, error.Token));
-
-            positions[i] = parsed[i].Utf8 is { } utf8 ? SourcePositions.Find(utf8, [.. wanted], settings.ReaderOptions) : [];
-        }
 
         OptionsError placeOne(PlacedError error)
         {
@@ -684,15 +681,10 @@ public static class OptionsReader
         var anchors = errors
             .Select(error => error.Origin.Length == 0 && error.Line is null ? FindAnchor(error.Path, places, sources.Length) : null)
             .ToArray();
-        var positions = new Dictionary<(SourcePlace, PlaceToken), (int Line, int Column)>[sources.Length];
-
-        for (int i = 0; i < sources.Length; i++)
-        {
-            int source = i;
-            var wanted = anchors.OfType<Anchor>().Where(anchor => anchor.Source == source).Select(static anchor => (anchor.Place, anchor.Token));
-
-            positions[i] = sources[i].Utf8 is { } utf8 ? SourcePositions.Find(utf8, [.. wanted], settings.ReaderOptions) : [];
-        }
+        var positions = SourcePositions.FindEach(
+            anchors.OfType<Anchor>().Select(static anchor => (anchor.Source, anchor.Place, anchor.Token)),
+            [.. sources.Select(static source => source.Utf8)],
+            settings.ReaderOptions);
 
         var placed = new OptionsError[errors.Count];
         string? allOrigins = null;
@@ -833,10 +825,7 @@ public static class OptionsReader
         JsonException exception,
         string origin)
     {
-        string message = exception.Message;
-        var error = OptionsError.InvalidValue(StjPath.Translate(exception.Path), StjMessages.IsStjText(message) ? null : message);
-
-        return error.At(origin, null, null);
+        return AttributeRunner.BindError(exception, OptionsPath.Document).At(origin, null, null);
     }
 
     // Returns the origins of every source, for an error that belongs to all of them.

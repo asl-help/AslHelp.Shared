@@ -92,7 +92,7 @@ These are the rules a document follows:
 - Keys are the camel case names of the members, or the names `[JsonPropertyName]` gives them, and they match exactly. A key that isn't an option is an error at every depth.
 - A key such as `"output:kind"` sets `kind` in the section `output`.
 - An integer takes a whole JSON number or a `"0x"` hex string such as `"0x40"`. The prefix and the digits take either case.
-- A `double` or a `float` with an exponent past ±2147483647 is an error, such as `1e-2147483648`. `1.5e-3` counts as `15e-4`, because the exponent counts for the digits as 1 whole number. A `decimal` fails for an exponent above 2147483647 or below -4294967295 as written.
+- A `double` or a `float` with an exponent past ±2147483647 is an error, such as `1e-2147483648`. A `decimal` fails for an exponent above 2147483647 or below -4294967295 as written.
 - An enum takes the kebab case name of a member, such as `debug-game` for `DebugGame`, its C# name or an alias, in any ASCII letter case. It also takes a number, such as `3` or `"3"`, and names joined by commas, such as `"console, file"`.
 - A `[Flags]` enum also takes a list of names, such as `["console", "file"]`.
 - A dictionary key can have any type System.Text.Json reads as a key, such as `int`, `Guid` or `double`. An integer key also takes a `"0x"` hex string. An enum key takes what an enum takes.
@@ -116,7 +116,7 @@ var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
 | Option | Effect |
 |---|---|
 | `PropertyNamingPolicy` | The key of each member. |
-| `PropertyNameCaseInsensitive` | Keys of members match in any letter case. Dictionary keys and `$schema` stay exact. |
+| `PropertyNameCaseInsensitive` | Keys of members match in any letter case. Dictionary keys and `$schema` aren't affected. |
 | `UnmappedMemberHandling` | `Skip` drops a key that isn't an option, unless its type is marked `Disallow`. |
 | `AllowDuplicateProperties` | The last value of a key that is set twice wins. `false` makes it an error. |
 | `MaxDepth` | How deep a value can nest. 0 means 64. |
@@ -128,7 +128,7 @@ var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
 | `OptionsReaderSettings.AllowNullDocument` | A `null` document reads as `null` for a reference type. |
 | `OptionsReaderSettings.ChoiceNamingPolicy` | The name of each enum member. `null` takes the C# names. |
 | `OptionsReaderSettings.AllowChoiceMemberNames` | An enum also takes the C# name of a member. |
-| `OptionsReaderSettings.AllowChoiceNumbers` | An enum also takes a number, also one that no member has. |
+| `OptionsReaderSettings.AllowChoiceNumbers` | An enum also takes a number, also a number that isn't the value of any member. |
 
 ### Layered sources
 
@@ -148,7 +148,7 @@ var result = OptionsReader.Read<Settings>(
 - `OptionsSource.Text` takes colon keys from the root with text values, as a command line gives them. Each text is converted by the member its key reaches.
 - `OptionsSource.Text` adds an item to a list of single values for each pair of its key. A text that is a JSON array, such as `["a", "b"]`, adds each of its items.
 - `OptionsSource.Text` takes `true` or `false` in any ASCII letter case for a `bool`.
-- `OptionsSource.Object` takes the members of an instance that aren't `null`. An empty list counts as set and replaces the list of an earlier source.
+- `OptionsSource.Object` takes the members of an instance that aren't `null`. An empty list counts as set and replaces the list of an earlier source, so a list has to be nullable to stay unset.
 
 ### Checks of your own
 

@@ -140,6 +140,19 @@ public class OptionsReaderNullTests
         Assert.That(readerAccepts, Is.EqualTo(Deserializes<Nulls>(json, settings.Json)).And.True);
     }
 
+    // The default settings refuse a null item of a List<string>, which System.Text.Json reads under the same options.
+    [Test]
+    public void Read_NullItemOfAStringListByDefault_FailsWhereSystemTextJsonBinds()
+    {
+        var settings = OptionsReaderSettings.Default;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OptionsReader.Read<Nulls>("""{"names":[null]}""", "a.jsonc", settings).IsOk, Is.False);
+            Assert.That(JsonSerializer.Deserialize<Nulls>("""{"names":[null]}""", settings.Json)!.Names![0], Is.Null);
+        }
+    }
+
     // The preset with RespectNullableAnnotations off takes null for a string member and for a string item.
     [Test]
     public void Read_RespectNullableAnnotationsOff_TakesNullForReferences()
@@ -340,7 +353,7 @@ file sealed class NullShapes
 // Takes its items from the first type argument, so the annotation of the second one doesn't apply to them.
 file sealed class Pair<TItem, TOther> : List<TItem>;
 
-// Derives from a list of strings, so its type argument doesn't have anything to do with the items.
+// Derives from a list of strings, so its type argument isn't the type of the items.
 file sealed class Tagged<TTag> : List<string>;
 
 file sealed class NullFields

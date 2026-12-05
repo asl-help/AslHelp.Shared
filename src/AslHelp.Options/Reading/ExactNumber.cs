@@ -44,13 +44,33 @@ internal static class ExactNumber
     }
 
     /// <summary>
-    ///     Compares the absolute values of two texts.
+    ///     Compares the absolute values of 2 numbers.
     /// </summary>
     public static int CompareMagnitude(
-        string left,
-        string right)
+        Parsed a,
+        Parsed b)
     {
-        return CompareMagnitude(Parsed.From(left), Parsed.From(right));
+        if (a.Sign == 0 || b.Sign == 0)
+        {
+            return Math.Abs(a.Sign).CompareTo(Math.Abs(b.Sign));
+        }
+
+        if (a.Exponent != b.Exponent)
+        {
+            return a.Exponent.CompareTo(b.Exponent);
+        }
+
+        for (int i = 0; i < Math.Max(a.DigitCount, b.DigitCount); i++)
+        {
+            int difference = a.DigitAt(i) - b.DigitAt(i);
+
+            if (difference != 0)
+            {
+                return difference;
+            }
+        }
+
+        return 0;
     }
 
     /// <summary>
@@ -63,9 +83,8 @@ internal static class ExactNumber
     ///     -4294967295, such as <c>1e-4294967296</c>, while it reads <c>1e-4294967295</c> as 0. System.Text.Json on .NET
     ///     reads all 3. The reader fails for both on every framework because a document has to read the same everywhere.
     /// </remarks>
-    public static bool ExponentFitsDecimal(string text)
+    public static bool ExponentFitsDecimal(Parsed number)
     {
-        var number = Parsed.From(text);
         return number.WholeExponent <= int.MaxValue && number.WrittenExponent >= -uint.MaxValue;
     }
 
@@ -80,9 +99,9 @@ internal static class ExactNumber
     ///     on .NET reads both. The reader fails for them on every framework because a document has to read the same
     ///     everywhere.
     /// </remarks>
-    public static bool ExponentFitsDouble(string text)
+    public static bool ExponentFitsDouble(Parsed number)
     {
-        return Parsed.From(text).WholeExponent is >= -int.MaxValue and <= int.MaxValue;
+        return number.WholeExponent is >= -int.MaxValue and <= int.MaxValue;
     }
 
     /// <summary>
@@ -125,33 +144,6 @@ internal static class ExactNumber
         return number.ToString("G9", CultureInfo.InvariantCulture);
     }
 
-    private static int CompareMagnitude(
-        Parsed a,
-        Parsed b)
-    {
-        if (a.Sign == 0 || b.Sign == 0)
-        {
-            return Math.Abs(a.Sign).CompareTo(Math.Abs(b.Sign));
-        }
-
-        if (a.Exponent != b.Exponent)
-        {
-            return a.Exponent.CompareTo(b.Exponent);
-        }
-
-        for (int i = 0; i < Math.Max(a.DigitCount, b.DigitCount); i++)
-        {
-            int difference = a.DigitAt(i) - b.DigitAt(i);
-
-            if (difference != 0)
-            {
-                return difference;
-            }
-        }
-
-        return 0;
-    }
-
     private static string Format(int digits)
     {
         return "G" + digits.ToString(CultureInfo.InvariantCulture);
@@ -160,7 +152,7 @@ internal static class ExactNumber
     /// <summary>
     ///     A number as 0.d1d2…dn × 10^<see cref="Exponent"/>, with d1 not 0 and dn not 0.
     /// </summary>
-    private readonly struct Parsed
+    public readonly struct Parsed
     {
         private readonly string _text;
         private readonly int _integerStart;
@@ -197,6 +189,9 @@ internal static class ExactNumber
         /// </summary>
         public int DigitCount { get; }
 
+        /// <summary>
+        ///     The exponent of the number written as 0.d1d2…dn.
+        /// </summary>
         public long Exponent { get; }
 
         /// <summary>
@@ -214,6 +209,9 @@ internal static class ExactNumber
         /// </summary>
         public long WrittenExponent { get; }
 
+        /// <summary>
+        ///     Parses a number text.
+        /// </summary>
         public static Parsed From(string text)
         {
             int i = 0;

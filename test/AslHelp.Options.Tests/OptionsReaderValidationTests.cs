@@ -233,6 +233,126 @@ public class OptionsReaderValidationTests
         Assert.That(error.Message, Is.EqualTo("'path' is required when 'kind' is \"file\"."));
     }
 
+    // A converter that throws while the rules of a section bind it ends in the error of the bind, at the value.
+    [Test]
+    public void Read_ConverterThatThrowsWhileTheClassAttributeBinds_ReturnsTheBindError()
+    {
+        var error = SingleError<HoldsSecondTimeBounds>("""{"bounds":{"min":1,"max":2,"value":"x"}}""");
+
+        Assert.That(
+            (error.Kind, error.Path, error.Message, error.Line, error.Column),
+            Is.EqualTo((OptionsErrorKind.InvalidValue, "bounds.value", "failed the second time", 1, 36)));
+    }
+
+    // A converter that throws while a member attribute binds the value ends in the error of the bind, at the value.
+    [Test]
+    public void Read_ConverterThatThrowsWhileAMemberAttributeBinds_ReturnsTheBindError()
+    {
+        var error = SingleError<HoldsCheckedSecondTime>("""{"inner":{"value":"x"}}""");
+
+        Assert.That(
+            (error.Kind, error.Path, error.Message, error.Line, error.Column),
+            Is.EqualTo((OptionsErrorKind.InvalidValue, "inner.value", "failed the second time", 1, 10)));
+    }
+
+    // A converter that throws only while the rules of a section bind it still ends the read in the error of that bind.
+    [Test]
+    public void Read_ConverterThatThrowsOnlyWhileTheClassAttributeBinds_ReturnsTheBindError()
+    {
+        var error = SingleError<HoldsOnceFailingBounds>("""{"bounds":{"min":5,"max":1,"value":"x"}}""");
+
+        Assert.That((error.Path, error.Message), Is.EqualTo(("bounds.value", "failed once")));
+    }
+
+    // The error of a converter that throws while the rules of a section bind it comes with the other errors of the document.
+    [Test]
+    public void Read_ConverterThatThrowsWhileTheClassAttributeBindsAndAnotherError_ReturnsBoth()
+    {
+        var result = OptionsReader.Read<HoldsSecondTimeBounds>("""{"bounds":{"min":1,"max":2,"value":"x"},"unknown":1}""", "a.jsonc");
+
+        Assert.That(
+            ((OptionsErrors)result.UnwrapErr()).Errors.Select(static error => error.Path),
+            Is.EquivalentTo(["bounds.value", "unknown"]));
+    }
+
+    // A converter that throws while the rules of a populated section fill its start object ends in the error of the bind.
+    [Test]
+    public void Read_ConverterThatThrowsWhileAPopulatedSectionFills_ReturnsTheBindError()
+    {
+        var error = SingleError<HoldsPopulatedSecondTimeBounds>("""{"bounds":{"min":1,"value":"x"}}""");
+
+        Assert.That((error.Path, error.Message), Is.EqualTo(("bounds.value", "failed the second time")));
+    }
+
+    // A result of Validate for a member of a part goes to the key of that member, without a position.
+    [Test]
+    public void Read_SeveralTypesWithAValidateResultForAMember_ReportsTheKey()
+    {
+        var result = OptionsReader.Read([typeof(Span), typeof(Named)], OptionsSource.Json("""{"start":5,"endTime":1}""", "a.jsonc"));
+        var error = ((OptionsErrors)result.UnwrapErr()).Errors.Single();
+
+        Assert.That((error.Path, error.Message, error.Line), Is.EqualTo(("endTime", "EndTime is before Start.", (int?)null)));
+    }
+
+    // A result of Validate for a member that the document doesn't set goes to the key of that member, at the section.
+    [Test]
+    public void Read_ValidateResultForAnAbsentMember_ReportsTheKeyAtTheSection()
+    {
+        var error = SingleError<Spans>("""{"items":[{"start":5}]}""");
+
+        Assert.That((error.Path, error.Message, error.Line, error.Column), Is.EqualTo(("items[0].endTime", "EndTime is before Start.", 1, 11)));
+    }
+
+    // The class attribute runs on the value of a dictionary and on a struct as on any other section.
+    [Test]
+    public void Read_ClassAttributeOnADictionaryValueOrAStruct_ReportsTheValue()
+    {
+        var map = SingleError<MapsBounds>("""{"map":{"a":{"min":5,"max":1}}}""");
+        var value = SingleError<HoldsBoundsValue>("""{"bounds":{"min":5,"max":1}}""");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((map.Path, map.Message, map.Line, map.Column), Is.EqualTo(("map.a", "'map.a' needs min at most max.", 1, 13)));
+            Assert.That((value.Path, value.Message), Is.EqualTo(("bounds", "'bounds' needs min at most max.")));
+        }
+    }
+
+    // A type has to set a member of the [RequiredAnyOf] of its base class and of its own.
+    [Test]
+    public void Read_InheritedAndOwnRequiredAnyOf_RequiresEachGroup()
+    {
+        var errors = ((OptionsErrors)OptionsReader.Read<AnyOfDerived>("{}", "a.jsonc").UnwrapErr()).Errors;
+
+        Assert.That(
+            errors.Select(static error => error.Message),
+            Is.EquivalentTo(["The document requires one of c.", "The document requires one of a, b."]));
+    }
+
+    // [RequiredAnyOf] with a null array doesn't require anything, as one without members.
+    [Test]
+    public void Read_RequiredAnyOfWithNull_Binds()
+    {
+        Assert.That(OptionsReader.Read<AnyOfNull>("{}", "a.jsonc").IsOk, Is.True);
+    }
+
+    // A result of Validate without a message gets the message of an invalid value.
+    [Test]
+    public void Read_ValidateResultWithoutAMessage_ReportsAnInvalidValue()
+    {
+        var error = SingleError<Unexplained>("{}");
+
+        Assert.That((error.Kind, error.Message), Is.EqualTo((OptionsErrorKind.InvalidValue, "The document has a value that its type doesn't take.")));
+    }
+
+    // The schema of several types has 1 anyOf for the group of each type.
+    [Test]
+    public void Export_SeveralTypesWithRequiredAnyOf_WritesAnAnyOfPerGroup()
+    {
+        var schema = OptionsSchemaExporter.Export([typeof(AnyOfOne), typeof(AnyOfRepeat)], "x");
+
+        Assert.That(CountAnyOf(schema), Is.EqualTo(2));
+    }
+
     // Counts the rules of the object that are an anyOf.
     private static int CountAnyOf(JsonObject schema)
     {
@@ -264,7 +384,7 @@ file sealed class NotNullValueAttribute : ValidationAttribute
     }
 }
 
-[AttributeUsage(AttributeTargets.Class)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
 file sealed class MinAtMostMaxAttribute : ValidationAttribute
 {
     public override bool IsValid(object? value)
@@ -337,6 +457,22 @@ file sealed class SecondTimeConverter : JsonConverter<string>
     public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         return ++_reads == 1 ? reader.GetString()! : throw new JsonException("failed the second time");
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value);
+    }
+}
+
+// Throws only on the second read, as a converter with state of its own could.
+file sealed class OnceFailingConverter : JsonConverter<string>
+{
+    private int _reads;
+
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        return ++_reads == 2 ? throw new JsonException("failed once") : reader.GetString()!;
     }
 
     public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
@@ -431,4 +567,94 @@ file sealed class WhenRepeated
 
     [RequiredWhen(nameof(Kind), OutputKind.File, OutputKind.File)]
     public string? Path { get; set; }
+}
+
+[MinAtMostMax]
+file sealed class SecondTimeBounds : IBounds
+{
+    public int Max { get; set; }
+
+    public int Min { get; set; }
+
+    [JsonConverter(typeof(SecondTimeConverter))]
+    public string? Value { get; set; }
+}
+
+file sealed class HoldsSecondTimeBounds
+{
+    public SecondTimeBounds? Bounds { get; set; }
+}
+
+file sealed class HoldsPopulatedSecondTimeBounds
+{
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public SecondTimeBounds? Bounds { get; set; } = new() { Max = 10 };
+}
+
+[MinAtMostMax]
+file sealed class OnceFailingBounds : IBounds
+{
+    public int Max { get; set; }
+
+    public int Min { get; set; }
+
+    [JsonConverter(typeof(OnceFailingConverter))]
+    public string? Value { get; set; }
+}
+
+file sealed class HoldsOnceFailingBounds
+{
+    public OnceFailingBounds? Bounds { get; set; }
+}
+
+file sealed class HoldsCheckedSecondTime
+{
+    [NotNullValue]
+    public SecondTime? Inner { get; set; }
+}
+
+file sealed class MapsBounds
+{
+    public Dictionary<string, Bounds> Map { get; set; } = [];
+}
+
+[MinAtMostMax]
+file struct BoundsValue : IBounds
+{
+    public int Max { get; set; }
+
+    public int Min { get; set; }
+}
+
+file sealed class HoldsBoundsValue
+{
+    public BoundsValue Bounds { get; set; }
+}
+
+[RequiredAnyOf(nameof(A), nameof(B))]
+file class AnyOfBase
+{
+    public string? A { get; set; }
+
+    public string? B { get; set; }
+}
+
+[RequiredAnyOf(nameof(C))]
+file sealed class AnyOfDerived : AnyOfBase
+{
+    public string? C { get; set; }
+}
+
+[RequiredAnyOf(null!)]
+file sealed class AnyOfNull
+{
+    public string? A { get; set; }
+}
+
+file sealed class Unexplained : IValidatableObject
+{
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        yield return new(null);
+    }
 }

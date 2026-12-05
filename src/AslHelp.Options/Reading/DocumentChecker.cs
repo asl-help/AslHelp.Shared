@@ -147,6 +147,68 @@ internal sealed class DocumentChecker
         }
     }
 
+    // Merges the values of a section or a dictionary: the keys of each object value and the rests of the colon keys,
+    // in source order.
+    public void CheckMerged(
+        List<Entry> values,
+        TypeContract type,
+        ValueRules rules,
+        OptionsPath path,
+        int depth,
+        bool isRoot,
+        object? start = null)
+    {
+        var context = Context;
+        List<Entry> entries = [];
+        Anchor? anchor = null;
+
+        foreach (var value in values)
+        {
+            context.Source = value.Source;
+
+            if (value.IsColon)
+            {
+                anchor ??= new(value.Source, value.Place, PlaceToken.Key);
+
+                // The rest of a colon key is a key of the section, like a key of a spelled-out section.
+                entries.Add(value with { IsColon = false });
+                continue;
+            }
+
+            if (context.ExpectKind(value.Value, JsonValueKind.Object, SR.KindObject, path, value.Place)
+                && !context.IsTooDeep(depth, path, value.Place, PlaceToken.Value))
+            {
+                anchor ??= new(value.Source, value.Place, PlaceToken.Container);
+                entries.AddRange(EntriesOf(value.Value, path, value.Place, value.Source));
+            }
+        }
+
+        if (anchor is not { } at)
+        {
+            // Every value had the wrong kind, and nothing is left to write.
+            return;
+        }
+
+        if (values.Exists(static value => value.IsColon) && context.IsTooDeep(depth, path, at.Place, at.Token))
+        {
+            return;
+        }
+
+        switch (type)
+        {
+            case ObjectContract section:
+            {
+                SectionChecker.CheckSection(this, entries, section, path, at, depth + 1, isRoot, start);
+                break;
+            }
+            case DictionaryContract dictionary:
+            {
+                CheckDictionary(entries, dictionary, rules, path, at, depth + 1);
+                break;
+            }
+        }
+    }
+
     // Checks the values of one place from every source. A section or a dictionary merges the values after the last
     // null. A populated list adds the values of the last source. Anything else takes the last value. A later value of
     // the same source replaces an earlier value, as a later source does. A populated section is filled into the start
@@ -213,17 +275,105 @@ internal sealed class DocumentChecker
             return;
         }
 
-        // The other validation attributes check the merged value, like [Required].
-        var merged = values;
+        AttributeRunner.CheckMerged(this, values, type, rules, member, path, depth, isRoot, start, last, token);
+    }
 
-        AttributeRunner.CheckWithAttributes(
-            context,
-            member,
-            path,
-            last.Source,
-            last.Place,
-            token,
-            () => CheckMerged(merged, type, rules, path, depth, isRoot, start));
+    // Checks 1 value of a place against its type and the rules of its member.
+    public void CheckValue(
+        JsonElement value,
+        SourcePlace place,
+        TypeContract type,
+        bool isNullable,
+        ValueRules rules,
+        OptionsPath path,
+        int depth,
+        int firstItem = 0)
+    {
+        var context = Context;
+        context.NotePlace(path, context.Source, place, PlaceToken.Value);
+
+        if (value.ValueKind == JsonValueKind.Null)
+        {
+            if (!isNullable)
+            {
+                context.Report(OptionsError.NullNotAllowed(path.ToString()), place, PlaceToken.Value);
+            }
+
+            context.Writer.WriteNullValue();
+            return;
+        }
+
+        switch (type)
+        {
+            case ObjectContract or DictionaryContract:
+            {
+                CheckMerged([new("", "", path, value, place, context.Source)], type, rules, path, depth, isRoot: false);
+                break;
+            }
+            case ListContract list:
+            {
+                if (context.ExpectKind(value, JsonValueKind.Array, SR.KindArray, path, place)
+                    && !context.IsTooDeep(depth, path, place, PlaceToken.Value))
+                {
+                    CheckList(value, list, rules, path, place, depth + 1, firstItem);
+                }
+
+                break;
+            }
+            case IntegerContract integer:
+            {
+                ScalarChecker.CheckInteger(context, value, integer, rules, path, place);
+                break;
+            }
+            case FloatContract number:
+            {
+                ScalarChecker.CheckFloat(context, value, number, rules, path, place);
+                break;
+            }
+            case DecimalContract:
+            {
+                ScalarChecker.CheckDecimal(context, value, rules, path, place);
+                break;
+            }
+            case BoolContract:
+            {
+                ScalarChecker.CheckBoolean(context, value, path, place);
+                break;
+            }
+            case StringContract:
+            {
+                ScalarChecker.CheckString(context, value, rules, path, place);
+                break;
+            }
+            case ChoiceContract choice:
+            {
+                ScalarChecker.CheckChoice(context, value, choice, path, place, depth);
+                break;
+            }
+            case AnyContract any:
+            {
+                if (UntypedChecker.ExpectAnyKind(context, value, any.Kind, path, place)
+                    && UntypedChecker.CheckAny(context, value, path, place, depth, !context.AllowsDuplicateKeys))
+                {
+                    value.WriteTo(context.Writer);
+                }
+
+                break;
+            }
+            case LeafContract leaf:
+            {
+                // A converter reads whatever the value has, so its keys and its depth are checked as untyped first.
+                int errorCount = context.Errors.Count;
+
+                if (UntypedChecker.CheckAny(context, value, path, place, depth, !context.AllowsDuplicateKeys) && context.Errors.Count == errorCount)
+                {
+                    UntypedChecker.CheckLeaf(context, value, leaf, path, place);
+                    value.WriteTo(context.Writer);
+                }
+
+                break;
+            }
+        }
     }
 
     // Merges the entries of every source by key. An entry that a later source sets again replaces the earlier one. A key
@@ -336,76 +486,7 @@ internal sealed class DocumentChecker
             return;
         }
 
-        AttributeRunner.CheckWithAttributes(
-            context,
-            member,
-            path,
-            context.Source,
-            place,
-            PlaceToken.Value,
-            () => CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth, firstItem));
-    }
-
-    // Merges the values of a section or a dictionary: the keys of each object value and the rests of the colon keys,
-    // in source order.
-    private void CheckMerged(
-        List<Entry> values,
-        TypeContract type,
-        ValueRules rules,
-        OptionsPath path,
-        int depth,
-        bool isRoot,
-        object? start = null)
-    {
-        var context = Context;
-        List<Entry> entries = [];
-        Anchor? anchor = null;
-
-        foreach (var value in values)
-        {
-            context.Source = value.Source;
-
-            if (value.IsColon)
-            {
-                anchor ??= new(value.Source, value.Place, PlaceToken.Key);
-
-                // The rest of a colon key is a key of the section, like a key of a spelled-out section.
-                entries.Add(value with { IsColon = false });
-                continue;
-            }
-
-            if (context.ExpectKind(value.Value, JsonValueKind.Object, SR.KindObject, path, value.Place)
-                && !context.IsTooDeep(depth, path, value.Place, PlaceToken.Value))
-            {
-                anchor ??= new(value.Source, value.Place, PlaceToken.Container);
-                entries.AddRange(EntriesOf(value.Value, path, value.Place, value.Source));
-            }
-        }
-
-        if (anchor is not { } at)
-        {
-            // Every value had the wrong kind, and nothing is left to write.
-            return;
-        }
-
-        if (values.Exists(static value => value.IsColon) && context.IsTooDeep(depth, path, at.Place, at.Token))
-        {
-            return;
-        }
-
-        switch (type)
-        {
-            case ObjectContract section:
-            {
-                SectionChecker.CheckSection(this, entries, section, path, at, depth + 1, isRoot, start);
-                break;
-            }
-            case DictionaryContract dictionary:
-            {
-                CheckDictionary(entries, dictionary, rules, path, at, depth + 1);
-                break;
-            }
-        }
+        AttributeRunner.CheckValue(this, value, place, member, path, depth, firstItem);
     }
 
     // Returns the values that make up the result of a place and checks each value that a later value of its own source
@@ -500,103 +581,6 @@ internal sealed class DocumentChecker
         else
         {
             CheckValue(value.Value, value.Place, type, isNullable, rules, path, depth);
-        }
-    }
-
-    private void CheckValue(
-        JsonElement value,
-        SourcePlace place,
-        TypeContract type,
-        bool isNullable,
-        ValueRules rules,
-        OptionsPath path,
-        int depth,
-        int firstItem = 0)
-    {
-        var context = Context;
-        context.NotePlace(path, context.Source, place, PlaceToken.Value);
-
-        if (value.ValueKind == JsonValueKind.Null)
-        {
-            if (!isNullable)
-            {
-                context.Report(OptionsError.NullNotAllowed(path.ToString()), place, PlaceToken.Value);
-            }
-
-            context.Writer.WriteNullValue();
-            return;
-        }
-
-        switch (type)
-        {
-            case ObjectContract or DictionaryContract:
-            {
-                CheckMerged([new("", "", path, value, place, context.Source)], type, rules, path, depth, isRoot: false);
-                break;
-            }
-            case ListContract list:
-            {
-                if (context.ExpectKind(value, JsonValueKind.Array, SR.KindArray, path, place)
-                    && !context.IsTooDeep(depth, path, place, PlaceToken.Value))
-                {
-                    CheckList(value, list, rules, path, place, depth + 1, firstItem);
-                }
-
-                break;
-            }
-            case IntegerContract integer:
-            {
-                ScalarChecker.CheckInteger(context, value, integer, rules, path, place);
-                break;
-            }
-            case FloatContract number:
-            {
-                ScalarChecker.CheckFloat(context, value, number, rules, path, place);
-                break;
-            }
-            case DecimalContract:
-            {
-                ScalarChecker.CheckDecimal(context, value, rules, path, place);
-                break;
-            }
-            case BoolContract:
-            {
-                ScalarChecker.CheckBoolean(context, value, path, place);
-                break;
-            }
-            case StringContract:
-            {
-                ScalarChecker.CheckString(context, value, rules, path, place);
-                break;
-            }
-            case ChoiceContract choice:
-            {
-                ScalarChecker.CheckChoice(context, value, choice, path, place, depth);
-                break;
-            }
-            case AnyContract any:
-            {
-                if (UntypedChecker.ExpectAnyKind(context, value, any.Kind, path, place)
-                    && UntypedChecker.CheckAny(context, value, path, place, depth, !context.AllowsDuplicateKeys))
-                {
-                    value.WriteTo(context.Writer);
-                }
-
-                break;
-            }
-            case LeafContract leaf:
-            {
-                // A converter reads whatever the value has, so its keys and its depth are checked as untyped first.
-                int errorCount = context.Errors.Count;
-
-                if (UntypedChecker.CheckAny(context, value, path, place, depth, !context.AllowsDuplicateKeys) && context.Errors.Count == errorCount)
-                {
-                    UntypedChecker.CheckLeaf(context, value, leaf, path, place);
-                    value.WriteTo(context.Writer);
-                }
-
-                break;
-            }
         }
     }
 
