@@ -8,15 +8,15 @@ namespace AslHelp.Options;
 ///     Provides methods that read an integer written as a JSON number or as a <c>"0x"</c> hex string.
 /// </summary>
 /// <remarks>
-///     JSON has no hex literal, so a document writes a hex value as a string such as <c>"0x4D0"</c> or <c>"-0x10"</c>.
-///     The prefix and the digits can be in either case. A hex value past the range fails instead of wrapping around to
-///     a negative number, as a number past the range does.
+///     JSON doesn't have hex literals, so a document writes a hex value as a string such as <c>"0x4D0"</c> or
+///     <c>"-0x10"</c>, with the prefix and digits in either case. A hex value outside the range fails like a number
+///     outside the range, instead of wrapping around to a negative number.
 /// </remarks>
 public static class HexNumber
 {
     /// <summary>
-    ///     Converts the text of a whole number or of a <c>"0x"</c> hex string to the integer it stands for, as a text
-    ///     value of <see cref="OptionsSource.Text"/> for an integer option is read.
+    ///     Converts the text of a whole number or a <c>"0x"</c> hex string to a signed integer, as the reader converts a
+    ///     <see cref="OptionsSource.Text"/> value for an integer option.
     /// </summary>
     /// <param name="text">The text to convert, such as <c>1232</c>, <c>0x4D0</c> or <c>-0x10</c>.</param>
     /// <param name="value">
@@ -26,7 +26,7 @@ public static class HexNumber
     /// <returns>
     ///     <see langword="true"/> if <paramref name="text"/> is a JSON number with a whole value, such as <c>16</c> or
     ///     <c>1.6e1</c>, or a hex string, within the range of <see cref="long"/>; otherwise, <see langword="false"/>,
-    ///     also when <paramref name="text"/> is <see langword="null"/>.
+    ///     including when <paramref name="text"/> is <see langword="null"/>.
     /// </returns>
     public static bool TryParse(
         string? text,
@@ -36,8 +36,8 @@ public static class HexNumber
     }
 
     /// <summary>
-    ///     Converts the text of a whole number or of a <c>"0x"</c> hex string to the unsigned integer it stands for, as
-    ///     a text value of <see cref="OptionsSource.Text"/> for an unsigned option is read.
+    ///     Converts the text of a whole number or a <c>"0x"</c> hex string to an unsigned integer, as the reader converts
+    ///     a <see cref="OptionsSource.Text"/> value for an unsigned option.
     /// </summary>
     /// <param name="text">The text to convert, such as <c>1232</c> or <c>0xFFFFFFFFFFFFFFFF</c>.</param>
     /// <param name="value">
@@ -47,7 +47,7 @@ public static class HexNumber
     /// <returns>
     ///     <see langword="true"/> if <paramref name="text"/> is a JSON number with a whole value, such as <c>16</c>,
     ///     <c>-0</c> or <c>1.6e1</c>, or a hex string without a minus sign, within the range of <see cref="ulong"/>;
-    ///     otherwise, <see langword="false"/>, also when <paramref name="text"/> is <see langword="null"/>.
+    ///     otherwise, <see langword="false"/>, including when <paramref name="text"/> is <see langword="null"/>.
     /// </returns>
     public static bool TryParse(
         string? text,
@@ -57,7 +57,7 @@ public static class HexNumber
     }
 
     /// <summary>
-    ///     Converts a JSON number or a <c>"0x"</c> hex string to the integer it stands for.
+    ///     Converts a JSON number or a <c>"0x"</c> hex string to a signed integer.
     /// </summary>
     /// <param name="element">The element to convert.</param>
     /// <param name="value">
@@ -76,7 +76,7 @@ public static class HexNumber
     }
 
     /// <summary>
-    ///     Converts a JSON number or a <c>"0x"</c> hex string to the unsigned integer it stands for.
+    ///     Converts a JSON number or a <c>"0x"</c> hex string to an unsigned integer.
     /// </summary>
     /// <param name="element">The element to convert.</param>
     /// <param name="value">

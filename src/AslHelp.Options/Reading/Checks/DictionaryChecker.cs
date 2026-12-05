@@ -11,7 +11,7 @@ namespace AslHelp.Options.Reading.Checks;
 ///     Checks and writes the merged entries of a dictionary, with each key in the form the dictionary compares.
 /// </summary>
 /// <param name="context">The state of the check, which the checker shares with <paramref name="valueChecker"/>.</param>
-/// <param name="valueChecker">The checker of the value of each entry.</param>
+/// <param name="valueChecker">Checks the value of each entry.</param>
 internal sealed class DictionaryChecker(
     CheckContext context,
     DocumentChecker valueChecker)
@@ -151,7 +151,7 @@ internal sealed class DictionaryChecker(
     }
 
     // A decimal key is digits, also with leading zeros, as System.Text.Json reads an integer key. A key of a signed type
-    // can start with a plus or a minus, which System.Text.Json refuses for an unsigned type. The digits go to
+    // can start with a plus or a minus, which System.Text.Json fails to read for an unsigned type. The digits go to
     // TryReadNumber without the zeros, because a JSON number can't start with them.
     private static WholeNumberStatus ReadDecimalKey(
         string key,

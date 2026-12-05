@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Builds the rules of a member from its validation attributes and refuses an attribute that doesn't fit the member.
+///     Builds the rules of a member from its validation attributes and throws for an attribute that doesn't fit the member.
 /// </summary>
 internal static class MemberRules
 {
@@ -144,7 +144,7 @@ internal static class MemberRules
     }
 
     // Returns the contract of the values that [Range], [StringLength] and [RegularExpression] check. A recursive
-    // collection has no such values, so it returns the collection, and no rule fits a collection.
+    // collection doesn't have such values, so it returns the collection, which no rule fits.
     private static TypeContract Innermost(TypeContract type)
     {
         while (type is CollectionContract { IsRecursive: false } collection)

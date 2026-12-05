@@ -18,7 +18,7 @@ internal static class TextChecks
     ///     Returns the offset of the first byte that doesn't belong to a well-formed UTF-8 sequence, or -1.
     /// </summary>
     /// <remarks>
-    ///     The sequences are the ones the Unicode standard allows, so an overlong form, an encoded surrogate and a code
+    ///     The Unicode standard defines the well-formed sequences, so an overlong form, an encoded surrogate and a code
     ///     point past U+10FFFF are invalid. The offset is where the ill-formed sequence starts.
     /// </remarks>
     public static int FindInvalidUtf8(ReadOnlySpan<byte> utf8)
@@ -68,7 +68,7 @@ internal static class TextChecks
     }
 
     /// <summary>
-    ///     Returns whether a .NET string has half of a surrogate pair, which has no UTF-8 form.
+    ///     Returns whether a .NET string contains half of a surrogate pair, which doesn't have a UTF-8 form.
     /// </summary>
     public static bool HasUnpairedSurrogate(string text)
     {
@@ -96,13 +96,14 @@ internal static class TextChecks
     }
 
     /// <summary>
-    ///     Returns the start and path of each string or key that escapes an unpaired surrogate, or none.
+    ///     Returns the start and path of each string or key that escapes an unpaired surrogate, or <see langword="null"/>
+    ///     when there aren't any.
     /// </summary>
     /// <param name="utf8">The text, which has to be valid JSON.</param>
     /// <remarks>
-    ///     A key that can't be decoded gets the path of its object. So does every value under it. The text is read with
-    ///     comments, trailing commas and any depth, because it parsed already and the element of a caller may come from
-    ///     other options than the settings.
+    ///     A key that can't be decoded, and every value under it, takes the path of its object. The text is read with
+    ///     comments, trailing commas and any depth, because it parsed already and an element from a caller may have
+    ///     parsed with other options than the settings.
     /// </remarks>
     public static List<(int Offset, OptionsPath Path)>? FindUnpairedSurrogates(ReadOnlySpan<byte> utf8)
     {
@@ -184,9 +185,9 @@ internal static class TextChecks
     /// <param name="limit">The depth the text failed to parse at.</param>
     /// <remarks>
     ///     A parser with <paramref name="limit"/> as its maximum depth fails for such text, and the result separates
-    ///     that failure from a syntax error. A comment or a trailing comma the settings refuse is a syntax error too.
-    ///     The path is the one the pass reports for a document that nests too deep. The reader stops at the limit, so
-    ///     the time stays linear in the length of the text.
+    ///     that failure from a syntax error. A comment or a trailing comma that the settings don't allow is a syntax
+    ///     error too. The path is the path that the pass reports for a document that nests too deep. The reader stops at
+    ///     the limit, so the time stays linear in the length of the text.
     /// </remarks>
     public static (int Offset, OptionsPath Path)? FindTooDeep(
         ReadOnlySpan<byte> utf8,

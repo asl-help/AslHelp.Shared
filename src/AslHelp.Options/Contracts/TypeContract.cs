@@ -12,11 +12,11 @@ using System.Text.RegularExpressions;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     What a document may write for 1 .NET type, built once from the System.Text.Json metadata of the type.
+///     What a document can write for 1 .NET type, built once from the System.Text.Json metadata of the type.
 /// </summary>
 /// <remarks>
-///     A contract describes the type without <see langword="null"/>. Whether a value can be <see langword="null"/> is a
-///     property of the member, item or root that has the value.
+///     A contract describes the type without <see langword="null"/>. Whether a value can be <see langword="null"/>
+///     depends on the member, item or root that the value belongs to.
 /// </remarks>
 internal abstract class TypeContract
 {
@@ -38,8 +38,8 @@ internal abstract class TypeContract
     }
 
     /// <summary>
-    ///     Returns the contract with the aliases an option adds to the enum in its type, or <see langword="null"/> when
-    ///     its type has no enum.
+    ///     Returns the contract with the aliases that an option adds to the enum in its type, or <see langword="null"/>
+    ///     when its type doesn't contain an enum.
     /// </summary>
     public virtual TypeContract? WithOptionAliases(
         IReadOnlyList<ChoiceAliasAttribute> aliases,
@@ -69,20 +69,20 @@ internal sealed class ObjectContract : TypeContract
     }
 
     /// <summary>
-    ///     The groups of members that a document has to set at least one of: one per <see cref="RequiredAnyOfAttribute"/>
-    ///     of the type, or of each type for the root of several types.
+    ///     The groups of members that a document has to set at least 1 of, with 1 group for each
+    ///     <see cref="RequiredAnyOfAttribute"/> of the type, or of each type for the root of several types.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<MemberContract>> AnyOfGroups { get; private set; } = [];
 
     public string? Description { get; private set; }
 
     /// <summary>
-    ///     Whether an unknown key is no error: it goes into the extension data or is dropped.
+    ///     Whether an unknown key isn't an error, because it goes into the extension data or is dropped.
     /// </summary>
     public bool IsOpen => KeepsUnknownKeys || DropsUnknownKeys;
 
     /// <summary>
-    ///     Whether a bound value of the type has rules to run: the attributes on the class or
+    ///     Whether a bound value of the type needs validation, from attributes on the class or from
     ///     <see cref="IValidatableObject.Validate"/>.
     /// </summary>
     public bool IsValidated { get; private set; }
@@ -119,8 +119,8 @@ internal sealed class ObjectContract : TypeContract
     public IReadOnlyList<ValidationAttribute> ValidationAttributes { get; private set; } = [];
 
     /// <summary>
-    ///     Returns the root object of several types, which has the members and the rules of each. It drops an unknown key
-    ///     only when every type drops it.
+    ///     Returns the root object of several types, with the members and <see cref="AnyOfGroups"/> of each. It only
+    ///     drops an unknown key when every type drops it.
     /// </summary>
     public static ObjectContract Combine(
         IReadOnlyList<ObjectContract> parts,
@@ -443,7 +443,7 @@ internal sealed class IntegerContract(
     ulong maximum) : TypeContract(type)
 {
     /// <summary>
-    ///     The smallest and the largest value of each integer type, also the underlying type of an enum.
+    ///     The smallest and largest value of each integer type, including the underlying type of an enum.
     /// </summary>
     public static readonly Dictionary<Type, (long Minimum, ulong Maximum)> Ranges = new()
     {
@@ -550,10 +550,10 @@ internal enum AnyKind
 }
 
 /// <summary>
-///     A value that System.Text.Json reads itself, through a built-in converter or one the author declares.
+///     A value that System.Text.Json reads itself, through a built-in converter or a converter that the author declares.
 /// </summary>
 /// <param name="type">The type of the value.</param>
-/// <param name="valueTypeInfo">The metadata that reads the value, with the author's converter when there is one.</param>
+/// <param name="valueTypeInfo">The metadata that reads the value, with the converter of the author, if any.</param>
 /// <param name="form">What the value has to look like, or <see langword="null"/> for a converter of the author.</param>
 internal sealed class LeafContract(
     Type type,
@@ -589,7 +589,7 @@ internal sealed class SerializerKeyContract(
     public LeafForm? Form { get; } = form;
 
     /// <summary>
-    ///     Reads a key as System.Text.Json reads it into a dictionary, after the pattern of the form.
+    ///     Reads a key as System.Text.Json reads it into a dictionary, after matching it against the pattern of the form.
     /// </summary>
     /// <returns>
     ///     The key, or <see langword="null"/> when the text doesn't read as a key of the type.
@@ -652,8 +652,9 @@ internal sealed class SerializerKeyContract(
 /// <param name="Format">The JSON Schema <c>format</c>, or <see langword="null"/>.</param>
 /// <param name="ContentEncoding">The JSON Schema <c>contentEncoding</c>, or <see langword="null"/>.</param>
 /// <remarks>
-///     The pattern is checked before System.Text.Json reads the value, so both the reader and the schema refuse a
-///     string that System.Text.Json reads differently on .NET and on .NET Framework, such as Base64 text with spaces.
+///     The pattern is checked before System.Text.Json reads the value. That way a string that System.Text.Json reads
+///     differently on .NET and on .NET Framework, such as Base64 text with spaces, fails in both the reader and the
+///     schema.
 /// </remarks>
 internal sealed record LeafForm(
     string Expected,

@@ -4,7 +4,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     One option of a section: its key, its type and the rules on it.
+///     1 option of a section, with its key, type and rules.
 /// </summary>
 internal sealed class MemberContract(
     string key,
@@ -34,12 +34,13 @@ internal sealed class MemberContract(
     public bool IsNullable { get; } = isNullable;
 
     /// <summary>
-    ///     Whether the document fills the object the getter returns, because the member has no setter.
+    ///     Whether the document fills the object that the getter returns instead of replacing it.
     /// </summary>
     public bool IsPopulated { get; } = isPopulated;
 
     /// <summary>
-    ///     Whether the member is required by C# <see langword="required"/>, <c>[JsonRequired]</c> or a constructor parameter without a default.
+    ///     Whether the member is required by C# <see langword="required"/>, <c>[JsonRequired]</c> or a constructor
+    ///     parameter without a default.
     /// </summary>
     public bool IsRequired { get; } = isRequired;
 
@@ -68,7 +69,7 @@ internal sealed class MemberContract(
     public RequiredWhenRule? RequiredWhen { get; set; }
 
     /// <summary>
-    ///     Whether the object a populated member returns on a new instance has items.
+    ///     Whether the object that a populated member returns on a new instance contains items.
     /// </summary>
     public bool StartsWithItems { get; init; }
 
@@ -80,9 +81,10 @@ internal sealed class MemberContract(
 /// </summary>
 /// <param name="Decider">The sibling option that decides.</param>
 /// <param name="Values">
-///     The values that make the member required: enum bits as <see cref="ulong"/>, a <see cref="bool"/> or a <see cref="string"/>.
+///     The values that make the member required: enum bits as <see cref="ulong"/>, a <see cref="bool"/> or a
+///     <see cref="string"/>.
 /// </param>
-/// <param name="DefaultMatches">Whether the sibling's default on a new instance is one of the values.</param>
+/// <param name="DefaultMatches">Whether the default of the sibling on a new instance is 1 of the values.</param>
 /// <param name="ValueTexts">The values as a message writes them, joined by commas, such as <c>"file"</c>.</param>
 internal sealed record RequiredWhenRule(
     MemberContract Decider,

@@ -19,8 +19,8 @@ internal enum WholeNumberStatus
 /// </summary>
 /// <remarks>
 ///     A JSON number with a whole value is a whole number, as in JSON Schema, so <c>1.0</c>, <c>1e2</c> and
-///     <c>100.00e-2</c> read. The digits are read as they are written, with no <see cref="double"/> or
-///     <see cref="decimal"/> in between, so no rounding can turn a fraction into a whole number.
+///     <c>100.00e-2</c> read. The digits are read as they are written, without a <see cref="double"/> or
+///     <see cref="decimal"/> in between, so rounding can't turn a fraction into a whole number.
 /// </remarks>
 internal readonly record struct WholeNumber(
     bool IsNegative,
@@ -91,7 +91,7 @@ internal readonly record struct WholeNumber(
     ///     Reads a <c>"0x"</c> hex text, such as <c>0x4D0</c>, <c>0X4D0</c> or <c>-0x10</c>.
     /// </summary>
     /// <remarks>
-    ///     The sign stays as written, also for <c>-0x0</c>, so a caller can refuse a sign on an unsigned type.
+    ///     The sign stays as written, even for <c>-0x0</c>, so a caller can treat a sign on an unsigned type as an error.
     /// </remarks>
     public static WholeNumberStatus TryReadHex(ReadOnlySpan<char> text, out WholeNumber number)
     {
@@ -131,7 +131,7 @@ internal readonly record struct WholeNumber(
     }
 
     /// <summary>
-    ///     Checks whether the number lies between the specified bounds, both included.
+    ///     Checks whether the number is between the specified bounds, both included.
     /// </summary>
     public bool IsBetween(
         long minimum,

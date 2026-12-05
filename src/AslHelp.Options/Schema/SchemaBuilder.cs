@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace AslHelp.Options.Schema;
 
 /// <summary>
-///     Builds the schema of one export, with the <c>$defs</c> of the object types it reaches.
+///     Builds the schema of 1 export, with the <c>$defs</c> of the object types it reaches.
 /// </summary>
 internal sealed class SchemaBuilder
 {
@@ -86,8 +86,8 @@ internal sealed class SchemaBuilder
                     // Takes a rest that isn't a key of an open section, because the reader reads it as an unknown key of
                     // that section and keeps or drops it. The lookahead leaves out a rest that reaches a member, which
                     // the listed keys check. A section without members doesn't get a lookahead, because an empty alternation
-                    // would leave out a rest that starts with a colon. [\s\S] leaves out an empty rest, which the reader
-                    // refuses.
+                    // would leave out a rest that starts with a colon. [\s\S] leaves out an empty rest, which fails in the
+                    // reader.
                     if (target.IsOpen)
                     {
                         string members = target.Members.Count > 0 ? "(?!(?:" + MemberAlternation(target) + ")(?::|$))" : "";
@@ -181,7 +181,7 @@ internal sealed class SchemaBuilder
         {
             parts.Add(new JsonObject { ["not"] = new JsonObject { ["type"] = "null" } });
 
-            // [Required] takes a string with at least one character that isn't U+0020 or U+0009 to U+000D.
+            // [Required] takes a string with at least 1 character that isn't U+0020 or U+0009 to U+000D.
             if (member.Type is StringContract && !required.AllowEmptyStrings)
             {
                 parts.Add(new JsonObject { ["pattern"] = "[^\\t-\\r ]" });
@@ -203,7 +203,7 @@ internal sealed class SchemaBuilder
         return schema;
     }
 
-    // Moves the entries of a node into another, since a node belongs to one parent at a time.
+    // Moves the entries of a node into another, since a node belongs to 1 parent at a time.
     private static void MoveInto(
         JsonNode? source,
         JsonNode destination)

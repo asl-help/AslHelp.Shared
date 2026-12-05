@@ -14,7 +14,7 @@ using System.Text.Json.Nodes;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     Writes a .NET value as the JSON a document would write for it, by the contract of its type.
+///     Writes a .NET value as the JSON a document would write for it, following the contract of its type.
 /// </summary>
 internal static class ContractWriter
 {
@@ -22,8 +22,8 @@ internal static class ContractWriter
     ///     Writes a bool, number, string or plain enum value, or returns <see langword="null"/> for any other contract.
     /// </summary>
     /// <remarks>
-    ///     A value without a JSON form also gives <see langword="null"/>: an enum value without a name of its own, such
-    ///     as a combination of members, a number that isn't finite and a string with an unpaired surrogate. A
+    ///     The method also returns <see langword="null"/> for a value without a JSON form: an enum value without a name of
+    ///     its own, such as a combination of members, a number that isn't finite and a string with an unpaired surrogate. A
     ///     <see cref="float"/> is written with the digits of the float, not of the double it widens to.
     /// </remarks>
     public static JsonNode? WriteScalar(
@@ -53,14 +53,14 @@ internal static class ContractWriter
     /// </summary>
     /// <remarks>
     ///     A member is set when it isn't <see langword="null"/> or a struct collection at its default. A section is
-    ///     written with its own set members. A value that has no JSON form is an error of the source, and the document
-    ///     is <see langword="null"/> then: a number such as <see cref="double.NaN"/>, a string with half of a surrogate
-    ///     pair, a value that nests deeper than <see cref="OptionsReaderSettings.MaxDepth"/> levels or contains itself,
-    ///     and a value System.Text.Json can't write, such as a <see cref="Type"/>.
+    ///     written with its own set members. A value without a JSON form adds an error and the method returns
+    ///     <see langword="null"/>: a number such as <see cref="double.NaN"/>, a string with half of a surrogate pair, a
+    ///     value that nests deeper than <see cref="OptionsReaderSettings.MaxDepth"/> levels or contains itself, and a
+    ///     value System.Text.Json can't write, such as a <see cref="Type"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    ///     A member can't be <see langword="null"/>, so its default can't be told from a set value, or it has no
-    ///     setter and starts with items on a new instance, so those can't be told from set items.
+    ///     A member can't be <see langword="null"/>, so its default can't be told apart from a set value, or it doesn't
+    ///     have a setter and starts with items on a new instance, so those items can't be told apart from set items.
     /// </exception>
     public static byte[]? WriteSetMembers(
         object instance,
@@ -401,7 +401,7 @@ internal static class ContractWriter
     }
 
     // Returns the member of an enum key or the members of its flags joined by commas. A key with a bit outside every
-    // member becomes its number, because System.Text.Json refuses a number after members in 1 key.
+    // member becomes its number, because System.Text.Json fails to read a number after members in 1 key.
     private static string ChoiceKeyText(
         ChoiceNames names,
         ulong bits)

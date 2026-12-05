@@ -30,7 +30,7 @@ internal abstract class SchemaKeys
 
     /// <summary>
     ///     Returns a schema that matches an object whose value under the key matches the value schema. With
-    ///     <paramref name="mustBePresent"/> set, the object also has to have the key.
+    ///     <paramref name="mustBePresent"/> set, the object also has to contain the key.
     /// </summary>
     public abstract JsonObject Condition(
         string key,
@@ -164,11 +164,11 @@ file sealed class ExactSchemaKeys : SchemaKeys
 ///     <para>
 ///         JSON Schema can't compare keys in any letter case. Its patterns don't take flags either, so each letter is a
 ///         class of the letters <see cref="StringComparer.OrdinalIgnoreCase"/> equates with it, such as <c>[sS]</c>.
-///         A key keeps its entry in <c>properties</c> for an editor to complete. A pattern refers to that entry.
+///         A pattern refers to the entry of a key in <c>properties</c>, which stays there for an editor to complete.
 ///     </para>
 ///     <para>
 ///         The classes come from the framework that exports the schema. The frameworks fold some letters outside ASCII
-///         differently, so a schema exported on 1 framework can disagree with a reader on another one for such a key.
+///         differently, so a schema exported on 1 framework can disagree with a reader on another framework for such a key.
 ///     </para>
 /// </remarks>
 file sealed class AnyCaseSchemaKeys : SchemaKeys

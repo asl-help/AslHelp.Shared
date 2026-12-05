@@ -3,9 +3,8 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     A source parsed for the check.
-///     Its document is null for an element the caller passed.
-///     Its bytes are null for a source without positions.
+///     A source parsed for the check. The document is null for an element that the caller passed. The bytes are null
+///     for a source without positions.
 /// </summary>
 internal readonly record struct ParsedSource(
     JsonDocument? Document,

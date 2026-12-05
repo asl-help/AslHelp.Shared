@@ -222,7 +222,7 @@ internal static class ValueSchemas
             {
                 case RangeRule range:
                 {
-                    // An infinite bound leaves its side open, and JSON has no number for it.
+                    // An infinite bound leaves its side open because JSON doesn't have a number for it.
                     JsonObject part = [];
 
                     if (!range.Minimum.IsInfinite)

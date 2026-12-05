@@ -5,7 +5,7 @@ using System.Text;
 namespace AslHelp.Options.Errors;
 
 /// <summary>
-///     Represents one problem of a source that <see cref="OptionsReader"/> read.
+///     Represents 1 problem in a source that <see cref="OptionsReader"/> read.
 /// </summary>
 public sealed record OptionsError : ResultError
 {
@@ -20,8 +20,9 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     Gets the 1-based column of the problem in UTF-16 units, or <see langword="null"/> when the source isn't JSON
-    ///     text or bytes.
+    ///     Gets the 1-based column of the problem in UTF-16 units, or <see langword="null"/> when the problem doesn't
+    ///     have a position. That's the case for a source that isn't JSON text or bytes and for a problem that belongs to
+    ///     several sources, such as a missing option in a read with overrides.
     /// </summary>
     public int? Column { get; private init; }
 
@@ -31,7 +32,9 @@ public sealed record OptionsError : ResultError
     public OptionsErrorKind Kind { get; }
 
     /// <summary>
-    ///     Gets the 1-based line of the problem, or <see langword="null"/> when the source isn't JSON text or bytes.
+    ///     Gets the 1-based line of the problem, or <see langword="null"/> when the problem doesn't have a position.
+    ///     That's the case for a source that isn't JSON text or bytes and for a problem that belongs to several sources,
+    ///     such as a missing option in a read with overrides.
     /// </summary>
     public int? Line { get; private init; }
 
@@ -41,11 +44,11 @@ public sealed record OptionsError : ResultError
     public override string Message { get; }
 
     /// <summary>
-    ///     Gets the name of the source the value came from, as the caller gave it.
+    ///     Gets the origin of the source that the value came from.
     /// </summary>
     /// <remarks>
-    ///     A missing option isn't in any single source, so for it this is every origin of the read, joined by
-    ///     commas.
+    ///     For a problem that doesn't belong to a single source, such as a missing option in a read with overrides, it's
+    ///     every origin of the read, joined by commas.
     /// </remarks>
     public string Origin { get; private init; } = "";
 
@@ -53,17 +56,17 @@ public sealed record OptionsError : ResultError
     ///     Gets the path of the value, such as <c>versions[0].hash</c>, or an empty string for the document itself.
     /// </summary>
     /// <remarks>
-    ///     A key that isn't a plain name is written in brackets as a JSON string, such as <c>settings["C:\\Games"]</c>,
-    ///     and a key made only of digits is always written that way, so <c>ports[80]</c> is a list index and
-    ///     <c>ports["80"]</c> is a dictionary key.
+    ///     A key that isn't a plain name is written in brackets as a JSON string, such as <c>settings["C:\\Games"]</c>.
+    ///     So is a key made only of digits, which keeps the dictionary key <c>ports["80"]</c> apart from the list index
+    ///     <c>ports[80]</c>.
     /// </remarks>
     public string Path { get; }
 
     /// <summary>
-    ///     Creates an error of the kind <see cref="OptionsErrorKind.InvalidValue"/> without an origin or a position,
-    ///     for a read with a check to place.
+    ///     Creates an <see cref="OptionsErrorKind.InvalidValue"/> error for a check to return. The read sets its origin
+    ///     and position.
     /// </summary>
-    /// <param name="path">The path of the value, in the grammar of <see cref="Path"/>, such as <c>targets[0].size</c>.</param>
+    /// <param name="path">The path of the value, written like <see cref="Path"/>, such as <c>targets[0].size</c>.</param>
     /// <param name="message">The message that describes the problem.</param>
     /// <returns>
     ///     The error.
@@ -83,9 +86,9 @@ public sealed record OptionsError : ResultError
     ///     Creates an error at a given origin and position.
     /// </summary>
     /// <param name="kind">The kind of the problem.</param>
-    /// <param name="path">The path of the value, in the grammar of <see cref="Path"/>, such as <c>targets[0].size</c>.</param>
+    /// <param name="path">The path of the value, written like <see cref="Path"/>, such as <c>targets[0].size</c>.</param>
     /// <param name="message">The message that describes the problem, without the origin and the position.</param>
-    /// <param name="origin">The name of the source the value came from, or an empty string.</param>
+    /// <param name="origin">The name of the source that the value came from, or an empty string.</param>
     /// <param name="line">The 1-based line of the problem, or <see langword="null"/>.</param>
     /// <param name="column">The 1-based column of the problem in UTF-16 units, or <see langword="null"/>.</param>
     /// <returns>
@@ -128,7 +131,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     An object sets a key twice and the settings refuse repeated keys.
+    ///     An object sets a key twice and the settings don't allow repeated keys.
     /// </summary>
     internal static OptionsError DuplicateKey(string path)
     {
@@ -136,7 +139,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A key of a section isn't an option of it.
+    ///     A key in a section isn't an option of that section.
     /// </summary>
     internal static OptionsError UnknownKey(string path, string sectionPath, string keys)
     {
@@ -148,7 +151,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A key of the document isn't an option of it.
+    ///     A root key isn't an option of the document.
     /// </summary>
     internal static OptionsError UnknownRootKey(string path, string keys)
     {
@@ -176,7 +179,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A colon key enters a type that it entered already.
+    ///     A colon key reaches the same section type twice.
     /// </summary>
     internal static OptionsError ColonKeyReentersType(string path, string key, string name)
     {
@@ -184,7 +187,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A section is spelled out and set through a colon key in one source.
+    ///     A section is spelled out and set through a colon key in 1 source.
     /// </summary>
     internal static OptionsError ColonKeyConflict(string path, string key)
     {
@@ -200,7 +203,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     An option is missing that a sibling's value requires.
+    ///     An option that the value of a sibling requires is missing.
     /// </summary>
     internal static OptionsError MissingRequiredWhen(string path, string deciderPath, string values)
     {
@@ -208,7 +211,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     An object sets none of the options of its <c>[RequiredAnyOf]</c>.
+    ///     An object doesn't set any option of a <c>[RequiredAnyOf]</c>.
     /// </summary>
     internal static OptionsError MissingAnyOf(string path, string keys)
     {
@@ -256,7 +259,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A text for an integer isn't a number or hex string it takes.
+    ///     A text for an integer isn't a number or hex string that the integer takes.
     /// </summary>
     internal static OptionsError InvalidHex(string path, string text)
     {
@@ -264,7 +267,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A text of a text source for an integer is neither a whole number nor a hex string.
+    ///     A text source value for an integer is neither a whole number nor a hex string.
     /// </summary>
     internal static OptionsError InvalidWholeText(string path, string text)
     {
@@ -272,7 +275,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A text for a floating-point number isn't one.
+    ///     A text for a floating-point number isn't a number.
     /// </summary>
     internal static OptionsError InvalidNumber(string path, string text)
     {
@@ -280,7 +283,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A key of an integer dictionary isn't a whole number or hex string.
+    ///     An integer dictionary key isn't a whole number or hex string.
     /// </summary>
     internal static OptionsError InvalidKey(string path, string dictionaryPath, string key)
     {
@@ -288,7 +291,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A key of a dictionary whose key type System.Text.Json reads doesn't read as that type.
+    ///     A dictionary key that System.Text.Json converts doesn't read as the key type.
     /// </summary>
     internal static OptionsError InvalidKeyOfType(string path, string dictionaryPath, string key, string keyTypeName)
     {
@@ -336,7 +339,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A converter, a validation attribute or IValidatableObject.Validate refused the value with a message of its own.
+    ///     A converter, a validation attribute or IValidatableObject.Validate found the value invalid, with its own message.
     /// </summary>
     internal static OptionsError InvalidValue(string path, string? message)
     {
@@ -352,7 +355,7 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
-    ///     A rule's own message, which the author set on the attribute.
+    ///     A rule failed with the message that the author set on the attribute.
     /// </summary>
     internal static OptionsError FromAuthor(OptionsErrorKind kind, string path, string message)
     {

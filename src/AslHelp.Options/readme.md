@@ -183,6 +183,26 @@ File.WriteAllText("settings.schema.json", schema.ToJsonString());
 
 Every document the reader takes validates against the schema, colon keys included. A `[Description]` on a member or a type becomes its `description`. A document points its editor at the file with `"$schema"`.
 
+<details>
+<summary>Schema limits</summary>
+
+The schema also takes these documents, but the reader doesn't:
+
+- An integer dictionary key or the number of an enum key that is too big or too small for its type.
+- A pointer-sized integer that doesn't fit in a 32-bit process.
+- A number that a validator compares with less precision than the reader.
+- A dictionary key that System.Text.Json can't read when its type doesn't have a pattern, such as the key `x` of a `double` dictionary.
+- A key that ends in a line feed. A validator that uses .NET regular expressions can match it with the pattern for a key.
+- A number with an exponent that System.Text.Json on .NET Framework can't read, such as `1e-2147483648` for a `double`.
+
+A `float`, `double` or `decimal` dictionary key such as `1e400` can read on 1 framework and fail on another, because the runtime reads its text.
+
+JSON Schema doesn't say what happens when an object sets a key twice. The reader takes the last value of such a key, so a validator that reads another value can disagree with the reader about the document.
+
+A key can have a letter outside ASCII. A reader on .NET can disagree about such a key with a schema exported on .NET Framework, and the other way around, because the 2 frameworks don't match the upper and lower case forms of some of those letters the same way.
+
+</details>
+
 ## License
 
 [0BSD](https://github.com/asl-help/AslHelp.Shared/blob/main/license.md)

@@ -13,13 +13,13 @@ namespace AslHelp.Options.Reading.Checks;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The pass decides everything, so System.Text.Json gets a document without choices left: integers as plain
-///         numbers, enums as their underlying numbers, colon keys spelled out as sections and dictionary keys in
-///         their canonical form. A dictionary key of a type that System.Text.Json reads itself stays as the source
-///         spells it. An error only ends the check of its own value. The pass continues with the rest.
+///         The pass resolves every choice before System.Text.Json reads the document: integers as plain numbers, enums
+///         as their underlying numbers, colon keys spelled out as sections and dictionary keys in their canonical form.
+///         A dictionary key of a type that System.Text.Json reads itself stays as the source spells it. An error only
+///         ends the check of its own value, not the pass.
 ///     </para>
 ///     <para>
-///         What the pass writes only matters when it found no error, so the writer skips its own validation.
+///         The writer skips its own validation, because what the pass writes only matters when it didn't find any error.
 ///     </para>
 ///     <para>
 ///         The checker creates 1 <see cref="SectionChecker"/> and 1 <see cref="DictionaryChecker"/>, which share its
@@ -38,11 +38,11 @@ internal sealed class DocumentChecker
     ///     validation attributes.
     /// </param>
     /// <param name="sourceCount">The number of sources of the read.</param>
-    /// <param name="textSources">The indexes of the text sources, whose errors talk about text instead of JSON.</param>
+    /// <param name="textSources">The indexes of the text sources, whose errors describe text instead of JSON.</param>
     /// <param name="places">
     ///     The map to fill with the place of the value at each checked path, or <see langword="null"/> to skip it. The
     ///     pass checks the values of a path in source order, so each path maps to the value that the bind takes. The
-    ///     index of an item of a populated list counts the items that the list starts with.
+    ///     index of an item in a populated list counts the items that the list starts with.
     /// </param>
     public DocumentChecker(
         Utf8JsonWriter writer,
@@ -62,14 +62,15 @@ internal sealed class DocumentChecker
     public IReadOnlyList<PlacedError> Errors => _context.Errors;
 
     /// <summary>
-    ///     Checks the documents of every source as one merged document and writes the normalized form of it.
+    ///     Checks the documents of every source as 1 merged document and writes the normalized form of it.
     /// </summary>
     /// <param name="roots">The root of each source, in source order, or <see langword="null"/> for a source that isn't JSON.</param>
     /// <param name="root">The contract of the root.</param>
     /// <param name="isNullable">Whether the root may be <see langword="null"/>.</param>
     /// <remarks>
-    ///     The sources that parsed are checked when another one didn't, so the read still reports their problems. A
-    ///     member the broken source may set can't be called missing then, so the rules about presence are skipped.
+    ///     The sources that parsed are checked even when another source didn't parse, which lets the read report their
+    ///     problems too. The rules about presence are skipped then, because the broken source may set a member that looks
+    ///     missing.
     /// </remarks>
     public void CheckDocument(
         IReadOnlyList<JsonElement?> roots,
@@ -97,12 +98,12 @@ internal sealed class DocumentChecker
     }
 
     /// <summary>
-    ///     Checks the values of one place from every source and writes the value the bind takes.
+    ///     Checks the values of 1 place from every source and writes the value the bind takes.
     /// </summary>
     /// <remarks>
-    ///     A section or a dictionary merges the values after the last null. A populated list adds the values of the last
-    ///     source. Anything else takes the last value. A later value of the same source replaces an earlier value, as a
-    ///     later source does. A populated section is filled into the start object, when there is one.
+    ///     A section or a dictionary merges the values after the last null, a populated list adds the values of the last
+    ///     source and anything else takes the last value. A later value in the same source replaces an earlier value,
+    ///     like a later source does. A populated section is filled into the start object, if there is one.
     /// </remarks>
     public void CheckSlot(
         List<Entry> values,
@@ -228,7 +229,7 @@ internal sealed class DocumentChecker
         int depth,
         int firstItem)
     {
-        // [Required] refuses null for a member that takes null otherwise.
+        // [Required] doesn't allow null for a member that takes null otherwise.
         if (value.ValueKind == JsonValueKind.Null && member.Required is not null && member.IsNullable)
         {
             _context.Report(ValueRuleChecker.MissingRequired(member, path), place, PlaceToken.Value);

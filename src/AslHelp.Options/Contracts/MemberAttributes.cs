@@ -8,8 +8,8 @@ using System.Text.Json.Serialization.Metadata;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     The attributes of one option: those of its property or field, inherited ones included, and those of the
-///     constructor parameter it binds through, such as <c>[Range]</c> on a record parameter.
+///     The attributes of 1 option, from its property or field, including inherited attributes, and from the constructor
+///     parameter it binds through, such as <c>[Range]</c> on a record parameter.
 /// </summary>
 internal readonly struct MemberAttributes(JsonPropertyInfo property)
 {

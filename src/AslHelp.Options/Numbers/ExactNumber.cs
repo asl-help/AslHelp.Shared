@@ -18,7 +18,7 @@ internal static class ExactNumber
     /// </summary>
     /// <remarks>
     ///     The limit is 1 past <see cref="uint.MaxValue"/>. A string can't have more than <see cref="int.MaxValue"/>
-    ///     fraction digits, so an exponent at the limit stays past every range a check uses, also after the count of
+    ///     fraction digits, so an exponent at the limit stays past every range a check uses, even after the count of
     ///     fraction digits is taken off. A larger exponent returns the same result as the limit.
     /// </remarks>
     public const long ExponentLimit = (long)uint.MaxValue + 1;
@@ -108,7 +108,7 @@ internal static class ExactNumber
     ///     Returns the shortest text from 15 digits up that reads back as the same finite double.
     /// </summary>
     /// <remarks>
-    ///     "R" gives the shortest text on .NET and up to 17 digits on .NET Framework, so it isn't used.
+    ///     "R" returns the shortest text on .NET but up to 17 digits on .NET Framework, so it isn't used.
     /// </remarks>
     public static string Text(double number)
     {
@@ -290,7 +290,7 @@ internal static class ExactNumber
         }
 
         /// <summary>
-        ///     Returns the significant digit at the index, or 0 past the last one.
+        ///     Returns the significant digit at the index, or 0 past the last digit.
         /// </summary>
         public int DigitAt(int index)
         {

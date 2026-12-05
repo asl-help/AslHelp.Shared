@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace AslHelp.Options.Json;
 
 /// <summary>
-///     Names the JSON kinds in messages, such as <c>an array</c>.
+///     Provides the words for JSON kinds in messages, such as <c>an array</c>.
 /// </summary>
 internal static class JsonKinds
 {

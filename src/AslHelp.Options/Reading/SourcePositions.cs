@@ -10,13 +10,13 @@ namespace AslHelp.Options.Reading;
 ///     Finds the line and column of physical places in JSON text, with one reader pass over the bytes.
 /// </summary>
 /// <remarks>
-///     It only runs for a read that failed. A line ends at a line feed, so a carriage return before it doesn't count,
-///     and a file with either line ending gives the same numbers. A column counts UTF-16 units from 1.
+///     It only runs for a read that failed. A line ends at a line feed, so a carriage return before it doesn't count
+///     and both line endings return the same numbers. A column counts UTF-16 units from 1.
 /// </remarks>
 internal static class SourcePositions
 {
     /// <summary>
-    ///     Returns the line and column of each place that the text has.
+    ///     Returns the line and column of each place found in the text.
     /// </summary>
     /// <param name="utf8">The text of a source that parsed.</param>
     /// <param name="wanted">The places to find.</param>
@@ -159,7 +159,7 @@ internal ref struct LineCounter(ReadOnlySpan<byte> utf8)
     private int _offset;
 
     /// <summary>
-    ///     Returns the line and column of the offset, which is at or after the previous one in the common case.
+    ///     Returns the line and column of the offset, which is at or after the previous offset in the common case.
     /// </summary>
     public (int Line, int Column) MoveTo(int offset)
     {

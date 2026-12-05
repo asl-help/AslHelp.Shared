@@ -6,7 +6,8 @@ using System.Reflection;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Builds the rules of <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/> on the members of an object.
+///     Builds the <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/> rules on the members of
+///     an object.
 /// </summary>
 internal static class PresenceRules
 {

@@ -5,11 +5,11 @@ using System.Linq;
 namespace AslHelp.Options.Errors;
 
 /// <summary>
-///     Represents the error of a failed read: every problem of every source.
+///     Represents a failed read, with every problem in every source.
 /// </summary>
 /// <remarks>
-///     The problems come in source order, and within a source in the order of the document. A missing option comes
-///     after the problems of the sources, because no single source has it.
+///     The problems are ordered by source and then by position in the source. In a read of several sources, missing
+///     options come last because they don't belong to a single source.
 /// </remarks>
 public sealed record OptionsErrors : ResultError
 {
@@ -20,12 +20,12 @@ public sealed record OptionsErrors : ResultError
     }
 
     /// <summary>
-    ///     Gets the problems of the read. The list is never empty.
+    ///     Gets the problems of the read, in a list that's never empty.
     /// </summary>
     public IReadOnlyList<OptionsError> Errors { get; }
 
     /// <summary>
-    ///     Gets one line per problem, joined by line feeds, such as <c>settings.jsonc(4,3): 'level' must be one of …</c>.
+    ///     Gets 1 line per problem, joined by line feeds, such as <c>settings.jsonc(4,3): 'level' must be one of …</c>.
     /// </summary>
     /// <remarks>
     ///     A line starts with the origin and, when the problem has one, its line and column in parentheses. A problem
@@ -34,11 +34,11 @@ public sealed record OptionsErrors : ResultError
     public override string Message { get; }
 
     /// <summary>
-    ///     Returns a value that indicates whether this instance and another one have equal problems in the same order.
+    ///     Returns a value that indicates whether this instance and another instance have equal problems in the same order.
     /// </summary>
     /// <param name="other">The instance to compare with.</param>
     /// <returns>
-    ///     <see langword="true"/> if <paramref name="other"/> has equal problems in the same order; otherwise,
+    ///     <see langword="true"/> if <paramref name="other"/> contains equal problems in the same order; otherwise,
     ///     <see langword="false"/>.
     /// </returns>
     public bool Equals(OptionsErrors? other)
@@ -65,9 +65,9 @@ public sealed record OptionsErrors : ResultError
     }
 
     /// <summary>
-    ///     Creates the error of a read from its problems.
+    ///     Creates the error of a failed read from its problems.
     /// </summary>
-    /// <param name="errors">The problems, of which there's at least one. The error keeps a copy of the list.</param>
+    /// <param name="errors">The problems. The error keeps a copy of the list.</param>
     /// <returns>
     ///     The error.
     /// </returns>

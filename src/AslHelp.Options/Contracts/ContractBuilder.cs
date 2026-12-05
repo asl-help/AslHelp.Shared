@@ -18,15 +18,15 @@ namespace AslHelp.Options.Contracts;
 ///     Builds the contracts of every type a root type reaches, from the System.Text.Json metadata of the types.
 /// </summary>
 /// <remarks>
-///     One builder builds one whole graph with its own dictionary, so a recursive type resolves inside the build and no
-///     other thread gets a contract before it's complete. Every invalid declaration throws an
-///     <see cref="InvalidOperationException"/> that names the type and the member.
+///     Each builder builds 1 whole graph with its own dictionary, so a recursive type resolves inside the build and
+///     other threads only get complete contracts. Every invalid declaration throws an
+///     <see cref="InvalidOperationException"/> with the type and the member in its message.
 /// </remarks>
 internal sealed class ContractBuilder(OptionsReaderSettings settings)
 {
     // The ISO 8601 profile of System.Text.Json: a date, then optionally a time with or without seconds and fractions,
     // then optionally an offset of hours with or without minutes. The hour stops at 23, because .NET reads 24:00 as
-    // the next day and .NET Framework refuses it.
+    // the next day and .NET Framework fails to read it.
     private const string DateTimePattern = @"\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::\d{2})?)?)?";
 
     private readonly Dictionary<Type, TypeContract> _contracts = [];
@@ -38,7 +38,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     // System.Text.Json still checks the value, such as the hours of a time span or the day of a date. A date and time
     // gets no "date-time" format, because that format needs the seconds and the offset, which System.Text.Json reads
     // without. A URI gets no "uri-reference" format either, because System.Uri takes any text as a relative
-    // reference. Base64 text has to end in a character whose unused bits are 0, because only .NET refuses the others.
+    // reference. Base64 text has to end in a character whose unused bits are 0, because only .NET fails to read the others.
     private static readonly Dictionary<Type, LeafForm> _leafForms = new()
     {
         [typeof(DateTime)] = new(SR.LeafDateTime, DateTimePattern, Format: null),
@@ -299,7 +299,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             member.RequiredWhen = PresenceRules.CreateRequiredWhen(member, members, instance);
         }
 
-        // Runs after the members are built, so a declaration the contract refuses, such as an empty enum name, gets
+        // Runs after the members are built, so an invalid declaration, such as an empty enum name, gets
         // the same message on every framework.
         ThrowIfNotCreatable(typeInfo, label);
 
@@ -432,9 +432,9 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             && (type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal) || type.Name.StartsWith("Tuple`", StringComparison.Ordinal));
     }
 
-    // System.Text.Json on .NET Framework refuses an empty enum name when it reads the metadata of a type with a member
-    // of that enum, so the names of the enums that the members reach are checked first, which gives the message of
-    // the contract on every framework.
+    // System.Text.Json on .NET Framework throws for an empty enum name when it reads the metadata of a type with a member
+    // of that enum, so the names of the enums that the members reach are checked first, which keeps the message of
+    // the contract the same on every framework.
     private void ThrowIfAnEnumIsInvalid(Type type)
     {
         var memberTypes = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)

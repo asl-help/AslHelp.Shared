@@ -11,7 +11,7 @@ namespace AslHelp.Options.Reading.Checks;
 ///     Checks and writes the merged keys of a section, then runs the rules of the section on them.
 /// </summary>
 /// <param name="context">The state of the check, which the checker shares with <paramref name="valueChecker"/>.</param>
-/// <param name="valueChecker">The checker of the value of each member, because a member can be of any type, also a section.</param>
+/// <param name="valueChecker">Checks the value of each member, which can be of any type, including a section.</param>
 internal sealed class SectionChecker(
     CheckContext context,
     DocumentChecker valueChecker)
@@ -24,7 +24,7 @@ internal sealed class SectionChecker(
     /// <param name="section">The contract of the section.</param>
     /// <param name="path">The path of the section.</param>
     /// <param name="anchor">The place an error about the whole section points at.</param>
-    /// <param name="depth">The depth of the keys of the section.</param>
+    /// <param name="depth">The depth of the section keys.</param>
     /// <param name="isRoot">Whether the section is the root, which takes the <c>$schema</c> key.</param>
     /// <param name="start">The object that System.Text.Json fills for a populated section, or <see langword="null"/>.</param>
     public void CheckSection(

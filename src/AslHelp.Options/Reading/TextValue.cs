@@ -59,7 +59,7 @@ internal static class TextValue
 
             foreach (var (key, target, path, texts) in ordered)
             {
-                // Half of a surrogate pair has no UTF-8 form, so the pair is an error, as the escape is in a document.
+                // Half of a surrogate pair doesn't have a UTF-8 form, so the pair is an error, as the escape is in a document.
                 if (TextChecks.HasUnpairedSurrogate(key) || texts.Exists(static text => text is not null && TextChecks.HasUnpairedSurrogate(text)))
                 {
                     errors.Add(OptionsError.Syntax(TextChecks.HasUnpairedSurrogate(key) ? "" : path?.ToString() ?? "", SR.UnpairedSurrogate));

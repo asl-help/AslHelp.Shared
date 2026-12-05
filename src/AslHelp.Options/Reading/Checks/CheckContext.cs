@@ -20,7 +20,7 @@ namespace AslHelp.Options.Reading.Checks;
 ///     validation attributes.
 /// </param>
 /// <param name="sourceCount">The number of sources of the read.</param>
-/// <param name="textSources">The indexes of the text sources, whose errors talk about text instead of JSON.</param>
+/// <param name="textSources">The indexes of the text sources, whose errors describe text instead of JSON.</param>
 /// <param name="places">The map to fill with the place of the value at each checked path, or <see langword="null"/> to skip it.</param>
 internal sealed class CheckContext(
     Utf8JsonWriter writer,
@@ -35,7 +35,7 @@ internal sealed class CheckContext(
     private bool _tooDeepReported;
 
     /// <summary>
-    ///     Whether the settings take a key that 1 object sets twice.
+    ///     Whether the settings allow a key that 1 object sets twice.
     /// </summary>
     public bool AllowsDuplicateKeys { get; } = settings.Json.AllowDuplicateProperties;
 
@@ -60,7 +60,7 @@ internal sealed class CheckContext(
     public bool IsTextSource => textSources.Contains(Source);
 
     /// <summary>
-    ///     The map of the place of the value of each checked path, or <see langword="null"/> to skip it.
+    ///     The place of the value at each checked path, or <see langword="null"/> to skip filling it.
     /// </summary>
     public Dictionary<string, Anchor>? Places { get; private set; } = places;
 
@@ -70,7 +70,7 @@ internal sealed class CheckContext(
     public OptionsReaderSettings Settings { get; } = settings;
 
     /// <summary>
-    ///     The index of the source of the value the check is on.
+    ///     The index of the source that the checked value comes from.
     /// </summary>
     public int Source { get; set; }
 
@@ -84,7 +84,7 @@ internal sealed class CheckContext(
     /// </summary>
     /// <returns>
     ///     The scope, whose <see cref="BufferScope.ToArray"/> returns what the check wrote. Disposing it restores the
-    ///     writer, also when the check throws.
+    ///     writer, even when the check throws.
     /// </returns>
     public BufferScope Buffer()
     {
@@ -93,11 +93,11 @@ internal sealed class CheckContext(
     }
 
     /// <summary>
-    ///     Discards what the check writes until the scope is disposed. The errors are still reported. The places aren't,
+    ///     Discards what the check writes until the scope is disposed. Errors are still reported but places aren't,
     ///     because the bind doesn't take the value.
     /// </summary>
     /// <returns>
-    ///     The scope. Disposing it restores the writer and the places, also when the check throws.
+    ///     The scope. Disposing it restores the writer and the places, even when the check throws.
     /// </returns>
     public DiscardScope Discard()
     {

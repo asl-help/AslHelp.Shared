@@ -12,9 +12,9 @@ namespace AslHelp.Options.Reading.Checks;
 /// </summary>
 internal static class SerializerValueChecker
 {
-    // An untyped value takes anything, so only its depth is checked. Its keys are checked too when the settings refuse
-    // repeated keys. It keeps a repeated key as written, as System.Text.Json keeps it. Returns whether the value stays
-    // within the depth limit, since only then can it be written again.
+    // Only the depth of an untyped value is checked, because it takes anything. Its keys are checked too when the
+    // settings don't allow repeated keys. It keeps a repeated key as written, as System.Text.Json keeps it. Returns
+    // whether the value stays within the depth limit, since only then can it be written again.
     public static bool CheckAny(
         CheckContext context,
         JsonElement value,

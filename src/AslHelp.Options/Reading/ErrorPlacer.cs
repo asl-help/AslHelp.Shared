@@ -7,12 +7,12 @@ using System.Linq;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     Sets the origin, line and column of the errors of a read.
+///     Sets the origin, line and column of each error in a read.
 /// </summary>
 internal static class ErrorPlacer
 {
     /// <summary>
-    ///     Returns the origins of every source, for an error that belongs to all of them.
+    ///     Returns the origins of every source joined by commas, for an error that belongs to all of them.
     /// </summary>
     public static string JoinOrigins(OptionsSource[] sources)
     {
@@ -20,16 +20,16 @@ internal static class ErrorPlacer
     }
 
     /// <summary>
-    ///     Sets the origin and position of the errors of the sources and the check.
+    ///     Sets the origin and position of the source errors and the check errors.
     /// </summary>
-    /// <param name="errors">The errors of the check.</param>
+    /// <param name="errors">The errors from the check.</param>
     /// <param name="sourceErrors">The errors found in each source before the check, such as a syntax error.</param>
     /// <param name="sources">The sources of the read.</param>
     /// <param name="parsed">The parsed form of each source, with its bytes for a source with positions.</param>
     /// <param name="settings">The settings that parsed the sources.</param>
     /// <returns>
-    ///     The errors in source order, each source in document order, and the errors about members that no source sets
-    ///     last.
+    ///     The errors ordered by source and then by position in the source. In a read of several sources, the errors
+    ///     about members that no source sets come last.
     /// </returns>
     public static List<OptionsError> Place(
         IReadOnlyList<PlacedError> errors,
@@ -76,7 +76,7 @@ internal static class ErrorPlacer
     }
 
     /// <summary>
-    ///     Places each error that the check of the bound value returned at the value its path points to.
+    ///     Places each error from the check of the bound value at the value its path points to.
     /// </summary>
     /// <param name="errors">The errors the check returned.</param>
     /// <param name="places">The place of the value at each path, from a second check of the sources.</param>
@@ -159,8 +159,8 @@ internal static class ErrorPlacer
 }
 
 /// <summary>
-///     Compares the numbers of <see cref="SourcePlace.DocumentOrder"/> one by one, where a shorter list that starts
-///     the other comes first.
+///     Compares the numbers of <see cref="SourcePlace.DocumentOrder"/> in order. A list that's the start of a longer
+///     list comes first.
 /// </summary>
 file sealed class DocumentOrderComparer : IComparer<int[]>
 {

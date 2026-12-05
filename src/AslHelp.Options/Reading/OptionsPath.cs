@@ -9,8 +9,8 @@ namespace AslHelp.Options.Reading;
 ///     The path of a value as errors write it, such as <c>versions[0].hash</c> or <c>settings["C:\\Games"]</c>.
 /// </summary>
 /// <remarks>
-///     A plain key is written after a dot. Every other key, and a key made only of digits, is written in brackets as a
-///     JSON string, so <c>ports[80]</c> is always a list index and <c>ports["80"]</c> always a dictionary key.
+///     A plain key is written after a dot. Every other key is written in brackets as a JSON string. A key made only of
+///     digits is too, so <c>ports[80]</c> is always a list index and <c>ports["80"]</c> always a dictionary key.
 /// </remarks>
 internal sealed class OptionsPath
 {
@@ -204,7 +204,7 @@ internal sealed class SourcePlace : IEquatable<SourcePlace>
     ///     are written.
     /// </summary>
     /// <remarks>
-    ///     A key comes before its value, and a value before the values inside it. The container comes after them,
+    ///     A key comes before its value and a value comes before the values inside it. The container comes after them,
     ///     because an error there is about the object or list as a whole, which the pass reports once it has checked
     ///     the values inside.
     /// </remarks>
