@@ -137,31 +137,15 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // An enum completes its names, then its aliases. The pattern takes every ASCII letter case of them, then of the C#
-    // names that add a spelling.
+    // An enum completes its names, then its aliases. It takes any string and a number of its underlying type.
     [Test]
-    public void Choice_NamesAndAnyCasePattern()
+    public void Choice_NamesThenAnyStringOrNumber()
     {
-        var parts = OptionsSchemaExporter.Export<Choices>("x")["properties"]!["level"]!["anyOf"]!;
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(Text(parts[0]), Is.EqualTo("""{"enum":["trace","debug","information","debug-game","info"]}"""));
-            Assert.That(
-                (string)parts[1]!["pattern"]!,
-                Does.Contain(
-                    "(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|"
-                    + "[dD][eE][bB][uU][gG]-[gG][aA][mM][eE]|[iI][nN][fF][oO]|[dD][eE][bB][uU][gG][gG][aA][mM][eE])"));
-        }
-    }
-
-    // A character other than an ASCII letter matches exactly, with the characters a pattern reads escaped.
-    [Test]
-    public void Choice_PatternEscapesNonLetters()
-    {
-        string pattern = (string)OptionsSchemaExporter.Export<Choices>("x")["properties"]!["server"]!["anyOf"]![1]!["pattern"]!;
-
-        Assert.That(pattern, Does.Contain("(?:[hH][tT][tT][pP]-[sS][eE][rR][vV][eE][rR]|[pP][lL][aA][iI][nN]\\.[oO][nN][eE]|"));
+        Assert.That(
+            Text(OptionsSchemaExporter.Export<Choices>("x")["properties"]!["level"]!["anyOf"]),
+            Is.EqualTo(
+                """[{"enum":["trace","debug","information","debug-game","info"]},{"type":"string"},"""
+                + """{"type":"integer","minimum":-2147483648,"maximum":2147483647}]"""));
     }
 
     // A nullable enum takes null as another branch.
@@ -214,7 +198,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // [RequiredWhen] is an if and a then. The if takes the decider's value as a text of names, a number text and a number.
+    // [RequiredWhen] is an if and a then. The if lists the names, aliases and number of the decider's value.
     [Test]
     public void RequiredWhen_IfThen()
     {
@@ -223,7 +207,7 @@ public class OptionsSchemaExporterTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Text(rule["if"]!["required"]), Is.EqualTo("""["kind"]"""));
-            Assert.That(rule["if"]!["properties"]!["kind"]!["anyOf"]!.AsArray(), Has.Count.EqualTo(3));
+            Assert.That(Text(rule["if"]!["properties"]!["kind"]), Is.EqualTo("""{"enum":["file",1]}"""));
             Assert.That(Text(rule["then"]), Is.EqualTo("""{"required":["path"],"properties":{"path":{"not":{"type":"null"}}}}"""));
         }
     }
@@ -287,7 +271,7 @@ public class OptionsSchemaExporterTests
     }
 
     // The keys of an integer dictionary are decimal or hex text, with a sign for a signed type. An enum dictionary lists
-    // every name of its enum.
+    // every name of its enum and takes any key.
     [Test]
     public void PropertyNames_ForIntAndChoiceKeys()
     {
@@ -298,8 +282,8 @@ public class OptionsSchemaExporterTests
             Assert.That(Text(properties["ports"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"}"""));
             Assert.That(Text(properties["big"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[0-9]+|0[xX][0-9a-fA-F]+)$"}"""));
             Assert.That(
-                Text(properties["levels"]!["propertyNames"]!["anyOf"]![0]),
-                Is.EqualTo("""{"enum":["trace","debug","information","debug-game","info"]}"""));
+                Text(properties["levels"]!["propertyNames"]),
+                Is.EqualTo("""{"anyOf":[{"enum":["trace","debug","information","debug-game","info"]},{"type":"string"}]}"""));
             Assert.That(properties["settings"]!.AsObject().ContainsKey("propertyNames"), Is.False);
         }
     }
@@ -450,13 +434,15 @@ public class OptionsSchemaExporterTests
         Assert.That(keys, Is.EqualTo(["$schema", "level", "size", "output", "versions", "named", "any", "output:kind", "output:path"]));
     }
 
-    // The rest of a colon key into a dictionary is the key of the dictionary.
+    // The rest of a colon key into a dictionary is the key of the dictionary. An enum key takes any text, as a string key does.
     [Test]
     public void ColonKeys_DictionaryPattern()
     {
         var patterns = OptionsSchemaExporter.Export<Keys>("x")["patternProperties"]!.AsObject().Select(static pair => pair.Key);
 
-        Assert.That(patterns, Does.Contain("^settings:[\\s\\S]+$").And.Contain("^ports:(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"));
+        Assert.That(
+            patterns,
+            Does.Contain("^settings:[\\s\\S]+$").And.Contain("^levels:[\\s\\S]+$").And.Contain("^ports:(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"));
     }
 
     // The rules of a section hold for the colon keys into it, once a key starts with its name.

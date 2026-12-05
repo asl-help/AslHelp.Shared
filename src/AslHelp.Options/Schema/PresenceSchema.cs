@@ -109,17 +109,11 @@ internal sealed class PresenceSchema(SchemaKeys keys)
     // The value of the decider that makes a [RequiredWhen] member required.
     private static JsonObject DeciderMatch(RequiredWhenRule rule)
     {
-        return rule.Decider.Type switch
-        {
-            ChoiceContract choice => new()
-            {
-                ["anyOf"] = new JsonArray([.. rule.Values.SelectMany(value => ValueSchemas.ChoiceValues(choice.Names, (ulong)value))]),
-            },
-            _ => new()
-            {
-                ["enum"] = new JsonArray([.. rule.Values.Select(static value => value is bool flag ? (JsonNode)flag : (JsonNode)(string)value)]),
-            },
-        };
+        JsonArray values = rule.Decider.Type is ChoiceContract choice
+            ? [.. rule.Values.SelectMany(value => ValueSchemas.ChoiceValues(choice.Names, (ulong)value))]
+            : [.. rule.Values.Select(static value => value is bool flag ? (JsonNode)flag : (JsonNode)(string)value)];
+
+        return new() { ["enum"] = values };
     }
 
     // Matches a document that has a key starting with the prefix, which a colon key into a section or a dictionary has.

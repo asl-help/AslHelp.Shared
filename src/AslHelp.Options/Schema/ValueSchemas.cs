@@ -1,8 +1,6 @@
 using AslHelp.Options.Contracts;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Text.Json.Nodes;
 
 namespace AslHelp.Options.Schema;
@@ -13,17 +11,9 @@ namespace AslHelp.Options.Schema;
 /// </summary>
 internal static class ValueSchemas
 {
-    // A number of an enum, with the white space around it that the reader trims.
-    private const string NumberText = WhiteSpace + "[+-]?[0-9]+" + WhiteSpace;
-
-    // A rest of a colon key into a dictionary with string keys: one key of any text but the empty one, as the reader
-    // takes it.
+    // The rest of a colon key into a dictionary with string or enum keys. It takes any text but the empty string,
+    // because only the reader checks which names stand for an enum key.
     private const string StringKeyBody = @"[\s\S]+";
-
-    // White space around an enum name or number, which the reader trims with char.IsWhiteSpace. The class lists the
-    // characters of char.IsWhiteSpace instead of \s, because \s takes U+FEFF in JavaScript, misses U+0085 there and
-    // only takes ASCII under RegexOptions.ECMAScript, which .NET validators use.
-    private const string WhiteSpace = @"[\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*";
 
     public static JsonNode Any(AnyKind kind)
     {
@@ -36,71 +26,45 @@ internal static class ValueSchemas
         };
     }
 
-    // Returns the schema of an enum value. Its enum lists the names and aliases for an editor to complete. Its pattern
-    // takes them and the C# names in any ASCII letter case, joined by commas with white space around them, as the reader
-    // takes them. When the settings take numbers, it also takes a string of a whole number with white space around it
-    // and a JSON number of the underlying type.
+    // Returns the schema of an enum value. It lists the names and aliases for an editor to complete and takes any
+    // string, because only the reader checks which strings stand for a value. When the settings take numbers, it also takes
+    // a JSON number of the underlying type.
     public static JsonObject Choice(ChoiceNames names)
     {
-        JsonArray parts =
-        [
-            new JsonObject { ["enum"] = new JsonArray([.. names.Names.Select(static name => (JsonNode)name)]) },
-            new JsonObject { ["type"] = "string", ["pattern"] = "^" + NamesText(names) + "$" },
-        ];
+        JsonArray parts = [NameList(names), new JsonObject { ["type"] = "string" }];
 
         if (names.AllowsNumbers)
         {
-            parts.Add(new JsonObject { ["type"] = "string", ["pattern"] = "^" + NumberText + "$" });
             parts.Add(new JsonObject { ["type"] = "integer", ["minimum"] = names.Minimum, ["maximum"] = names.Maximum });
         }
 
         return new() { ["anyOf"] = parts };
     }
 
-    // Returns the schemas of the spellings the reader reads as 1 value of an enum. The first takes names joined by commas
-    // whose bits together are the value, with a lookahead for each bit of the value, because a pattern can't combine the
-    // bits of the names. The others take the number of the value when the settings take numbers.
+    // Returns the schema of an enum key, which lists the names and aliases for an editor to complete and takes any key.
+    public static JsonObject ChoiceKey(ChoiceNames names)
+    {
+        return new() { ["anyOf"] = new JsonArray(NameList(names), new JsonObject { ["type"] = "string" }) };
+    }
+
+    // Returns the names and aliases that stand for exactly the value, then its number when the settings take numbers.
+    // Another spelling, such as names joined by commas, isn't listed, so the schema of a [RequiredWhen] leaves the member
+    // optional for it.
     public static IEnumerable<JsonNode> ChoiceValues(
         ChoiceNames names,
         ulong bits)
     {
-        List<(string Name, ulong Bits)> parts = [];
-
-        foreach (string name in names.MatchedNames)
+        foreach (var entry in names.Entries)
         {
-            if (names.TryGetBits(name, out ulong nameBits) && (nameBits & ~bits) == 0)
+            if (entry.Bits == bits)
             {
-                parts.Add((name, nameBits));
+                yield return entry.Name;
             }
-        }
-
-        if (parts.Count > 0 && parts.Aggregate(0UL, static (covered, part) => covered | part.Bits) == bits)
-        {
-            string namePattern = "(?:" + AnyCaseAlternation(parts.Select(static part => part.Name)) + ")" + WhiteSpace;
-            StringBuilder hasBits = new();
-
-            for (ulong rest = bits; rest != 0; rest &= rest - 1)
-            {
-                ulong bit = rest & unchecked(0 - rest);
-                string withBit = AnyCaseAlternation(parts.Where(part => (part.Bits & bit) != 0).Select(static part => part.Name));
-                hasBits.Append("(?=(?:[^,]*,)*").Append(WhiteSpace).Append("(?:").Append(withBit).Append(')').Append(WhiteSpace).Append("(?:,|$))");
-            }
-
-            yield return new JsonObject
-            {
-                ["type"] = "string",
-                ["pattern"] = "^" + hasBits + WhiteSpace + namePattern + "(?:," + WhiteSpace + namePattern + ")*(?:," + WhiteSpace + ")?$",
-            };
         }
 
         if (names.AllowsNumbers)
         {
-            bool isNegative = names.IsSigned && unchecked((long)bits) < 0;
-            string digits = (isNegative ? unchecked(0 - bits) : bits).ToString(CultureInfo.InvariantCulture);
-            string sign = isNegative ? "-" : bits == 0 ? "[+-]?" : @"\+?";
-
-            yield return new JsonObject { ["type"] = "string", ["pattern"] = "^" + WhiteSpace + sign + "0*" + digits + WhiteSpace + "$" };
-            yield return new JsonObject { ["enum"] = new JsonArray(isNegative ? JsonValue.Create(unchecked((long)bits)) : JsonValue.Create(bits)) };
+            yield return names.IsSigned ? JsonValue.Create(unchecked((long)bits)) : JsonValue.Create(bits);
         }
     }
 
@@ -176,7 +140,6 @@ internal static class ValueSchemas
         {
             IntegerContract { IsSigned: true } => "(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)",
             IntegerContract => "(?:[0-9]+|0[xX][0-9a-fA-F]+)",
-            ChoiceContract { Names: var names } => "(?:" + NamesText(names) + (names.AllowsNumbers ? "|" + NumberText : "") + ")",
             SerializerKeyContract { Form.Pattern: { } pattern } => "(?:" + pattern + ")",
             _ => StringKeyBody,
         };
@@ -272,33 +235,6 @@ internal static class ValueSchemas
         return new JsonObject { ["anyOf"] = new JsonArray(schema, new JsonObject { ["type"] = "null" }) };
     }
 
-    private static string AnyCaseAlternation(IEnumerable<string> names)
-    {
-        StringBuilder builder = new();
-
-        foreach (string name in names)
-        {
-            if (builder.Length > 0)
-            {
-                builder.Append('|');
-            }
-
-            foreach (char c in name)
-            {
-                if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z'))
-                {
-                    builder.Append('[').Append(char.ToLowerInvariant(c)).Append(char.ToUpperInvariant(c)).Append(']');
-                }
-                else
-                {
-                    SchemaKeys.AppendEscaped(builder, c);
-                }
-            }
-        }
-
-        return builder.ToString();
-    }
-
     private static JsonObject LengthPart(
         string minimumKey,
         int minimum,
@@ -320,13 +256,9 @@ internal static class ValueSchemas
         return part;
     }
 
-    // Returns the pattern of a list of enum members in 1 string, separated by commas, with white space around each member
-    // and an optional comma at the end.
-    private static string NamesText(ChoiceNames names)
+    private static JsonObject NameList(ChoiceNames names)
     {
-        string namePattern = "(?:" + AnyCaseAlternation(names.MatchedNames) + ")" + WhiteSpace;
-
-        return WhiteSpace + namePattern + "(?:," + WhiteSpace + namePattern + ")*(?:," + WhiteSpace + ")?";
+        return new() { ["enum"] = new JsonArray([.. names.Names.Select(static name => (JsonNode)name)]) };
     }
 
     // Writes the number as the text it has, so a bound is exactly what the author declared and what the reader

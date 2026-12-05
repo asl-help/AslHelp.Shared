@@ -60,18 +60,13 @@ internal sealed class ChoiceNames
             _bitsByName.Add(entry.Name, entry.Bits);
         }
 
-        List<string> matchedNames = [.. Names];
-
         foreach (var member in memberNames)
         {
             if (!_bitsByName.ContainsKey(member.Name))
             {
                 _bitsByName.Add(member.Name, member.Bits);
-                matchedNames.Add(member.Name);
             }
         }
-
-        MatchedNames = matchedNames;
     }
 
     /// <summary>
@@ -103,11 +98,6 @@ internal sealed class ChoiceNames
     ///     Gets whether the underlying type of the enum is signed.
     /// </summary>
     public bool IsSigned => Minimum < 0;
-
-    /// <summary>
-    ///     Gets the names, the aliases and then the C# names that <see cref="TryGetBits(string, out ulong)"/> matches.
-    /// </summary>
-    public IReadOnlyList<string> MatchedNames { get; }
 
     /// <summary>
     ///     Gets the largest value of the underlying type.

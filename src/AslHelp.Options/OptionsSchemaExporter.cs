@@ -12,9 +12,14 @@ namespace AslHelp.Options;
 /// <remarks>
 ///     <para>
 ///         Every document the reader takes validates against the schema, because the schema comes from the same
-///         contract that the reader checks a document against. It covers the colon keys of every object, enum names in
-///         any ASCII letter case, integers as a number or a hex string, the rules of the validation attributes,
-///         <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/>.
+///         contract that the reader checks a document against. It covers the colon keys of every object, integers as a
+///         number or a hex string, the rules of the validation attributes, <see cref="RequiredWhenAttribute"/> and
+///         <see cref="RequiredAnyOfAttribute"/>.
+///     </para>
+///     <para>
+///         An enum lists its names and aliases for an editor to complete and takes any string. Only the reader refuses a
+///         string that isn't a value of the enum. A <see cref="RequiredWhenAttribute"/> on an enum sibling only matches
+///         the names, the aliases and the number of its value.
 ///     </para>
 ///     <para>
 ///         The schema follows the settings. It takes keys in any letter case when

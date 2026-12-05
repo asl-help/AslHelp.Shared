@@ -188,7 +188,9 @@ Every document the reader takes validates against the schema, colon keys include
 
 The schema also takes these documents, but the reader doesn't:
 
-- An integer dictionary key or the number of an enum key that is too big or too small for its type.
+- An integer dictionary key that is too big or too small for its type.
+- An enum string or key that doesn't stand for a value of the enum. The schema lists the names for completion and takes any string.
+- A missing `[RequiredWhen]` member whose enum sibling isn't written as a name, an alias or the number of the value.
 - A pointer-sized integer that doesn't fit in a 32-bit process.
 - A number that a validator compares with less precision than the reader.
 - A dictionary key that System.Text.Json can't read when its type doesn't have a pattern, such as the key `x` of a `double` dictionary.

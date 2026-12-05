@@ -197,7 +197,7 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // An enum key takes a number unless AllowChoiceNumbers is off. The schema follows the setting.
+    // An enum key takes a number unless AllowChoiceNumbers is off.
     [Test]
     public void Read_EnumKeyNumber_FollowsAllowChoiceNumbers()
     {
@@ -209,7 +209,6 @@ public class OptionsReaderKeyTests
             Assert.That(OptionsReader.Read<KeyHolder<Mode>>(Json, "a.jsonc").Unwrap().Value[Mode.DebugGame], Is.EqualTo(1));
             Assert.That(Accepts(OptionsSchemaExporter.Export<KeyHolder<Mode>>("x"), Json), Is.True);
             Assert.That(SingleError<KeyHolder<Mode>>(Json, withoutNumbers).Kind, Is.EqualTo(OptionsErrorKind.UnknownChoice));
-            Assert.That(Accepts(OptionsSchemaExporter.Export<KeyHolder<Mode>>("x", withoutNumbers), Json), Is.False);
         }
     }
 
@@ -361,7 +360,7 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // The reader and the schema take the same integer and enum keys.
+    // The reader and the schema take the same integer keys.
     [TestCase(typeof(int), "+1")]
     [TestCase(typeof(int), "-0")]
     [TestCase(typeof(int), "+")]
@@ -373,17 +372,7 @@ public class OptionsReaderKeyTests
     [TestCase(typeof(uint), "-0")]
     [TestCase(typeof(uint), "-0x10")]
     [TestCase(typeof(uint), "00")]
-    [TestCase(typeof(Mode), " trace ")]
-    [TestCase(typeof(Mode), "trace,")]
-    [TestCase(typeof(Mode), ",trace")]
-    [TestCase(typeof(Mode), "trace,,debug")]
-    [TestCase(typeof(Mode), " 3 ")]
-    [TestCase(typeof(Mode), "+3")]
-    [TestCase(typeof(Mode), "trace, 3")]
-    [TestCase(typeof(Mode), "\u00a0trace")]
-    [TestCase(typeof(Sinks), "console,pipe,")]
-    [TestCase(typeof(Sinks), "8")]
-    public void Read_IntegerAndEnumKeys_ReaderAndSchemaAgree(Type keyType, string text)
+    public void Read_IntegerKeys_ReaderAndSchemaAgree(Type keyType, string text)
     {
         var holderType = typeof(KeyHolder<>).MakeGenericType(keyType);
         string json = "{\"value\":{" + JsonSerializer.Serialize(text) + ":1}}";
@@ -395,6 +384,28 @@ public class OptionsReaderKeyTests
             .Invoke(null, ["x"])!;
 
         Assert.That(Accepts(schema, json), Is.EqualTo(TypedReader.Read(holderType, json).Errors is null));
+    }
+
+    // The schema takes every enum key that the reader takes, in a dictionary and as the rest of a colon key.
+    [TestCase(" trace ")]
+    [TestCase("trace,")]
+    [TestCase("trace,debug")]
+    [TestCase(" trace")]
+    [TestCase("INFO")]
+    [TestCase("DebugGame")]
+    [TestCase(" 3 ")]
+    [TestCase("+3")]
+    public void Export_EnumKeyTheReaderTakes_Validates(string key)
+    {
+        string nested = "{\"levels\":{" + JsonSerializer.Serialize(key) + ":1}}";
+        string colon = "{" + JsonSerializer.Serialize("levels:" + key) + ":1}";
+        var schema = OptionsSchemaExporter.Export<Keys>("x");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That((OptionsReader.Read<Keys>(nested, "a.jsonc").IsOk, Accepts(schema, nested)), Is.EqualTo((true, true)));
+            Assert.That((OptionsReader.Read<Keys>(colon, "a.jsonc").IsOk, Accepts(schema, colon)), Is.EqualTo((true, true)));
+        }
     }
 
     private static object? ReadKey(

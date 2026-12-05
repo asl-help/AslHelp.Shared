@@ -8,7 +8,6 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 
 namespace AslHelp.Options.Tests;
 
@@ -286,23 +285,31 @@ public class OptionsReaderChoiceTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.MissingRequired, "output.path")));
     }
 
-    // The schema makes the member required for each spelling of the decider that the reader reads as its value.
+    // The schema makes the member required for the name and the number of the decider's value, as the reader does.
+    [TestCase("\"file\"")]
     [TestCase("1")]
     [TestCase("1.0")]
-    [TestCase("\"1\"")]
-    [TestCase("\" +01 \"")]
-    [TestCase("\"File\"")]
-    [TestCase("\" file \"")]
-    [TestCase("\"file,\"")]
-    [TestCase("\"file, file\"")]
-    [TestCase("\"console, file\"")]
-    public void Export_DeciderInAnotherSpelling_MakesTheMemberRequired(string kind)
+    public void Export_DeciderAsANameOrNumber_MakesTheMemberRequired(string kind)
     {
         string json = $$$"""{"size":1,"output":{"kind":{{{kind}}}}}""";
 
         var schema = OptionsSchemaExporter.Export<Widget>("Widget");
 
         Assert.That((Accepts(schema, json), OptionsReader.Read<Widget>(json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
+    }
+
+    // The schema leaves the member optional for a decider in any other spelling, which only the reader reads as its value.
+    [TestCase("\"1\"")]
+    [TestCase("\"File\"")]
+    [TestCase("\" file \"")]
+    [TestCase("\"console, file\"")]
+    public void Export_DeciderInAnotherSpelling_LeavesTheMemberOptional(string kind)
+    {
+        string json = $$$"""{"size":1,"output":{"kind":{{{kind}}}}}""";
+
+        var schema = OptionsSchemaExporter.Export<Widget>("Widget");
+
+        Assert.That((Accepts(schema, json), OptionsReader.Read<Widget>(json, "a.jsonc").IsOk), Is.EqualTo((true, false)));
     }
 
     // The schema leaves the member optional for each spelling of the decider that the reader reads as another value.
@@ -320,13 +327,8 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, json), OptionsReader.Read<Widget>(json, "a.jsonc").IsOk), Is.EqualTo((true, true)));
     }
 
-    // A decider matches names whose bits together are its value, in the schema as in the reader.
-    [TestCase("\"read, write\"", false)]
-    [TestCase("\"write,read,\"", false)]
-    [TestCase("\"none, read, write\"", false)]
+    // The schema matches a decider of a combination by the name and the number of the combination, as the reader does.
     [TestCase("\"both\"", false)]
-    [TestCase("\"read, both\"", false)]
-    [TestCase("\"3\"", false)]
     [TestCase("3", false)]
     [TestCase("\"read\"", true)]
     [TestCase("\"read, readonly\"", true)]
@@ -339,6 +341,50 @@ public class OptionsReaderChoiceTests
         var schema = OptionsSchemaExporter.Export<CombinedDecider>("CombinedDecider");
 
         Assert.That((Accepts(schema, json), OptionsReader.Read<CombinedDecider>(json, "a.jsonc").IsOk), Is.EqualTo((isOptional, isOptional)));
+    }
+
+    // The schema matches a decider of a negative value by its name and its number, as the reader does.
+    [TestCase("\"low\"")]
+    [TestCase("-128")]
+    public void Export_DeciderOfANegativeValue_MakesTheMemberRequired(string shift)
+    {
+        string json = $$"""{"shift":{{shift}}}""";
+
+        var schema = OptionsSchemaExporter.Export<NegativeDecider>("NegativeDecider");
+
+        Assert.That((Accepts(schema, json), OptionsReader.Read<NegativeDecider>(json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
+    }
+
+    // The schema matches a decider of the largest ulong value by its name and its number, as the reader does.
+    [TestCase("\"high\"")]
+    [TestCase("18446744073709551615")]
+    public void Export_DeciderOfTheLargestULong_MakesTheMemberRequired(string value)
+    {
+        string json = $$"""{"value":{{value}}}""";
+
+        var schema = OptionsSchemaExporter.Export<HugeDecider>("HugeDecider");
+
+        Assert.That((Accepts(schema, json), OptionsReader.Read<HugeDecider>(json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
+    }
+
+    // The schema matches a decider by an alias that the option adds, as the reader does.
+    [Test]
+    public void Export_DeciderAsAnOptionAlias_MakesTheMemberRequired()
+    {
+        const string Json = """{"kind":"disk"}""";
+
+        var schema = OptionsSchemaExporter.Export<OptionAliasDecider>("OptionAliasDecider");
+
+        Assert.That((Accepts(schema, Json), OptionsReader.Read<OptionAliasDecider>(Json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
+    }
+
+    // Without numbers, the schema of a decider lists only the names and aliases of its value.
+    [Test]
+    public void Export_DeciderWithoutNumbers_ListsOnlyTheNames()
+    {
+        var schema = OptionsSchemaExporter.Export<OptionAliasDecider>("OptionAliasDecider", _withoutNumbers);
+
+        Assert.That(schema["allOf"]![0]!["if"]!["properties"]!["kind"]!.ToJsonString(), Is.EqualTo("""{"enum":["file","disk"]}"""));
     }
 
     // A dictionary key reads from the C# name of a member too.
@@ -396,19 +442,19 @@ public class OptionsReaderChoiceTests
         Assert.That(holder.Value, Is.EqualTo((Unnamed)5));
     }
 
-    // The schema takes every spelling that the reader takes. It fails a number when the settings don't take numbers.
+    // The schema takes any string for an enum. It fails a JSON number when the settings don't take numbers.
     [TestCase("""{"level":"DebugGame"}""", true, true)]
     [TestCase("""{"level":" info "}""", true, true)]
     [TestCase("""{"level":3}""", true, false)]
-    [TestCase("""{"level":"3"}""", true, false)]
-    [TestCase("""{"level":" +3 "}""", true, false)]
+    [TestCase("""{"level":"3"}""", true, true)]
+    [TestCase("""{"level":" +3 "}""", true, true)]
     [TestCase("""{"level":1.5}""", false, false)]
     [TestCase("""{"tiny":256}""", false, false)]
     [TestCase("""{"tiny":255}""", true, false)]
     [TestCase("""{"sinks":"console, pipe,"}""", true, true)]
     [TestCase("""{"sinks":5}""", true, false)]
     [TestCase("""{"sinks":["console, pipe", 4]}""", true, false)]
-    [TestCase("""{"sinks":",console"}""", false, false)]
+    [TestCase("""{"sinks":",console"}""", true, true)]
     [TestCase("""{"sinks":true}""", false, false)]
     public void Export_ChoiceSpellings_SchemaFollowsTheSettings(string json, bool withNumbers, bool withoutNumbers)
     {
@@ -456,14 +502,10 @@ public class OptionsReaderChoiceTests
         Assert.That(Accepts(schema, $$"""{"value":{{spelling}}}"""), Is.True);
     }
 
-    // The schema takes white space around a number for exactly the characters where char.IsWhiteSpace is true, which are
-    // the ones the reader trims, on every framework.
+    // The reader trims exactly the characters where char.IsWhiteSpace is true around a number, on every framework.
     [Test]
-    public void Export_WhiteSpaceAroundANumber_MatchesTheCharactersTheReaderTrims()
+    public void Read_WhiteSpaceAroundANumber_TrimsTheCharactersOfIsWhiteSpace()
     {
-        var schema = OptionsSchemaExporter.Export<Holder<Access>>("Holder");
-        string pattern = Patterns(schema).Distinct().Single(static pattern => pattern.Contains("[+-]?[0-9]+", StringComparison.Ordinal));
-        Regex numberText = new(pattern, RegexOptions.ECMAScript);
         List<string> mismatches = [];
 
         for (int code = char.MinValue; code <= char.MaxValue; code++)
@@ -471,15 +513,10 @@ public class OptionsReaderChoiceTests
             char c = (char)code;
             bool isWhiteSpace = char.IsWhiteSpace(c);
 
-            if (numberText.IsMatch(c + "-1") != isWhiteSpace)
-            {
-                mismatches.Add($"schema U+{code:X4}");
-            }
-
             if ((isWhiteSpace || c is '\u180E' or '\u200B' or '\uFEFF')
                 && (ReadValue(typeof(Access), JsonSerializer.Serialize(c + "1"), OptionsReaderSettings.Default) is Access.Read) != isWhiteSpace)
             {
-                mismatches.Add($"reader U+{code:X4}");
+                mismatches.Add($"U+{code:X4}");
             }
         }
 
@@ -613,44 +650,6 @@ public class OptionsReaderChoiceTests
         catch (JsonException)
         {
             return null;
-        }
-    }
-
-    // Returns every pattern in the schema.
-    private static IEnumerable<string> Patterns(JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject schema:
-            {
-                foreach (var pair in schema)
-                {
-                    if (pair.Key == "pattern" && pair.Value is JsonValue value)
-                    {
-                        yield return value.GetValue<string>();
-                        continue;
-                    }
-
-                    foreach (string pattern in Patterns(pair.Value))
-                    {
-                        yield return pattern;
-                    }
-                }
-
-                break;
-            }
-            case JsonArray items:
-            {
-                foreach (var item in items)
-                {
-                    foreach (string pattern in Patterns(item))
-                    {
-                        yield return pattern;
-                    }
-                }
-
-                break;
-            }
         }
     }
 
@@ -821,10 +820,35 @@ file sealed class Holder<TEnum>
     public TEnum Value { get; set; }
 }
 
+file sealed class HugeDecider
+{
+    [RequiredWhen(nameof(Value), Huge.High)]
+    public string? Note { get; set; }
+
+    public Huge Value { get; set; }
+}
+
+file sealed class NegativeDecider
+{
+    [RequiredWhen(nameof(Shift), Small.Low)]
+    public string? Note { get; set; }
+
+    public Small Shift { get; set; }
+}
+
 file sealed class NullableHolder<TEnum>
     where TEnum : struct, Enum
 {
     public TEnum? Value { get; set; }
+}
+
+file sealed class OptionAliasDecider
+{
+    [ChoiceAlias(OutputKind.File, "disk")]
+    public OutputKind Kind { get; set; }
+
+    [RequiredWhen(nameof(Kind), OutputKind.File)]
+    public string? Note { get; set; }
 }
 
 file sealed class Redirected

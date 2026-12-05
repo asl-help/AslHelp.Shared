@@ -139,13 +139,7 @@ internal sealed class SchemaBuilder
             }
             case ChoiceContract choice:
             {
-                // Lists every name and alias for an editor to complete. The pattern takes every spelling the reader takes.
-                schema["propertyNames"] = new JsonObject
-                {
-                    ["anyOf"] = new JsonArray(
-                        new JsonObject { ["enum"] = new JsonArray([.. choice.Names.Names.Select(static name => (JsonNode)name)]) },
-                        new JsonObject { ["type"] = "string", ["pattern"] = "^" + ValueSchemas.KeyBody(choice) + "$" }),
-                };
+                schema["propertyNames"] = ValueSchemas.ChoiceKey(choice.Names);
                 break;
             }
         }
