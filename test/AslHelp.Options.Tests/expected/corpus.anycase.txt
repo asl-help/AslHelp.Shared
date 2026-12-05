@@ -9,7 +9,7 @@ Int_HugeExponent | OutOfRange | i32 | 1,8 | 'i32' must be between -2147483648 an
 Int_Hex | ok
 Int_HexEitherDigitCase | ok
 Int_NegativeHex | ok
-Int_HexUpperPrefix | InvalidNumber | i32 | 1,8 | 'i32' has the text "0X40", which isn't a "0x" hex string.
+Int_HexUpperPrefix | ok
 Int_HexNoDigits | InvalidNumber | i32 | 1,8 | 'i32' has the text "0x", which isn't a "0x" hex string.
 Int_HexBadDigit | InvalidNumber | i32 | 1,8 | 'i32' has the text "0x1G", which isn't a "0x" hex string.
 Int_HexPadded | InvalidNumber | i32 | 1,8 | 'i32' has the text " 0x1", which isn't a "0x" hex string.
@@ -96,6 +96,8 @@ Double_Bool | TypeMismatch | ratio | 1,10 | 'ratio' must be a number, not a bool
 DoubleNullable_Null | ok
 Double_Max | ok
 Double_Infinite | OutOfRange | ratio | 1,10 | 'ratio' must be between -1.7976931348623157E+308 and 1.7976931348623157E+308, not 1e400.
+Double_ExponentAtTheEdgeOfTheRange | ok
+Double_ExponentPastTheRange | InvalidNumber | ratio | 1,10 | 'ratio' has the number 1e-2147483648, whose exponent is out of range.
 Double_String | TypeMismatch | ratio | 1,10 | 'ratio' must be a number, not a string.
 Double_NaNString | TypeMismatch | ratio | 1,10 | 'ratio' must be a number, not a string.
 Float_PastMax | OutOfRange | single | 1,11 | 'single' must be between -3.4028235E+38 and 3.4028235E+38, not 1e40.
@@ -108,6 +110,7 @@ Double_PastMaxRoundingDown | OutOfRange | ratio | 1,10 | 'ratio' must be between
 Decimal_PastMaxRoundingDown | OutOfRange | money | 1,10 | 'money' must be between -79228162514264337593543950335 and 79228162514264337593543950335, not 79228162514264337593543950335.4.
 Decimal_Max | ok
 Decimal_PastMax | OutOfRange | money | 1,10 | 'money' must be between -79228162514264337593543950335 and 79228162514264337593543950335, not 1e30.
+Decimal_ExponentPastTheRange | InvalidNumber | money | 1,10 | 'money' has the number 0e99999999999999999999, whose exponent is out of range.
 Decimal_Precise | ok
 Bool_True | ok
 Bool_String | TypeMismatch | enabled | 1,12 | 'enabled' must be true or false, not a string.
@@ -302,7 +305,7 @@ RepeatedDictionaryMember_TakesTheLastWhole | ok
 Dictionary_KeyWithBracket | TypeMismatch | settings["a[0]"] | 1,21 | 'settings["a[0]"]' must be a string, not a number.
 Dictionary_KeyWithQuote | TypeMismatch | settings["a\"b"] | 1,21 | 'settings["a\"b"]' must be a string, not a number.
 Key_Int_Fraction | InvalidNumber | ports["1.5"] | 1,11 | 'ports' has the key "1.5", which must be a whole number or a "0x" hex string.
-Key_Int_UpperHexPrefix | InvalidNumber | ports.0X10 | 1,11 | 'ports' has the key "0X10", which must be a whole number or a "0x" hex string.
+Key_Int_UpperHexPrefix | ok
 Key_Int_NegativeHex | ok
 Key_ULong_Negative | InvalidNumber | big.-0x1 | 1,9 | 'big' has the key "-0x1", which must be a whole number or a "0x" hex string.
 NestedLists_InnerNotAList | TypeMismatch | grid[1] | 1,14 | 'grid[1]' must be a list, not a number.

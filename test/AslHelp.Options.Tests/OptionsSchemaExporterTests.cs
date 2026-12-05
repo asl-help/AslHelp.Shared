@@ -81,12 +81,12 @@ public class OptionsSchemaExporterTests
     }
 
     // An integer is a whole number in the range of its type, or a "0x" hex string, with a minus only for a signed type.
-    [TestCase("i8", -128L, 127UL, "^-?0x[0-9a-fA-F]+$")]
-    [TestCase("u8", 0L, 255UL, "^0x[0-9a-fA-F]+$")]
-    [TestCase("i32", int.MinValue, (ulong)int.MaxValue, "^-?0x[0-9a-fA-F]+$")]
-    [TestCase("u64", 0L, ulong.MaxValue, "^0x[0-9a-fA-F]+$")]
-    [TestCase("native", long.MinValue, (ulong)long.MaxValue, "^-?0x[0-9a-fA-F]+$")]
-    [TestCase("nativeUnsigned", 0L, ulong.MaxValue, "^0x[0-9a-fA-F]+$")]
+    [TestCase("i8", -128L, 127UL, "^-?0[xX][0-9a-fA-F]+$")]
+    [TestCase("u8", 0L, 255UL, "^0[xX][0-9a-fA-F]+$")]
+    [TestCase("i32", int.MinValue, (ulong)int.MaxValue, "^-?0[xX][0-9a-fA-F]+$")]
+    [TestCase("u64", 0L, ulong.MaxValue, "^0[xX][0-9a-fA-F]+$")]
+    [TestCase("native", long.MinValue, (ulong)long.MaxValue, "^-?0[xX][0-9a-fA-F]+$")]
+    [TestCase("nativeUnsigned", 0L, ulong.MaxValue, "^0[xX][0-9a-fA-F]+$")]
     public void Integer_NumberOrHexWithBounds(string key, long minimum, ulong maximum, string pattern)
     {
         var branches = OptionsSchemaExporter.Export<Scalars>("x")["properties"]![key]!["anyOf"]!;
@@ -295,8 +295,8 @@ public class OptionsSchemaExporterTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(Text(properties["ports"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[+-]?[0-9]+|-?0x[0-9a-fA-F]+)$"}"""));
-            Assert.That(Text(properties["big"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[0-9]+|0x[0-9a-fA-F]+)$"}"""));
+            Assert.That(Text(properties["ports"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"}"""));
+            Assert.That(Text(properties["big"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[0-9]+|0[xX][0-9a-fA-F]+)$"}"""));
             Assert.That(
                 Text(properties["levels"]!["propertyNames"]!["anyOf"]![0]),
                 Is.EqualTo("""{"enum":["trace","debug","information","debug-game","info"]}"""));
@@ -456,7 +456,7 @@ public class OptionsSchemaExporterTests
     {
         var patterns = OptionsSchemaExporter.Export<Keys>("x")["patternProperties"]!.AsObject().Select(static pair => pair.Key);
 
-        Assert.That(patterns, Does.Contain("^settings:[\\s\\S]+$").And.Contain("^ports:(?:[+-]?[0-9]+|-?0x[0-9a-fA-F]+)$"));
+        Assert.That(patterns, Does.Contain("^settings:[\\s\\S]+$").And.Contain("^ports:(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"));
     }
 
     // The rules of a section hold for the colon keys into it, once a key starts with its name.

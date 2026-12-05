@@ -46,7 +46,7 @@
         },
         {
           "type": "string",
-          "pattern": "^-?0x[0-9a-fA-F]+$"
+          "pattern": "^-?0[xX][0-9a-fA-F]+$"
         }
       ],
       "default": 0
@@ -370,7 +370,7 @@
                     },
                     {
                       "type": "string",
-                      "pattern": "^-?0x[0-9a-fA-F]+$"
+                      "pattern": "^-?0[xX][0-9a-fA-F]+$"
                     }
                   ]
                 },

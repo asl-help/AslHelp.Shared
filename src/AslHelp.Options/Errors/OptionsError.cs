@@ -198,6 +198,14 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
+    ///     A number has an exponent past the range the reader takes.
+    /// </summary>
+    internal static OptionsError ExponentOutOfRange(string path, string number)
+    {
+        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatExponentOutOfRange(Subject(path), Cut(number)));
+    }
+
+    /// <summary>
     ///     A number for an integer has a fraction.
     /// </summary>
     internal static OptionsError NotWhole(string path, string number)

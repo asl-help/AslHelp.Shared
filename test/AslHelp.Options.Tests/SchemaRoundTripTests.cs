@@ -96,7 +96,7 @@ public class SchemaRoundTripTests
 
         // 5 needs a 32-bit process. 9 needs a reader on another framework than the exporter, because the frameworks
         // fold some letters outside ASCII differently. A test run doesn't have either.
-        Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10, 11, 12]));
+        Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13]));
     }
 
     // JSON Schema core 4.2.1 leaves an object with a key twice undefined. JsonSchema.Net 8.0.5 reads the first occurrence

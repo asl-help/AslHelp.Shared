@@ -34,8 +34,10 @@ namespace AslHelp.Options;
 ///         such as the time span <c>25:00:00</c>, a value that fails in a converter or another validation attribute, a regular
 ///         expression that JavaScript reads differently from .NET, a number that a validator compares with less precision
 ///         than the reader does, a dictionary key that System.Text.Json fails to read when its type doesn't have a
-///         pattern, such as the key <c>x</c> of a <see cref="double"/> dictionary, and a key that ends in a line feed,
-///         which a validator on .NET regular expressions can match with the pattern of a key.
+///         pattern, such as the key <c>x</c> of a <see cref="double"/> dictionary, a key that ends in a line feed,
+///         which a validator on .NET regular expressions can match with the pattern of a key, and a number with an
+///         exponent that System.Text.Json on .NET Framework fails to read, such as <c>1e-2147483648</c> for a
+///         <see cref="double"/>.
 ///     </para>
 ///     <para>
 ///         A <see cref="float"/>, <see cref="double"/> or <see cref="decimal"/> dictionary key such as <c>1e400</c> can
@@ -255,7 +257,7 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
         {
             ["anyOf"] = new JsonArray(
                 new JsonObject { ["type"] = "integer", ["minimum"] = minimum, ["maximum"] = maximum },
-                new JsonObject { ["type"] = "string", ["pattern"] = integer.IsSigned ? "^-?0x[0-9a-fA-F]+$" : "^0x[0-9a-fA-F]+$" }),
+                new JsonObject { ["type"] = "string", ["pattern"] = integer.IsSigned ? "^-?0[xX][0-9a-fA-F]+$" : "^0[xX][0-9a-fA-F]+$" }),
         };
     }
 
@@ -438,8 +440,8 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
     {
         return key switch
         {
-            IntegerContract { IsSigned: true } => "(?:[+-]?[0-9]+|-?0x[0-9a-fA-F]+)",
-            IntegerContract => "(?:[0-9]+|0x[0-9a-fA-F]+)",
+            IntegerContract { IsSigned: true } => "(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)",
+            IntegerContract => "(?:[0-9]+|0[xX][0-9a-fA-F]+)",
             ChoiceContract { Names: var names } => "(?:" + NamesText(names) + (names.AllowsNumbers ? "|" + NumberText : "") + ")",
             SerializerKeyContract { Form.Pattern: { } pattern } => "(?:" + pattern + ")",
             _ => StringKeyBody,

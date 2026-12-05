@@ -196,6 +196,7 @@ public partial class OptionsReaderTests
     [TestCase("u8", "256", "256")]
     [TestCase("single", "1e40", "1e40")]
     [TestCase("money", "1e30", "1e30")]
+    [TestCase("ratio", "1e-2147483648", "1e-2147483648")]
     public void Text_Messages_EqualTheJsonOnes(string key, string text, string json)
     {
         var fromJson = ((OptionsErrors)OptionsReader.Read<Scalars>($$"""{"{{key}}":{{json}}}""", "x").UnwrapErr()).Errors.Single();
@@ -205,7 +206,7 @@ public partial class OptionsReaderTests
     }
 
     // A text that isn't the JSON a scalar takes has an error about the text, not about a JSON string.
-    [TestCase("i32", "0X40", OptionsErrorKind.InvalidNumber, "'i32' has the text \"0X40\", which isn't a whole number or a \"0x\" hex string.")]
+    [TestCase("i32", "0x4G", OptionsErrorKind.InvalidNumber, "'i32' has the text \"0x4G\", which isn't a whole number or a \"0x\" hex string.")]
     [TestCase("u32", "+58", OptionsErrorKind.InvalidNumber, "'u32' has the text \"+58\", which isn't a whole number or a \"0x\" hex string.")]
     [TestCase("ratio", "1,5", OptionsErrorKind.InvalidNumber, "'ratio' has the text \"1,5\", which isn't a number.")]
     [TestCase("money", "NaN", OptionsErrorKind.InvalidNumber, "'money' has the text \"NaN\", which isn't a number.")]

@@ -222,6 +222,9 @@
   <data name="ExpectWholeNumber" xml:space="preserve">
     <value>a whole number or a "0x" hex string</value>
   </data>
+  <data name="ExponentOutOfRange" xml:space="preserve">
+    <value>{0} has the number {1}, whose exponent is out of range.</value>
+  </data>
   <data name="InvalidHex" xml:space="preserve">
     <value>{0} has the text "{1}", which isn't a "0x" hex string.</value>
   </data>

@@ -141,7 +141,7 @@ public partial class OptionsReaderTests
     [TestCase("null", "The document can't be null.")]
     [TestCase("[]", "The document must be an object, not a list.")]
     [TestCase("""{"size":1.5}""", "'size' must be a whole number, not 1.5.")]
-    [TestCase("""{"size":"0X40"}""", "'size' has the text \"0X40\", which isn't a \"0x\" hex string.")]
+    [TestCase("""{"size":"0x4G"}""", "'size' has the text \"0x4G\", which isn't a \"0x\" hex string.")]
     [TestCase("""{"size":4294967296}""", "'size' must be between -2147483648 and 2147483647, not 4294967296.")]
     [TestCase("""{"size":true}""", "'size' must be a whole number or a \"0x\" hex string, not a boolean.")]
     [TestCase("""{"size":1,"level":"verbose"}""", "'level' must be one of trace, debug, information, debug-game, info, not \"verbose\".")]

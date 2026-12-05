@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added overloads of `OptionsReader.Read` and `OptionsSchemaExporter.Export` that take an `OptionsReaderSettings`.
 - Added `OptionsReaderSettings.AllowNullDocument`. When it's on, a `null` document reads as `null` for a reference type.
 - Added `OptionsReaderSettings.ChoiceNamingPolicy`, `AllowChoiceMemberNames` and `AllowChoiceNumbers` for the names and numbers an enum takes.
+- Added `HexNumber.TryParse` overloads that read a `ulong`.
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
@@ -25,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** Changed `[RequiredWhen]` and `[RequiredAnyOf]` to take the C# name of a member, such as `nameof(Kind)`, instead of its key.
 - **Breaking:** Renamed `RequiredAnyOfAttribute.Keys` to `Members`.
 - **Breaking:** Changed the reader to take the last value of a key that a document sets twice, as System.Text.Json does. `AllowDuplicateProperties = false` in the settings makes it an error.
+- **Breaking:** Changed `HexNumber.TryParse` so a call that passes `out var` doesn't compile, because of the `ulong` overloads. It has to write `out long` or `out ulong`.
 - Changed the reader to skip the checks of a value that a later source replaces.
 - Changed the reader to fill a populated section, dictionary or list with every value of a repeated key, also when only the declaring type is marked `[JsonObjectCreationHandling(Populate)]`.
 - Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` stay exact.
@@ -45,6 +47,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Changed the reader and the schema to take a dictionary key of every type System.Text.Json reads as a key, such as `double`, `Guid`, `DateTime` or a flags enum.
 - Changed the reader and the schema to take an integer key with leading zeros, such as `"007"`. A key of a signed type also takes a plus sign.
 - Changed the reader and the schema to take every spelling of an enum for an enum key, such as `"3"` or `"console, file"`.
+- Changed the reader, the schema and `HexNumber.TryParse` to take a hex string with an uppercase prefix, such as `"0X40"`.
+- Changed the reader to fail on every framework for a number that System.Text.Json on .NET Framework fails to read because of its exponent, such as `1e-2147483648` for a `double` or `1e-4294967296` for a `decimal`.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

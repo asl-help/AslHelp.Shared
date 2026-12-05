@@ -91,12 +91,13 @@ These are the rules a document follows:
 
 - Keys are the camel case names of the members, or the names `[JsonPropertyName]` gives them, and they match exactly. A key that isn't an option is an error at every depth.
 - A key such as `"output:kind"` sets `kind` in the section `output`.
-- An integer takes a whole JSON number or a `"0x"` hex string such as `"0x40"`.
+- An integer takes a whole JSON number or a `"0x"` hex string such as `"0x40"`. The prefix and the digits take either case.
+- A `double` or a `float` with an exponent past ±2147483647 is an error, such as `1e-2147483648`. `1.5e-3` counts as `15e-4`, because the exponent counts for the digits as 1 whole number. A `decimal` fails for an exponent above 2147483647 or below -4294967295 as written.
 - An enum takes the kebab case name of a member, such as `debug-game` for `DebugGame`, its C# name or an alias, in any ASCII letter case. It also takes a number, such as `3` or `"3"`, and names joined by commas, such as `"console, file"`.
 - A `[Flags]` enum also takes a list of names, such as `["console", "file"]`.
 - A dictionary key can have any type System.Text.Json reads as a key, such as `int`, `Guid` or `double`. An integer key also takes a `"0x"` hex string. An enum key takes what an enum takes.
 
-The XML docs of `OptionsReader`, `OptionsSource` and the attributes have the rest of the rules. `Choice.TryParse` reads an enum from text that doesn't come from a document, and `HexNumber.TryParse` reads a whole number or a `"0x"` hex string.
+The XML docs of `OptionsReader`, `OptionsSource` and the attributes have the rest of the rules. `Choice.TryParse` reads an enum from text that doesn't come from a document. `HexNumber.TryParse` reads a whole number or a `"0x"` hex string into a `long` or a `ulong`.
 
 ### Settings
 

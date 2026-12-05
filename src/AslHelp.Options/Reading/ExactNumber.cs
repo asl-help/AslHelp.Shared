@@ -13,8 +13,15 @@ namespace AslHelp.Options.Reading;
 /// </remarks>
 internal static class ExactNumber
 {
-    // An exponent this large is past every bound, so a larger one compares the same.
-    private const long ExponentLimit = 1_000_000_000_000;
+    /// <summary>
+    ///     The largest exponent a parser counts up to.
+    /// </summary>
+    /// <remarks>
+    ///     The limit is 1 past <see cref="uint.MaxValue"/>. A string can't have more than <see cref="int.MaxValue"/>
+    ///     fraction digits, so an exponent at the limit stays past every range a check uses, also after the count of
+    ///     fraction digits is taken off. A larger exponent returns the same result as the limit.
+    /// </remarks>
+    public const long ExponentLimit = (long)uint.MaxValue + 1;
 
     /// <summary>
     ///     Returns a negative number, zero or a positive number as <paramref name="left"/> is less than, equal to or
@@ -44,6 +51,38 @@ internal static class ExactNumber
         string right)
     {
         return CompareMagnitude(Parsed.From(left), Parsed.From(right));
+    }
+
+    /// <summary>
+    ///     Checks whether System.Text.Json reads a number text with its exponent as a <see cref="decimal"/> on every
+    ///     framework.
+    /// </summary>
+    /// <remarks>
+    ///     System.Text.Json on .NET Framework fails to read a decimal whose exponent, counted for its digits as 1 whole
+    ///     number, is above 2147483647, such as <c>0e2147483648</c>. It also fails when the exponent as written is below
+    ///     -4294967295, such as <c>1e-4294967296</c>, while it reads <c>1e-4294967295</c> as 0. System.Text.Json on .NET
+    ///     reads all 3. The reader fails for both on every framework because a document has to read the same everywhere.
+    /// </remarks>
+    public static bool ExponentFitsDecimal(string text)
+    {
+        var number = Parsed.From(text);
+        return number.WholeExponent <= int.MaxValue && number.WrittenExponent >= -uint.MaxValue;
+    }
+
+    /// <summary>
+    ///     Checks whether System.Text.Json reads a number text with its exponent as a <see cref="double"/> or a
+    ///     <see cref="float"/> on every framework.
+    /// </summary>
+    /// <remarks>
+    ///     The check counts the exponent for the digits as 1 whole number. The exponent of <c>1.5e-3</c> counts as -4
+    ///     that way, because it's <c>15e-4</c>. System.Text.Json on .NET Framework fails to read a double whose exponent
+    ///     counted that way is past ±2147483647, such as <c>0e2147483648</c> or <c>1e-2147483648</c>. System.Text.Json
+    ///     on .NET reads both. The reader fails for them on every framework because a document has to read the same
+    ///     everywhere.
+    /// </remarks>
+    public static bool ExponentFitsDouble(string text)
+    {
+        return Parsed.From(text).WholeExponent is >= -int.MaxValue and <= int.MaxValue;
     }
 
     /// <summary>
@@ -137,7 +176,9 @@ internal static class ExactNumber
             int first,
             int digitCount,
             long exponent,
-            int sign)
+            int sign,
+            long writtenExponent,
+            long wholeExponent)
         {
             _text = text;
             _integerStart = integerStart;
@@ -147,6 +188,8 @@ internal static class ExactNumber
             DigitCount = digitCount;
             Exponent = exponent;
             Sign = sign;
+            WholeExponent = wholeExponent;
+            WrittenExponent = writtenExponent;
         }
 
         /// <summary>
@@ -160,6 +203,16 @@ internal static class ExactNumber
         ///     -1, 0 or 1.
         /// </summary>
         public int Sign { get; }
+
+        /// <summary>
+        ///     The exponent of the number with its digits as 1 whole number, as written.
+        /// </summary>
+        public long WholeExponent { get; }
+
+        /// <summary>
+        ///     The exponent as written, such as -3 for <c>1.5e-3</c>.
+        /// </summary>
+        public long WrittenExponent { get; }
 
         public static Parsed From(string text)
         {
@@ -204,7 +257,8 @@ internal static class ExactNumber
                 exponent = isNegativeExponent ? -exponent : exponent;
             }
 
-            Parsed digits = new(text, integerStart, integerLength, fractionStart, 0, integerLength + fractionLength, 0, 0);
+            long wholeExponent = exponent - fractionLength;
+            Parsed digits = new(text, integerStart, integerLength, fractionStart, 0, integerLength + fractionLength, 0, 0, exponent, wholeExponent);
             int first = 0;
 
             while (first < digits.DigitCount && digits.RawDigitAt(first) == '0')
@@ -214,7 +268,7 @@ internal static class ExactNumber
 
             if (first == digits.DigitCount)
             {
-                return default;
+                return new(text, 0, 0, 0, 0, 0, 0, 0, exponent, wholeExponent);
             }
 
             int last = digits.DigitCount - 1;
@@ -232,7 +286,9 @@ internal static class ExactNumber
                 first,
                 last - first + 1,
                 integerLength - first + exponent,
-                isNegative ? -1 : 1);
+                isNegative ? -1 : 1,
+                exponent,
+                wholeExponent);
         }
 
         /// <summary>

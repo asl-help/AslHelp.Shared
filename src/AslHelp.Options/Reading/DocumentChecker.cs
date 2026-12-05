@@ -1010,12 +1010,13 @@ internal sealed class DocumentChecker
         {
             case IntegerContract integer:
             {
-                var status = entry.Key.StartsWith("0x", StringComparison.Ordinal) || entry.Key.StartsWith("-0x", StringComparison.Ordinal)
+                bool isHex = entry.Key.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                    || entry.Key.StartsWith("-0x", StringComparison.OrdinalIgnoreCase);
+                var status = isHex
                     ? WholeNumber.TryReadHex(entry.Key.AsSpan(), out var number)
                     : ReadDecimalKey(entry.Key, integer.IsSigned, out number);
 
-                if (status is WholeNumberStatus.Invalid or WholeNumberStatus.NotWhole
-                    || (number.IsNegative && !integer.IsSigned && entry.Key.Contains('x', StringComparison.Ordinal)))
+                if (status is WholeNumberStatus.Invalid or WholeNumberStatus.NotWhole || (number.IsNegative && !integer.IsSigned && isHex))
                 {
                     Report(OptionsError.InvalidKey(entryPath.ToString(), dictionaryPath.ToString(), entry.Key), entry.Place, PlaceToken.Key);
                     return null;
@@ -1178,6 +1179,12 @@ internal sealed class DocumentChecker
 
         string text = value.GetRawText();
 
+        if (!ExactNumber.ExponentFitsDouble(text))
+        {
+            Report(OptionsError.ExponentOutOfRange(path.ToString(), text), place, PlaceToken.Value);
+            return;
+        }
+
         // A double takes up to double.MaxValue exactly, so the schema can state the same limit. A float takes every
         // number that rounds to a finite float. System.Text.Json on .NET Framework reads a float as a double first,
         // and a double at the midpoint between float.MaxValue and 2^128 rounds to infinity, so the limit is that
@@ -1208,6 +1215,12 @@ internal sealed class DocumentChecker
         }
 
         string text = value.GetRawText();
+
+        if (!ExactNumber.ExponentFitsDecimal(text))
+        {
+            Report(OptionsError.ExponentOutOfRange(path.ToString(), text), place, PlaceToken.Value);
+            return;
+        }
 
         // Digits past the precision of decimal round, but a value past decimal.MaxValue doesn't fit, even when it
         // would round down to it.
