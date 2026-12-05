@@ -598,7 +598,7 @@ internal sealed class DocumentChecker
     private string Actual(JsonElement value)
     {
         return value.ValueKind == JsonValueKind.String && IsTextSource
-            ? $"\"{OptionsError.Cut(value.GetString()!)}\""
+            ? $"\"{OptionsError.Printable(value.GetString()!)}\""
             : JsonKinds.Name(value.ValueKind);
     }
 

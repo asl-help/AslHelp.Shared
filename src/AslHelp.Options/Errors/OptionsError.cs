@@ -8,9 +8,6 @@ namespace AslHelp.Options.Errors;
 /// </summary>
 public sealed record OptionsError : ResultError
 {
-    // A value in a message is cut at this many characters, so a long value doesn't flood the message.
-    private const int MaxValueLength = 40;
-
     private OptionsError(
         OptionsErrorKind kind,
         string path,
@@ -96,11 +93,11 @@ public sealed record OptionsError : ResultError
     /// <summary>
     ///     A key of a section isn't an option of it.
     /// </summary>
-    internal static OptionsError UnknownKey(string path, string shownPath, string sectionPath, string keys)
+    internal static OptionsError UnknownKey(string path, string sectionPath, string keys)
     {
         string message = keys.Length == 0
-            ? SR.FormatUnknownKeyNoOptions(Subject(shownPath), sectionPath)
-            : SR.FormatUnknownKey(Subject(shownPath), sectionPath, keys);
+            ? SR.FormatUnknownKeyNoOptions(Subject(path), sectionPath)
+            : SR.FormatUnknownKey(Subject(path), sectionPath, keys);
 
         return new(OptionsErrorKind.UnknownKey, path, message);
     }
@@ -108,11 +105,11 @@ public sealed record OptionsError : ResultError
     /// <summary>
     ///     A key of the document isn't an option of it.
     /// </summary>
-    internal static OptionsError UnknownRootKey(string path, string shownPath, string keys)
+    internal static OptionsError UnknownRootKey(string path, string keys)
     {
         string message = keys.Length == 0
-            ? SR.FormatUnknownRootKeyNoOptions(Subject(shownPath))
-            : SR.FormatUnknownRootKey(Subject(shownPath), keys);
+            ? SR.FormatUnknownRootKeyNoOptions(Subject(path))
+            : SR.FormatUnknownRootKey(Subject(path), keys);
 
         return new(OptionsErrorKind.UnknownKey, path, message);
     }
@@ -202,7 +199,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError ExponentOutOfRange(string path, string number)
     {
-        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatExponentOutOfRange(Subject(path), Cut(number)));
+        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatExponentOutOfRange(Subject(path), Printable(number)));
     }
 
     /// <summary>
@@ -210,7 +207,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError NotWhole(string path, string number)
     {
-        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatNotWhole(Subject(path), Cut(number)));
+        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatNotWhole(Subject(path), Printable(number)));
     }
 
     /// <summary>
@@ -218,7 +215,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError InvalidHex(string path, string text)
     {
-        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidHex(Subject(path), Cut(text)));
+        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidHex(Subject(path), Printable(text)));
     }
 
     /// <summary>
@@ -226,7 +223,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError InvalidWholeText(string path, string text)
     {
-        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidWholeText(Subject(path), Cut(text)));
+        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidWholeText(Subject(path), Printable(text)));
     }
 
     /// <summary>
@@ -234,7 +231,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError InvalidNumber(string path, string text)
     {
-        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidNumber(Subject(path), Cut(text)));
+        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidNumber(Subject(path), Printable(text)));
     }
 
     /// <summary>
@@ -242,7 +239,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError InvalidKey(string path, string dictionaryPath, string key)
     {
-        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidKey(Subject(dictionaryPath), Cut(key)));
+        return new(OptionsErrorKind.InvalidNumber, path, SR.FormatInvalidKey(Subject(dictionaryPath), Printable(key)));
     }
 
     /// <summary>
@@ -250,7 +247,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError InvalidKeyOfType(string path, string dictionaryPath, string key, string keyTypeName)
     {
-        return new(OptionsErrorKind.InvalidValue, path, SR.FormatInvalidKeyOfType(Subject(dictionaryPath), Cut(key), keyTypeName));
+        return new(OptionsErrorKind.InvalidValue, path, SR.FormatInvalidKeyOfType(Subject(dictionaryPath), Printable(key), keyTypeName));
     }
 
     /// <summary>
@@ -258,7 +255,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError OutOfRange(string path, string bounds, string number)
     {
-        return new(OptionsErrorKind.OutOfRange, path, SR.FormatOutOfRange(Subject(path), bounds, Cut(number)));
+        return new(OptionsErrorKind.OutOfRange, path, SR.FormatOutOfRange(Subject(path), bounds, Printable(number)));
     }
 
     /// <summary>
@@ -266,7 +263,7 @@ public sealed record OptionsError : ResultError
     /// </summary>
     internal static OptionsError UnknownChoice(string path, string names, string text)
     {
-        return new(OptionsErrorKind.UnknownChoice, path, SR.FormatUnknownChoice(Subject(path), names, Cut(text)));
+        return new(OptionsErrorKind.UnknownChoice, path, SR.FormatUnknownChoice(Subject(path), names, Printable(text)));
     }
 
     /// <summary>
@@ -320,25 +317,6 @@ public sealed record OptionsError : ResultError
     internal static string Subject(string path)
     {
         return path.Length == 0 ? SR.TheDocument : $"'{path}'";
-    }
-
-    // Escapes the control characters of a value and cuts it, so a message is one line that a log can take as it is.
-    internal static string Cut(string value)
-    {
-        return Shorten(Printable(value));
-    }
-
-    // Cuts a text that is longer than the limit, before the character the limit falls into, so a surrogate pair is
-    // never split.
-    internal static string Shorten(string text)
-    {
-        if (text.Length <= MaxValueLength)
-        {
-            return text;
-        }
-
-        int length = char.IsHighSurrogate(text[MaxValueLength - 1]) ? MaxValueLength - 1 : MaxValueLength;
-        return text[..length] + "…";
     }
 
     /// <summary>

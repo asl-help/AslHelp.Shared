@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Changed `[RequiredAnyOf]` to allow more than one on a type. An object has to set a member of each.
 - Changed `[RequiredAnyOf]` to take 1 member. Without members it doesn't require anything.
 - Changed `[RequiredAnyOf]` and `[RequiredWhen]` to count a member or a value listed twice once instead of throwing.
+- Changed the messages of the reader to show a long value or key whole instead of cutting it at 40 characters.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

@@ -154,14 +154,14 @@ public partial class OptionsReaderTests
         Assert.That(((OptionsErrors)Read<Widget>(json, "").UnwrapErr()).Errors[0].Message, Is.EqualTo(message));
     }
 
-    // A value in a message is cut at 40 characters, so a long value doesn't flood it.
+    // A message shows a long value whole.
     [Test]
-    public void LongValue_IsCut()
+    public void Message_LongValue_IsWhole()
     {
         string text = new('x', 200);
         string message = Read<Choices>($$"""{"level":"{{text}}"}""").UnwrapErr().Message;
 
-        Assert.That(message, Does.EndWith($"not \"{new string('x', 40)}…\"."));
+        Assert.That(message, Does.EndWith($"not \"{text}\"."));
     }
 
     // A pattern takes the characters a JSON Schema validator takes, which for \s and . are not those of .NET.
@@ -177,18 +177,9 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A cut never splits a surrogate pair, which would leave half a character in the message.
+    // A message shows a long key that isn't an option whole, as its path does.
     [Test]
-    public void LongValue_IsCutBeforeASurrogatePair()
-    {
-        string message = Read<Choices>($$"""{"level":"{{new string('x', 39)}}\ud83d\ude00zz"}""").UnwrapErr().Message;
-
-        Assert.That(message, Does.EndWith($"not \"{new string('x', 39)}…\"."));
-    }
-
-    // A long key that isn't an option is cut in the message too, while the path keeps it whole.
-    [Test]
-    public void LongUnknownKey_IsCutInTheMessage()
+    public void Message_LongUnknownKey_IsWhole()
     {
         string key = new('k', 300);
         var error = ((OptionsErrors)Read<Choices>($$"""{"{{key}}":1}""").UnwrapErr()).Errors.Single();
@@ -196,7 +187,7 @@ public partial class OptionsReaderTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(error.Path, Is.EqualTo(key));
-            Assert.That(error.Message, Does.StartWith($"'{new string('k', 40)}…' isn't an option."));
+            Assert.That(error.Message, Does.StartWith($"'{key}' isn't an option."));
         }
     }
 

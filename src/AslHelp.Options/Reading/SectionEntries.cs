@@ -306,12 +306,10 @@ internal sealed class SectionEntries(
     {
         if (!section.IsOpen)
         {
-            // The message shows a long key cut, as it does a long value.
             var keyPath = path.Append(name).ToString();
-            var shownPath = path.Append(OptionsError.Shorten(name)).ToString();
             var error = isRoot
-                ? OptionsError.UnknownRootKey(keyPath, shownPath, section.KeyList)
-                : OptionsError.UnknownKey(keyPath, shownPath, path.ToString(), section.KeyList);
+                ? OptionsError.UnknownRootKey(keyPath, section.KeyList)
+                : OptionsError.UnknownKey(keyPath, path.ToString(), section.KeyList);
 
             Fail(error, entry, PlaceToken.Key);
             return;
