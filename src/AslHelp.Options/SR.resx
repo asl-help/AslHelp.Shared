@@ -52,7 +52,7 @@
     <value>The key '{0}' enters '{1}' a second time. Spell the section out instead.</value>
   </data>
   <data name="ContractAbstractType" xml:space="preserve">
-    <value>{0}: {1} is an interface or an abstract type without a converter, so there's nothing to create.</value>
+    <value>{0}: {1} is an interface or an abstract type, which a read can't create.</value>
   </data>
   <data name="ContractAliasEmpty" xml:space="preserve">
     <value>{0}: an alias can't be empty or white space.</value>
@@ -91,13 +91,13 @@
     <value>{0}: the key can't be empty.</value>
   </data>
   <data name="ContractKeyWithColon" xml:space="preserve">
-    <value>{0}: the key '{1}' can't have a ':' in it, because colon keys are split there.</value>
+    <value>{0}: the key '{1}' can't contain ':', because keys are split there.</value>
   </data>
   <data name="ContractLengthsContradict" xml:space="preserve">
     <value>{0}: the length rules can't all be met.</value>
   </data>
   <data name="ContractLengthsInvalid" xml:space="preserve">
-    <value>{0}: the lengths of [{1}] can't be negative, and the minimum can't be above the maximum.</value>
+    <value>{0}: [{1}] needs lengths of 0 or more and a minimum at or below the maximum.</value>
   </data>
   <data name="ContractNumberHandling" xml:space="preserve">
     <value>{0}: only JsonNumberHandling.Strict is supported.</value>

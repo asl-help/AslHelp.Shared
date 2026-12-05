@@ -11,6 +11,12 @@
     <_PackageProps>$(MSBuildProjectDirectory)/$(MSBuildProjectName).Package.props</_PackageProps>
   </PropertyGroup>
 
+  <!-- Restores a run with -p:AnalyzerTestOnFloor=true into a folder of its own, so it leaves the restore of the default
+       compiler in place. The SDK reads this path before the project file. -->
+  <PropertyGroup Condition="'$(AnalyzerTestOnFloor)' == 'true'">
+    <MSBuildProjectExtensionsPath>$(ArtifactsPath)/obj/$(MSBuildProjectName)/floor/</MSBuildProjectExtensionsPath>
+  </PropertyGroup>
+
   <!-- Shared properties. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>

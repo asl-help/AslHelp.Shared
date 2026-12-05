@@ -117,6 +117,16 @@ public class OptionsReaderKeyTests
         }
     }
 
+    // An array key type throws on every framework, as the analyzer reports it.
+    [Test]
+    public void Read_ArrayKeys_Throws()
+    {
+        Assert.That(
+            () => OptionsReader.Read<KeyHolder<int[]>>("{}", "a.jsonc"),
+            Throws.InvalidOperationException.With.Message
+                .EqualTo("KeyHolder<int[]>.Value: System.Text.Json doesn't read dictionary keys of type int[]."));
+    }
+
     // A nullable key type throws on every framework.
     [Test]
     public void Read_NullableKeys_Throws()

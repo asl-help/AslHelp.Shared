@@ -1,7 +1,6 @@
 using AslHelp.Options.Numbers;
 using System;
 using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 
@@ -78,59 +77,6 @@ internal sealed class RangeRule : ValueRule
     {
         return (Minimum.IsInfinite || (ExactNumber.Compare(number, Minimum.Text) is var low && (MinimumIsExclusive ? low > 0 : low >= 0)))
             && (Maximum.IsInfinite || (ExactNumber.Compare(number, Maximum.Text) is var high && (MaximumIsExclusive ? high < 0 : high <= 0)));
-    }
-}
-
-/// <summary>
-///     1 bound of a <c>[Range]</c>, as decimal text and as a <see cref="double"/>.
-/// </summary>
-/// <param name="Text">
-///     The bound as decimal text, which the pass compares against and a message writes. It's exact for an integer or a
-///     <see cref="decimal"/>, the shortest text that reads back as the same <see cref="double"/> for a
-///     <see cref="double"/> (the same on every framework), and empty for an infinite bound.
-/// </param>
-/// <param name="Double">The bound as a <see cref="double"/>.</param>
-internal readonly record struct RangeBound(
-    string Text,
-    double Double)
-{
-    /// <summary>
-    ///     Whether the bound is an infinity, which leaves that side of the range open.
-    /// </summary>
-    public bool IsInfinite => double.IsInfinity(Double);
-
-    public static bool TryCreate(
-        object? value,
-        out RangeBound bound)
-    {
-        switch (value)
-        {
-            case int number:
-            {
-                bound = new(number.ToString(CultureInfo.InvariantCulture), number);
-                return true;
-            }
-            case double number when !double.IsNaN(number):
-            {
-                bound = new(double.IsInfinity(number) ? "" : ExactNumber.Text(number), number);
-                return true;
-            }
-            case string text when decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal exact):
-            {
-                bound = new(exact.ToString(CultureInfo.InvariantCulture), (double)exact);
-                return true;
-            }
-            case string text when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && !double.IsNaN(number):
-            {
-                bound = new(double.IsInfinity(number) ? "" : ExactNumber.Text(number), number);
-                return true;
-            }
-            default:
-            {
-                bound = default;
-                return false;
-            }
-        }
     }
 }
 

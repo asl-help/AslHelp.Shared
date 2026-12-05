@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AbstractType" xml:space="preserve">
+    <value>{0} is an interface or an abstract type, which a read can't create.</value>
+  </data>
+  <data name="AliasEmpty" xml:space="preserve">
+    <value>An alias can't be empty or white space.</value>
+  </data>
+  <data name="AliasNeedsMember" xml:space="preserve">
+    <value>The alias '{0}' needs to name the enum member it stands for, because it's placed on an option.</value>
+  </data>
+  <data name="AliasOfAnotherType" xml:space="preserve">
+    <value>The alias stands for '{0}', which isn't a value of {1}.</value>
+  </data>
+  <data name="AliasOnNonChoice" xml:space="preserve">
+    <value>[ChoiceAlias] needs an option of an enum type, or a list, set or dictionary of one.</value>
+  </data>
+  <data name="AliasTitle" xml:space="preserve">
+    <value>Choice alias is invalid</value>
+  </data>
+  <data name="ChoiceNameClash" xml:space="preserve">
+    <value>The name '{0}' clashes with '{1}', because names match in any letter case.</value>
+  </data>
+  <data name="ChoiceNameEmpty" xml:space="preserve">
+    <value>The name of {0} can't be empty or white space.</value>
+  </data>
+  <data name="ChoiceTitle" xml:space="preserve">
+    <value>Enum can't be read as a choice</value>
+  </data>
+  <data name="DictionaryKeyType" xml:space="preserve">
+    <value>System.Text.Json doesn't read dictionary keys of type {0}.</value>
+  </data>
+  <data name="EnumWithoutMembers" xml:space="preserve">
+    <value>{0} needs at least one member to be read as a choice.</value>
+  </data>
+  <data name="KeyEmpty" xml:space="preserve">
+    <value>The key can't be empty.</value>
+  </data>
+  <data name="KeyTitle" xml:space="preserve">
+    <value>Key is invalid</value>
+  </data>
+  <data name="KeyWithColon" xml:space="preserve">
+    <value>The key '{0}' can't contain ':', because keys are split there.</value>
+  </data>
+  <data name="LengthsContradict" xml:space="preserve">
+    <value>The length rules can't all be met.</value>
+  </data>
+  <data name="LengthsInvalid" xml:space="preserve">
+    <value>[{0}] needs lengths of 0 or more and a minimum at or below the maximum.</value>
+  </data>
+  <data name="LengthsTitle" xml:space="preserve">
+    <value>Length rules are invalid</value>
+  </data>
+  <data name="NumberHandling" xml:space="preserve">
+    <value>Only JsonNumberHandling.Strict is supported.</value>
+  </data>
+  <data name="PatternDialect" xml:space="preserve">
+    <value>The pattern '{0}' uses '{1}', which JavaScript reads differently.</value>
+  </data>
+  <data name="PatternEmpty" xml:space="preserve">
+    <value>The pattern of [RegularExpression] can't be empty.</value>
+  </data>
+  <data name="PatternInvalid" xml:space="preserve">
+    <value>'{0}' isn't a valid regular expression.</value>
+  </data>
+  <data name="PatternTitle" xml:space="preserve">
+    <value>Pattern is invalid</value>
+  </data>
+  <data name="PolymorphicType" xml:space="preserve">
+    <value>{0} is polymorphic, which options don't support.</value>
+  </data>
+  <data name="PopulatedArray" xml:space="preserve">
+    <value>Populate doesn't fit an array, because a document can't fill an array.</value>
+  </data>
+  <data name="RangeBoundsInvalid" xml:space="preserve">
+    <value>The bounds of [Range] have to be numbers.</value>
+  </data>
+  <data name="RangeMinimumAboveMaximum" xml:space="preserve">
+    <value>The minimum of [Range] is above its maximum.</value>
+  </data>
+  <data name="RangeTitle" xml:space="preserve">
+    <value>Range bounds are invalid</value>
+  </data>
+  <data name="RequiredAnyOfTitle" xml:space="preserve">
+    <value>RequiredAnyOf is invalid</value>
+  </data>
+  <data name="RequiredAnyOfUnknownMember" xml:space="preserve">
+    <value>[RequiredAnyOf] takes the C# names of options, but the type doesn't have '{0}'.</value>
+  </data>
+  <data name="RequiredAnyOfWithoutMembers" xml:space="preserve">
+    <value>[RequiredAnyOf] without a member doesn't require anything.</value>
+  </data>
+  <data name="RequiredWhenDefaultUnknown" xml:space="preserve">
+    <value>[RequiredWhen] can't read the default of '{0}', because the type has no parameterless constructor.</value>
+  </data>
+  <data name="RequiredWhenNoValues" xml:space="preserve">
+    <value>[RequiredWhen] needs at least one value.</value>
+  </data>
+  <data name="RequiredWhenSelf" xml:space="preserve">
+    <value>[RequiredWhen] can't name the option it's placed on.</value>
+  </data>
+  <data name="RequiredWhenSiblingType" xml:space="preserve">
+    <value>The sibling '{0}' that [RequiredWhen] names has to be a non-flags enum, a bool or a string.</value>
+  </data>
+  <data name="RequiredWhenTitle" xml:space="preserve">
+    <value>RequiredWhen is invalid</value>
+  </data>
+  <data name="RequiredWhenUnknownMember" xml:space="preserve">
+    <value>[RequiredWhen] takes the C# name of an option, but the type doesn't have '{0}'.</value>
+  </data>
+  <data name="RequiredWhenValueNotMember" xml:space="preserve">
+    <value>The value '{0}' of [RequiredWhen] isn't a member of {1}.</value>
+  </data>
+  <data name="RequiredWhenValueType" xml:space="preserve">
+    <value>The value '{0}' of [RequiredWhen] doesn't have the type of '{1}'.</value>
+  </data>
+  <data name="RuleDoesNotFit" xml:space="preserve">
+    <value>[{0}] doesn't fit an option of type {1}.</value>
+  </data>
+  <data name="RuleFitTitle" xml:space="preserve">
+    <value>Validation attribute doesn't fit the option</value>
+  </data>
+  <data name="RuleOnConvertedType" xml:space="preserve">
+    <value>[{0}] doesn't fit an option of type {1} because a converter reads that type.</value>
+  </data>
+  <data name="TupleType" xml:space="preserve">
+    <value>{0} is a tuple, which has no options. Declare a type with properties instead.</value>
+  </data>
+  <data name="TypeTitle" xml:space="preserve">
+    <value>Type can't be read as options</value>
+  </data>
+  <data name="UnsupportedType" xml:space="preserve">
+    <value>{0} can't be read from an options document.</value>
+  </data>
+</root>

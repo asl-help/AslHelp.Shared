@@ -14,7 +14,7 @@ dotnet add package AslHelp.Options
 
 ### Options
 
-An options type is a plain class, record or struct. `OptionsReader.Read` reads a JSONC document into it and returns a `Result<T>`. Every type the options type reaches is read by the same rules, so there's nothing to mark:
+An options type is a plain class, record or struct. `OptionsReader.Read` reads a JSONC document into it and returns a `Result<T>`. Every type the options type reaches is read by the same rules:
 
 ```cs
 public sealed class Settings
@@ -85,7 +85,7 @@ settings.jsonc(5,3): 'outptu' isn't an option. Options: level, size, output, tar
 settings.jsonc(1,1): 'size' is required.
 ```
 
-Each `OptionsError` also has its `Kind`, its `Path` (such as `targets[0].hash`), its `Origin`, `Line` and `Column`. A read only throws for an invalid argument or an options type that's declared wrong, such as a `[Range]` on a string.
+Each `OptionsError` also has its `Kind`, its `Path` (such as `targets[0].hash`), its `Origin`, `Line` and `Column`. A read throws only for an invalid argument or an options type that's declared wrong, such as a `[Range]` on a string. The [analyzer](#analyzer) warns about such a type when you build.
 
 These are the rules a document follows:
 
@@ -204,6 +204,66 @@ JSON Schema doesn't say what happens when an object sets a key twice. The reader
 A key can have a letter outside ASCII. A reader on .NET can disagree about such a key with a schema exported on .NET Framework, and the other way around, because the 2 frameworks don't match the upper and lower case forms of some of those letters the same way.
 
 </details>
+
+### Analyzer
+
+```cs
+using AslHelp.Options;
+using System.ComponentModel.DataAnnotations;
+
+[Options]
+public sealed class Settings
+{
+    [Range(1, 10)]
+    public string? Name { get; set; }
+}
+```
+
+```
+Settings.cs(7,6): warning ASLOPT001: [Range] doesn't fit an option of type string.
+```
+
+The package comes with an analyzer that checks each type marked `[Options]`. Mark a section type too to have its options checked.
+
+#### ASLOPT001
+
+`[Range]`, `[StringLength]`, `[MinLength]`, `[MaxLength]` or `[RegularExpression]` on an option of a type it doesn't fit.
+
+#### ASLOPT002
+
+A negative length, a minimum length above the maximum, or length rules that can't all be met.
+
+#### ASLOPT003
+
+`[Range]` bounds that aren't numbers, or a minimum above the maximum.
+
+#### ASLOPT004
+
+A pattern that is empty, isn't valid or uses a construct that JavaScript reads differently.
+
+#### ASLOPT005
+
+A `[JsonPropertyName]` that is empty or contains `:`.
+
+#### ASLOPT006
+
+A `[ChoiceAlias]` that is empty, stands for a value of another enum, or is on an option without an enum or without the member it stands for.
+
+#### ASLOPT007
+
+An enum without members, an empty `[JsonStringEnumMemberName]`, or 2 names or aliases that match in any letter case.
+
+#### ASLOPT008
+
+A `[RequiredWhen]` that points at itself, an unknown member or a sibling of the wrong type, or lists a wrong value or none.
+
+#### ASLOPT009
+
+A `[RequiredAnyOf]` without members, or with a member the type doesn't have.
+
+#### ASLOPT010
+
+A tuple, a polymorphic, interface or abstract type, a type that a read doesn't take such as `DateOnly`, a `[JsonNumberHandling]` other than `Strict`, Populate on an array, or a key of `object`, an array or `Nullable<T>`.
 
 ## License
 

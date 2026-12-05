@@ -69,14 +69,7 @@ internal static class MemberRules
 
             var rule = RangeRule.Create(range) ?? throw ContractRefusal.Create(SR.FormatContractRangeBoundsInvalid(label));
 
-            // An infinite minimum above every number, or maximum below every number, admits nothing either.
-            bool isUpsideDown = rule.Minimum.IsInfinite || rule.Maximum.IsInfinite
-                ? rule.Minimum.Double > rule.Maximum.Double
-                    || double.IsPositiveInfinity(rule.Minimum.Double)
-                    || double.IsNegativeInfinity(rule.Maximum.Double)
-                : ExactNumber.Compare(rule.Minimum.Text, rule.Maximum.Text) > 0;
-
-            if (isUpsideDown)
+            if (RangeBound.IsUpsideDown(rule.Minimum, rule.Maximum))
             {
                 throw ContractRefusal.Create(SR.FormatContractRangeMinimumAboveMaximum(label));
             }

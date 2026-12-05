@@ -296,7 +296,7 @@ public class OptionsContractTests
     [Test]
     public void MemberKeyWithColon_Throws()
     {
-        AssertThrows<ColonKey>("ColonKey.Value: the key 'a:b' can't have a ':' in it");
+        AssertThrows<ColonKey>("ColonKey.Value: the key 'a:b' can't contain ':'");
     }
 
     // A getter-only member that returns null has no object for the document to fill.
@@ -342,7 +342,7 @@ public class OptionsContractTests
     [Test]
     public void StringLength_MinAboveMax_Throws()
     {
-        AssertThrows<LengthUpsideDown>("LengthUpsideDown.Text: the lengths of [StringLength]");
+        AssertThrows<LengthUpsideDown>("LengthUpsideDown.Text: [StringLength] needs lengths of 0 or more");
     }
 
     // The sibling has to exist.

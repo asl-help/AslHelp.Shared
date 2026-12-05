@@ -8,10 +8,12 @@ default:
 build:
     dotnet build
 
-# Run every test, then the options tests again against the netstandard2.0 asset of AslHelp.Options.
+# Run every test, then the options tests against the netstandard2.0 asset of AslHelp.Options and the analyzer tests on the
+# compiler the analyzer builds against.
 test:
     dotnet test
     dotnet test test/AslHelp.Options.Tests/AslHelp.Options.Tests.csproj --framework net11.0 -p:OptionsAsset=netstandard2.0
+    dotnet test test/AslHelp.Options.Analyzers.Tests/AslHelp.Options.Analyzers.Tests.csproj -p:AnalyzerTestOnFloor=true
 
 # Format every file in place.
 format:
@@ -27,3 +29,4 @@ check: encoding
     dotnet build --no-incremental
     dotnet test --no-build
     dotnet test test/AslHelp.Options.Tests/AslHelp.Options.Tests.csproj --framework net11.0 -p:OptionsAsset=netstandard2.0
+    dotnet test test/AslHelp.Options.Analyzers.Tests/AslHelp.Options.Analyzers.Tests.csproj -p:AnalyzerTestOnFloor=true

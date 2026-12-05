@@ -76,6 +76,7 @@ internal enum Owned
     SecondOwned,
 }
 
+[Options]
 internal sealed class Scalars
 {
     public sbyte I8 { get; set; }
@@ -118,6 +119,7 @@ internal sealed class Scalars
 }
 
 [Description("A widget.")]
+[Options]
 internal sealed class Widget
 {
     [Description("The lowest level to log.")]

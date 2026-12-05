@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added `OptionsError.Create` for an error that a read places later or an error at a given place.
 - Added `OptionsErrors.Create` for the error of a read from a list of 1 or more problems.
 - Added an `OptionsReader.Read` overload that takes a check of the bound value and returns the errors from the check with the origin, line and column of the value at their path.
+- Added `OptionsAttribute`, which marks an options type for the analyzer.
+- Added an analyzer to the AslHelp.Options package. It warns about a type marked `[Options]` that a read throws for (`ASLOPT001` to `ASLOPT010`).
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.

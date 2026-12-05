@@ -37,3 +37,5 @@ updates:
       - dependency-name: System.Text.Json
       # Keeps JsonSchema.Net at 8.0.5, the last version under the MIT license. Later versions add a maintenance fee.
       - dependency-name: JsonSchema.Net
+      # Keeps Microsoft.CodeAnalysis.CSharp at 4.14.0, because a compiler only loads an analyzer built against its own version or an older version.
+      - dependency-name: Microsoft.CodeAnalysis.CSharp
