@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added `OptionsReaderSettings.AllowNullDocument`. When it's on, a `null` document reads as `null` for a reference type.
 - Added `OptionsReaderSettings.ChoiceNamingPolicy`, `AllowChoiceMemberNames` and `AllowChoiceNumbers` for the names and numbers an enum takes.
 - Added `HexNumber.TryParse` overloads that read a `ulong`.
+- Added checks of a bound object through `IValidatableObject` and the validation attributes on its class. A result with a member name is reported at the key of that member.
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
@@ -52,6 +53,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Changed the reader, the schema and `HexNumber.TryParse` to take a hex string with an uppercase prefix, such as `"0X40"`.
 - Changed the reader to fail on every framework for a number that System.Text.Json on .NET Framework fails to read because of its exponent, such as `1e-2147483648` for a `double` or `1e-4294967296` for a `decimal`.
 - Changed `OptionsSource.Text` to take `true` or `false` in any ASCII letter case for a `bool`, such as `True`.
+- Changed the reader to run a validation attribute that it doesn't check itself, such as `[EmailAddress]`, on a `null` value too.
+- Changed `[RequiredAnyOf]` to allow more than one on a type. An object has to set a member of each.
+- Changed `[RequiredAnyOf]` to take 1 member. Without members it doesn't require anything.
+- Changed `[RequiredAnyOf]` and `[RequiredWhen]` to count a member or a value listed twice once instead of throwing.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

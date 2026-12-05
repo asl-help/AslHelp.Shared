@@ -31,7 +31,8 @@ namespace AslHelp.Options;
 ///         or its <see cref="System.ComponentModel.DataAnnotations.RangeAttribute"/>, an integer dictionary key or the
 ///         number of an enum key past the range of its type, a pointer-sized integer past the range of a 32-bit process,
 ///         a date, a URI or another value System.Text.Json reads itself that has the right form and still isn't valid,
-///         such as the time span <c>25:00:00</c>, a value that fails in a converter or another validation attribute, a regular
+///         such as the time span <c>25:00:00</c>, a value that fails in a converter, in another validation attribute or in
+///         <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/>, a regular
 ///         expression that JavaScript reads differently from .NET, a number that a validator compares with less precision
 ///         than the reader does, a dictionary key that System.Text.Json fails to read when its type doesn't have a
 ///         pattern, such as the key <c>x</c> of a <see cref="double"/> dictionary, a key that ends in a line feed,
@@ -1008,9 +1009,9 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
             rules.Add(new JsonObject { ["if"] = condition, ["then"] = Presence(prefix + member.Key, member, notNull: true, entered) });
         }
 
-        if (section.AnyOf.Count > 0)
+        foreach (var group in section.AnyOfGroups)
         {
-            JsonArray anyOf = [.. section.AnyOf.Select(member => (JsonNode)Presence(prefix + member.Key, member, notNull: true, entered))];
+            JsonArray anyOf = [.. group.Select(member => (JsonNode)Presence(prefix + member.Key, member, notNull: true, entered))];
             rules.Add(new JsonObject { ["anyOf"] = anyOf });
         }
 

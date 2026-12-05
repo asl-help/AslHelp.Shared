@@ -9,10 +9,11 @@ namespace AslHelp.Options;
 /// <param name="members">The C# names of the options, such as <c>nameof(Hash)</c> and <c>nameof(MemorySize)</c>.</param>
 /// <remarks>
 ///     An option only counts as set when it's present and not <see langword="null"/>. The rule applies to every object
-///     of the type, also for the items of a list and the values of a dictionary. It needs at least 2 options. Each one
-///     has to be a member of the type. An error of a document prints the keys of the options in that document.
+///     of the type, also for the items of a list and the values of a dictionary. Each option has to be a member of the
+///     type. A type can have several of the attributes. An object then has to set an option of each. An error of a
+///     document prints the keys of the options in that document.
 /// </remarks>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = false, Inherited = true)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct, AllowMultiple = true, Inherited = true)]
 public sealed class RequiredAnyOfAttribute(
     params string[] members) : Attribute
 {

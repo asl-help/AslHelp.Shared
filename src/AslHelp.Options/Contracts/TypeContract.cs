@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -67,13 +68,8 @@ internal sealed class ObjectContract : TypeContract
     }
 
     /// <summary>
-    ///     The members that a document has to set at least one of, from <see cref="RequiredAnyOfAttribute"/>.
-    /// </summary>
-    public IReadOnlyList<MemberContract> AnyOf { get; private set; } = [];
-
-    /// <summary>
-    ///     The groups of members that a document has to set at least one of: one per type, since the root of several
-    ///     types has the groups of each.
+    ///     The groups of members that a document has to set at least one of: one per <see cref="RequiredAnyOfAttribute"/>
+    ///     of the type, or of each type for the root of several types.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<MemberContract>> AnyOfGroups { get; private set; } = [];
 
@@ -83,6 +79,17 @@ internal sealed class ObjectContract : TypeContract
     ///     Whether an unknown key is no error: it goes into the extension data or is dropped.
     /// </summary>
     public bool IsOpen => KeepsUnknownKeys || DropsUnknownKeys;
+
+    /// <summary>
+    ///     Whether the type implements <see cref="IValidatableObject"/>.
+    /// </summary>
+    public bool IsValidatable { get; private set; }
+
+    /// <summary>
+    ///     Whether a bound value of the type has rules to run: the attributes on the class or
+    ///     <see cref="IValidatableObject.Validate"/>.
+    /// </summary>
+    public bool IsValidated => IsValidatable || ValidationAttributes.Count > 0;
 
     /// <summary>
     ///     Whether an unknown key goes into the <c>[JsonExtensionData]</c> member.
@@ -111,6 +118,11 @@ internal sealed class ObjectContract : TypeContract
     public JsonTypeInfo? TypeInfo { get; }
 
     /// <summary>
+    ///     The validation attributes on the class, which run on a bound value of the type.
+    /// </summary>
+    public IReadOnlyList<ValidationAttribute> ValidationAttributes { get; private set; } = [];
+
+    /// <summary>
     ///     Returns the root object of several types, which has the members and the rules of each. It drops an unknown key
     ///     only when every type drops it.
     /// </summary>
@@ -121,11 +133,12 @@ internal sealed class ObjectContract : TypeContract
         ObjectContract combined = new(typeof(object), typeInfo: null, keyComparer);
         combined.Complete(
             [.. parts.SelectMany(static part => part.Members)],
-            [],
+            [.. parts.SelectMany(static part => part.AnyOfGroups)],
+            validationAttributes: [],
+            isValidatable: false,
             description: null,
             keepsUnknownKeys: false,
             dropsUnknownKeys: parts.All(static part => part.DropsUnknownKeys));
-        combined.AnyOfGroups = [.. parts.SelectMany(static part => part.AnyOfGroups)];
 
         return combined;
     }
@@ -137,17 +150,66 @@ internal sealed class ObjectContract : TypeContract
         return _membersByKey.TryGetValue(key, out member!);
     }
 
+    /// <summary>
+    ///     Runs the validation attributes on the class, then <see cref="IValidatableObject.Validate"/>, on a bound
+    ///     value of the type and returns the results that fail.
+    /// </summary>
+    /// <param name="value">The bound value.</param>
+    /// <param name="displayName">The subject of the messages, such as <c>'output'</c>.</param>
+    public List<ValidationResult> Validate(
+        object value,
+        string displayName)
+    {
+        ValidationContext context = new(value) { DisplayName = displayName };
+        List<ValidationResult> failures = [];
+
+        foreach (var attribute in ValidationAttributes)
+        {
+            if (attribute.GetValidationResult(value, context) is { } result)
+            {
+                failures.Add(result);
+            }
+        }
+
+        if (value is IValidatableObject validatable)
+        {
+            failures.AddRange(validatable.Validate(context).Where(static result => result is not null));
+        }
+
+        return failures;
+    }
+
+    /// <summary>
+    ///     Returns the first member that a result of <see cref="Validate"/> points at by its C# name, or
+    ///     <see langword="null"/> when the result doesn't point at a member of the type.
+    /// </summary>
+    public MemberContract? FindMember(ValidationResult result)
+    {
+        foreach (string? name in result.MemberNames)
+        {
+            if (Members.FirstOrDefault(member => member.MemberName == name) is { } member)
+            {
+                return member;
+            }
+        }
+
+        return null;
+    }
+
     // Fills the contract after its members were built, which may have needed this contract for a recursive type.
     internal void Complete(
         IReadOnlyList<MemberContract> members,
-        IReadOnlyList<MemberContract> anyOf,
+        IReadOnlyList<IReadOnlyList<MemberContract>> anyOfGroups,
+        IReadOnlyList<ValidationAttribute> validationAttributes,
+        bool isValidatable,
         string? description,
         bool keepsUnknownKeys,
         bool dropsUnknownKeys)
     {
         Members = members;
-        AnyOf = anyOf;
-        AnyOfGroups = anyOf.Count > 0 ? [anyOf] : [];
+        AnyOfGroups = anyOfGroups;
+        ValidationAttributes = validationAttributes;
+        IsValidatable = isValidatable;
         Description = description;
         KeepsUnknownKeys = keepsUnknownKeys;
         DropsUnknownKeys = dropsUnknownKeys;

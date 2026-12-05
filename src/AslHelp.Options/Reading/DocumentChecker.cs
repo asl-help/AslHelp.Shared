@@ -221,7 +221,8 @@ internal sealed class DocumentChecker
 
     // Checks the values of one place from every source. A section or a dictionary merges the values after the last
     // null. A populated list adds the values of the last source. Anything else takes the last value. A later value of
-    // the same source replaces an earlier one, as a later source does.
+    // the same source replaces an earlier value, as a later source does. A populated section is filled into the start
+    // object, when there is one.
     private void CheckSlot(
         List<Entry> values,
         TypeContract type,
@@ -230,7 +231,8 @@ internal sealed class DocumentChecker
         MemberContract? member,
         OptionsPath path,
         int depth,
-        bool isRoot = false)
+        bool isRoot = false,
+        object? start = null)
     {
         if (values.Count > 1)
         {
@@ -240,6 +242,7 @@ internal sealed class DocumentChecker
             // then fills a new object.
             if (clears)
             {
+                start = null;
                 _writer.WriteNullValue();
                 _writer.WritePropertyName(member!.Key);
             }
@@ -263,7 +266,7 @@ internal sealed class DocumentChecker
 
         if (member is not { AttributeRules.Count: > 0 })
         {
-            CheckMerged(values, type, rules, path, depth, isRoot);
+            CheckMerged(values, type, rules, path, depth, isRoot, start);
             return;
         }
 
@@ -271,7 +274,7 @@ internal sealed class DocumentChecker
         var merged = values;
         var token = last.IsColon ? PlaceToken.Key : PlaceToken.Value;
 
-        CheckWithAttributes(member, path, last.Source, last.Place, token, isNull: false, () => CheckMerged(merged, type, rules, path, depth, isRoot));
+        CheckWithAttributes(member, path, last.Source, last.Place, token, () => CheckMerged(merged, type, rules, path, depth, isRoot, start));
     }
 
     // Returns the values that make up the result of a place and checks each value that a later value of its own source
@@ -380,7 +383,8 @@ internal sealed class DocumentChecker
         ValueRules rules,
         OptionsPath path,
         int depth,
-        bool isRoot)
+        bool isRoot,
+        object? start = null)
     {
         List<Entry> entries = [];
         Anchor? anchor = null;
@@ -421,7 +425,7 @@ internal sealed class DocumentChecker
         {
             case ObjectContract section:
             {
-                CheckSection(entries, section, path, at, depth + 1, isRoot);
+                CheckSection(entries, section, path, at, depth + 1, isRoot, start);
                 break;
             }
             case DictionaryContract dictionary:
@@ -645,11 +649,39 @@ internal sealed class DocumentChecker
         OptionsPath path,
         Anchor anchor,
         int depth,
-        bool isRoot)
+        bool isRoot,
+        object? start)
     {
         var grouping = new SectionEntries(section, path, isRoot, _allowsDuplicateKeys);
         grouping.Add(entries);
 
+        // The rules of a bound section only run on a complete section, which a value that another source replaces
+        // isn't.
+        if (!section.IsValidated || !_checksPresence)
+        {
+            WriteSection(section, grouping, path, depth);
+            CheckObjectRules(section, grouping, path, anchor);
+            return;
+        }
+
+        int errorCount = _errors.Count;
+        byte[] normalized = WriteToBuffer(() => WriteSection(section, grouping, path, depth));
+        CheckObjectRules(section, grouping, path, anchor);
+
+        if (_errors.Count == errorCount)
+        {
+            RunObjectRules(normalized, section, grouping, path, anchor, start);
+        }
+
+        _writer.WriteRawValue(normalized, skipInputValidation: true);
+    }
+
+    private void WriteSection(
+        ObjectContract section,
+        SectionEntries grouping,
+        OptionsPath path,
+        int depth)
+    {
         _writer.WriteStartObject();
 
         foreach (var item in grouping.Items)
@@ -658,7 +690,7 @@ internal sealed class DocumentChecker
             {
                 case MemberGroup group:
                 {
-                    CheckGroup(group, path.Append(group.Member.Key), depth);
+                    CheckGroup(group, section, path.Append(group.Member.Key), depth);
                     break;
                 }
                 case OpenKey open:
@@ -675,8 +707,63 @@ internal sealed class DocumentChecker
         }
 
         _writer.WriteEndObject();
+    }
 
-        CheckObjectRules(section, grouping, path, anchor);
+    // Binds the section and runs the attributes on its class and IValidatableObject.Validate. A result that points at
+    // a member is reported at the value of that member.
+    private void RunObjectRules(
+        byte[] normalized,
+        ObjectContract section,
+        SectionEntries grouping,
+        OptionsPath path,
+        Anchor anchor,
+        object? start)
+    {
+        object bound = start is null
+            ? JsonSerializer.Deserialize(normalized, _settings.BindOptions.GetTypeInfo(section.Type))!
+            : Fill(normalized, section, start);
+
+        foreach (var result in section.Validate(bound, OptionsError.Subject(path.ToString())))
+        {
+            if (section.FindMember(result) is not { } member)
+            {
+                ReportAbsent(OptionsError.InvalidValue(path.ToString(), result.ErrorMessage), anchor);
+            }
+            else if (grouping.DirectOf(member) is { } entry)
+            {
+                Report(OptionsError.InvalidValue(path.Append(member.Key).ToString(), result.ErrorMessage), entry.Source, entry.Place, PlaceToken.Value);
+            }
+            else
+            {
+                ReportAbsent(OptionsError.InvalidValue(path.Append(member.Key).ToString(), result.ErrorMessage), anchor);
+            }
+        }
+    }
+
+    // Fills the start object of a populated section, as the bind does. System.Text.Json doesn't have a public method
+    // that fills an existing object, so a JsonTypeInfo of its own returns that object from JsonTypeInfo.CreateObject.
+    // The resolver creates a new JsonTypeInfo on each call, which the cache of the options doesn't share.
+    private object Fill(
+        byte[] normalized,
+        ObjectContract section,
+        object start)
+    {
+        var typeInfo = _settings.BindOptions.TypeInfoResolver!.GetTypeInfo(section.Type, _settings.BindOptions)!;
+        typeInfo.CreateObject = () => start;
+
+        return JsonSerializer.Deserialize(normalized, typeInfo)!;
+    }
+
+    // Returns the object that the getter of a populated member returns on a new owner. System.Text.Json fills that
+    // object instead of a new object. The root of several types doesn't have a JsonTypeInfo of its own. There the type
+    // that declares the member creates the owner.
+    private object? StartOf(
+        MemberContract member,
+        ObjectContract owner)
+    {
+        var ownerTypeInfo = owner.TypeInfo ?? _settings.BindOptions.GetTypeInfo(member.Property.DeclaringType);
+
+        return ownerTypeInfo.CreateObject?.Invoke() is { } instance ? member.Property.Get?.Invoke(instance) : null;
     }
 
     // An unknown key of an open object takes any value, which goes into the extension data unless it's dropped. The
@@ -710,6 +797,7 @@ internal sealed class DocumentChecker
 
     private void CheckGroup(
         MemberGroup group,
+        ObjectContract owner,
         OptionsPath memberPath,
         int depth)
     {
@@ -732,9 +820,16 @@ internal sealed class DocumentChecker
             return;
         }
 
+        // Only the rules of a bound section need the start object, because the check of a value doesn't depend on it.
+        object? start = member.Type is ObjectContract { IsValidated: true }
+            && member.Property.ObjectCreationHandling == JsonObjectCreationHandling.Populate
+                ? StartOf(member, owner)
+                : null;
+
         _writer.WritePropertyName(member.Key);
-        CheckSlot(values, member.Type, member.IsNullable, ValueRules.Of(member), member, memberPath, depth);
+        CheckSlot(values, member.Type, member.IsNullable, ValueRules.Of(member), member, memberPath, depth, start: start);
     }
+
     private void CheckMemberValue(
         JsonElement value,
         SourcePlace place,
@@ -762,35 +857,23 @@ internal sealed class DocumentChecker
             _source,
             place,
             PlaceToken.Value,
-            value.ValueKind == JsonValueKind.Null,
             () => CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth));
     }
 
-    // The other validation attributes run on the bound value, so the member's value is checked and written on its
-    // own first, then bound by STJ and handed to each attribute, when the check found no error.
+    // The other validation attributes run on the bound value, also on null, so the member's value is checked and
+    // written on its own first, then bound by STJ and handed to each attribute, when the check didn't find an error.
     private void CheckWithAttributes(
         MemberContract member,
         OptionsPath path,
         int source,
         SourcePlace place,
         PlaceToken token,
-        bool isNull,
         Action check)
     {
-        using MemoryStream buffer = new();
         int errorCount = _errors.Count;
-        var writer = _writer;
+        byte[] normalized = WriteToBuffer(check);
 
-        using (Utf8JsonWriter memberWriter = new(buffer, new JsonWriterOptions { SkipValidation = true }))
-        {
-            _writer = memberWriter;
-            check();
-            _writer = writer;
-        }
-
-        byte[] normalized = buffer.ToArray();
-
-        if (_errors.Count == errorCount && !isNull)
+        if (_errors.Count == errorCount)
         {
             _source = source;
             RunAttributes(normalized, member, path, place, token);
@@ -801,6 +884,22 @@ internal sealed class DocumentChecker
         {
             _writer.WriteRawValue(normalized, skipInputValidation: true);
         }
+    }
+
+    // Runs the write into a buffer instead of the document and returns what it wrote.
+    private byte[] WriteToBuffer(Action write)
+    {
+        using MemoryStream buffer = new();
+        var writer = _writer;
+
+        using (Utf8JsonWriter bufferWriter = new(buffer, new JsonWriterOptions { SkipValidation = true }))
+        {
+            _writer = bufferWriter;
+            write();
+            _writer = writer;
+        }
+
+        return buffer.ToArray();
     }
 
     private void RunAttributes(

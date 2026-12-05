@@ -144,12 +144,6 @@
   <data name="ContractRefusedBySerializer" xml:space="preserve">
     <value>{0}: System.Text.Json can't read the type. {1}</value>
   </data>
-  <data name="ContractRequiredAnyOfRepeated" xml:space="preserve">
-    <value>{0}: [RequiredAnyOf] lists '{1}' more than once.</value>
-  </data>
-  <data name="ContractRequiredAnyOfTooFew" xml:space="preserve">
-    <value>{0}: [RequiredAnyOf] needs at least 2 members.</value>
-  </data>
   <data name="ContractRequiredAnyOfUnknownMember" xml:space="preserve">
     <value>{0}: [RequiredAnyOf] takes the C# names of options, but the type doesn't have '{1}'.</value>
   </data>
@@ -158,9 +152,6 @@
   </data>
   <data name="ContractRequiredWhenNoValues" xml:space="preserve">
     <value>{0}: [RequiredWhen] needs at least one value.</value>
-  </data>
-  <data name="ContractRequiredWhenRepeated" xml:space="preserve">
-    <value>{0}: [RequiredWhen] lists '{1}' more than once.</value>
   </data>
   <data name="ContractRequiredWhenSelf" xml:space="preserve">
     <value>{0}: [RequiredWhen] can't name the option it's placed on.</value>

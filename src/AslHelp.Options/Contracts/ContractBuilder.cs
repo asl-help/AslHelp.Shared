@@ -386,7 +386,9 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         contract.Complete(
             members,
-            CreateAnyOf(type, members),
+            CreateAnyOfGroups(type, members),
+            [.. type.GetCustomAttributes<ValidationAttribute>(inherit: true)],
+            typeof(IValidatableObject).IsAssignableFrom(type),
             type.GetCustomAttribute<DescriptionAttribute>()?.Description,
             keepsUnknownKeys,
             dropsUnknownKeys: !keepsUnknownKeys && handling == JsonUnmappedMemberHandling.Skip);
@@ -776,6 +778,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
 
         List<object> values = [];
+        List<string> texts = [];
 
         foreach (object? listed in attribute.Values)
         {
@@ -787,18 +790,16 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
                 throw Refuse(SR.FormatContractRequiredWhenValueNotMember(label, listed!, TypeNames.Display(choice.Type)));
             }
 
-            if (values.Contains(normalized))
+            if (!values.Contains(normalized))
             {
-                throw Refuse(SR.FormatContractRequiredWhenRepeated(label, listed!));
+                values.Add(normalized);
+                texts.Add(DisplayValue(decider, listed!));
             }
-
-            values.Add(normalized);
         }
 
         object? defaultValue = DefaultOf(decider, instance) is { } value ? Normalize(decider, value) : null;
-        string texts = string.Join(" or ", attribute.Values.Select(value => DisplayValue(decider, value)));
 
-        return new(decider, values, defaultValue is not null && values.Contains(defaultValue), texts);
+        return new(decider, values, defaultValue is not null && values.Contains(defaultValue), string.Join(" or ", texts));
     }
 
     // Returns the value in the form the pass compares, or null when it doesn't have the decider's type.
@@ -841,37 +842,34 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         return member.Property.PropertyType.IsValueType ? Activator.CreateInstance(member.Property.PropertyType) : null;
     }
 
-    private static MemberContract[] CreateAnyOf(
+    // Returns 1 group per [RequiredAnyOf]. A group without members is left out, because it doesn't require anything.
+    private static List<IReadOnlyList<MemberContract>> CreateAnyOfGroups(
         Type type,
         List<MemberContract> members)
     {
-        if (type.GetCustomAttribute<RequiredAnyOfAttribute>(inherit: true) is not { } attribute)
+        List<IReadOnlyList<MemberContract>> groups = [];
+
+        foreach (var attribute in type.GetCustomAttributes<RequiredAnyOfAttribute>(inherit: true))
         {
-            return [];
-        }
+            List<MemberContract> group = [];
 
-        string label = TypeNames.Display(type);
-
-        if (attribute.Members.Count < 2)
-        {
-            throw Refuse(SR.FormatContractRequiredAnyOfTooFew(label));
-        }
-
-        List<MemberContract> anyOf = [];
-
-        foreach (string memberName in attribute.Members)
-        {
-            var member = members.FirstOrDefault(member => member.MemberName == memberName)
-                ?? throw Refuse(SR.FormatContractRequiredAnyOfUnknownMember(label, memberName));
-
-            if (anyOf.Contains(member))
+            foreach (string memberName in attribute.Members)
             {
-                throw Refuse(SR.FormatContractRequiredAnyOfRepeated(label, member.Key));
+                var member = members.FirstOrDefault(member => member.MemberName == memberName)
+                    ?? throw Refuse(SR.FormatContractRequiredAnyOfUnknownMember(TypeNames.Display(type), memberName));
+
+                if (!group.Contains(member))
+                {
+                    group.Add(member);
+                }
             }
 
-            anyOf.Add(member);
+            if (group.Count > 0)
+            {
+                groups.Add(group);
+            }
         }
 
-        return [.. anyOf];
+        return groups;
     }
 }

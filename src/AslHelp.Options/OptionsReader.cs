@@ -551,7 +551,7 @@ public static class OptionsReader
         OptionsReaderSettings settings)
     {
         var positions = new Dictionary<(SourcePlace, PlaceToken), (int Line, int Column)>[sources.Length];
-        string allOrigins = string.Join(", ", sources.Select(static source => source.Origin));
+        string allOrigins = JoinOrigins(sources);
 
         for (int i = 0; i < sources.Length; i++)
         {
@@ -604,11 +604,13 @@ public static class OptionsReader
         }
         catch (JsonException exception)
         {
-            return BindError(exception, sources);
+            return OptionsErrors.Create([BindError(exception, JoinOrigins(sources))]);
         }
     }
 
-    // Binds each type from the root keys it declares.
+    // Binds each type from the root keys it declares. The attributes on the class of each type and
+    // IValidatableObject.Validate run after the bind without a position, because the pass can't bind the root of
+    // several types. A type that fails to bind ends the read with the errors of the types before it.
     private static Result<IReadOnlyList<object>> BindParts(
         RootContract contract,
         byte[] normalized,
@@ -617,6 +619,8 @@ public static class OptionsReader
     {
         using var document = JsonDocument.Parse(normalized, settings.DocumentOptions);
         var values = new object[contract.Parts.Count];
+        string? origin = null;
+        List<OptionsError>? errors = null;
 
         for (int i = 0; i < values.Length; i++)
         {
@@ -645,23 +649,40 @@ public static class OptionsReader
             }
             catch (JsonException exception)
             {
-                return BindError(exception, sources);
+                errors ??= [];
+                errors.Add(BindError(exception, origin ??= JoinOrigins(sources)));
+
+                return OptionsErrors.Create(errors);
+            }
+
+            if (section.IsValidated)
+            {
+                foreach (var result in section.Validate(values[i], OptionsError.Subject("")))
+                {
+                    string path = section.FindMember(result)?.Key ?? "";
+                    errors ??= [];
+                    errors.Add(OptionsError.InvalidValue(path, result.ErrorMessage).At(origin ??= JoinOrigins(sources), null, null));
+                }
             }
         }
 
-        return values;
+        return errors is null ? values : OptionsErrors.Create(errors);
     }
 
-    private static OptionsErrors BindError(
+    private static OptionsError BindError(
         JsonException exception,
-        OptionsSource[] sources)
+        string origin)
     {
         string message = exception.Message;
-        string origin = string.Join(", ", sources.Select(static source => source.Origin));
-
         var error = OptionsError.InvalidValue(StjPath.Translate(exception.Path), StjMessages.IsStjText(message) ? null : message);
 
-        return OptionsErrors.Create([error.At(origin, null, null)]);
+        return error.At(origin, null, null);
+    }
+
+    // Returns the origins of every source, for an error that belongs to all of them.
+    private static string JoinOrigins(OptionsSource[] sources)
+    {
+        return string.Join(", ", sources.Select(static source => source.Origin));
     }
 }
 
