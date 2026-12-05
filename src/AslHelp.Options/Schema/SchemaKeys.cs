@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace AslHelp.Options;
+namespace AslHelp.Options.Schema;
 
 /// <summary>
 ///     Writes the keys of members into a schema, so the schema matches a key in the letter cases the reader matches.

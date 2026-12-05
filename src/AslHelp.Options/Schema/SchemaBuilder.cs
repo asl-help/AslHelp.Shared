@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 
-namespace AslHelp.Options;
+namespace AslHelp.Options.Schema;
 
 /// <summary>
 ///     Builds the schema of one export, with the <c>$defs</c> of the object types it reaches.

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
 ///     Checks and writes the merged keys of a section, then runs the rules of the section on them.

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
 ///     Checks a value against the rules of its validation attributes: <c>[Range]</c>, the lengths, the counts, the

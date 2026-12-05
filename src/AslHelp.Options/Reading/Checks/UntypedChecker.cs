@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
 ///     Checks the values that the pass doesn't read itself: untyped members, JSON nodes and values of a converter.

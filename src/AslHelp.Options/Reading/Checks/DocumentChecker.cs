@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
 ///     One key of an object during the pass: its value and its place in the source.

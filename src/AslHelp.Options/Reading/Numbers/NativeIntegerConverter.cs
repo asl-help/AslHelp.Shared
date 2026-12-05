@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Numbers;
 
 /// <summary>
 ///     Binds an <see cref="nint"/> from the plain number the pass writes, as a value and as a dictionary key.

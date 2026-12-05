@@ -1,11 +1,12 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using AslHelp.Options.Reading.Numbers;
 using System;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
 ///     Checks and writes numbers, booleans, strings, enum values and dictionary keys.

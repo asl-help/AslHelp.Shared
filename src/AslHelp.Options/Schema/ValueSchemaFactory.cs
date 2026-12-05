@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace AslHelp.Options;
+namespace AslHelp.Options.Schema;
 
 /// <summary>
 ///     Creates the schemas of values that don't refer to <c>$defs</c>: numbers, enums, leaves, untyped values and the
