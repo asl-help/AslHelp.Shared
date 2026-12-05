@@ -226,7 +226,7 @@ public class OptionsContractTests
     [Test]
     public void ForeignAlias_MemberOfAnotherEnum_Throws()
     {
-        AssertThrows<ForeignOtherEnum>("ForeignOtherEnum.Day: the alias names 'Low', which isn't a member of DayOfWeek.");
+        AssertThrows<ForeignOtherEnum>("ForeignOtherEnum.Day: the alias stands for 'Low', which isn't a value of DayOfWeek.");
     }
 
     // An option-level alias equal to a name of the enum would hide the name.

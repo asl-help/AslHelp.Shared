@@ -29,7 +29,10 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     // the next day and .NET Framework refuses it.
     private const string DateTimePattern = @"\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::\d{2})?)?)?";
 
-    private static readonly Dictionary<Type, (long Minimum, ulong Maximum)> _integerRanges = new()
+    /// <summary>
+    ///     The smallest and the largest value of each integer type, also the underlying type of an enum.
+    /// </summary>
+    internal static readonly Dictionary<Type, (long Minimum, ulong Maximum)> IntegerRanges = new()
     {
         [typeof(sbyte)] = (sbyte.MinValue, (ulong)sbyte.MaxValue),
         [typeof(byte)] = (byte.MinValue, byte.MaxValue),
@@ -93,7 +96,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
     private static TypeContract? CreateScalar(Type type)
     {
-        if (_integerRanges.TryGetValue(type, out var range))
+        if (IntegerRanges.TryGetValue(type, out var range))
         {
             return new IntegerContract(type, range.Minimum, range.Maximum);
         }

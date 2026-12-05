@@ -60,11 +60,12 @@ public class ChoiceTests
         Assert.That(Choice.TryParse(text, out Kind kind) && kind == Kind.First, Is.True);
     }
 
-    // The C# name isn't a name, since only the kebab-case form is.
-    [Test]
-    public void TryParse_PascalCaseName_ReturnsFalse()
+    // The C# name reads too, in any ASCII letter case, because the default settings take member names.
+    [TestCase("SecondKind")]
+    [TestCase("secondkind")]
+    public void TryParse_CSharpName_ReturnsTheMember(string text)
     {
-        Assert.That(Choice.TryParse("SecondKind", out Kind _), Is.False);
+        Assert.That(Choice.TryParse(text, out Kind kind) && kind == Kind.SecondKind, Is.True);
     }
 
     // Only ASCII letters fold, so a non-ASCII letter has to match exactly on every OS and framework.
@@ -130,11 +131,11 @@ public class ChoiceTests
             Throws.InvalidOperationException.With.Message.EqualTo("EmptyName.First: a name can't be empty or white space."));
     }
 
-    // The form that names a member belongs on an option, not on the member itself.
+    // The form that points at a member also works on a member of the same enum.
     [Test]
-    public void GetNames_AliasNamingAMemberOnTheEnum_Throws()
+    public void GetNames_AliasForAnotherMemberOnTheEnum_ListsTheAlias()
     {
-        Assert.That(Choice.GetNames<MemberAlias>, Throws.InvalidOperationException.With.Message.StartsWith("MemberAlias.First: the alias 'f'"));
+        Assert.That(Choice.GetNames<MemberAlias>(), Is.EqualTo(["first", "second", "f"]));
     }
 
     // An enum without members has nothing a document could write.
@@ -169,7 +170,8 @@ public class ChoiceTests
 
     private enum Umlaut
     {
-        Über,
+        [JsonStringEnumMemberName("\u00FCber")]
+        Uber,
     }
 
     private enum Clashing
@@ -201,8 +203,10 @@ public class ChoiceTests
 
     private enum MemberAlias
     {
-        [ChoiceAlias(First, "f")]
+        [ChoiceAlias(Second, "f")]
         First,
+
+        Second,
     }
 
     private enum Empty

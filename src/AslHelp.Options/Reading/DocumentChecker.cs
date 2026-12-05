@@ -907,7 +907,7 @@ internal sealed class DocumentChecker
 
         object? value = (rule.Decider.Type, decider.Value.ValueKind) switch
         {
-            (ChoiceContract choice, JsonValueKind.String) when choice.Names.TryGetBits(decider.Value.GetString()!, out ulong bits) => bits,
+            (ChoiceContract choice, _) when choice.Names.TryRead(decider.Value, out ulong bits) => bits,
             (BoolContract, JsonValueKind.True) => true,
             (BoolContract, JsonValueKind.False) => false,
             (StringContract, JsonValueKind.String) => decider.Value.GetString(),
@@ -1343,24 +1343,13 @@ internal sealed class DocumentChecker
     {
         var names = choice.Names;
 
-        if (!names.IsFlags)
+        if (!names.IsFlags || value.ValueKind != JsonValueKind.Array)
         {
-            if (value.ValueKind != JsonValueKind.String)
-            {
-                var error = OptionsError.TypeMismatch(path.ToString(), SR.FormatExpectChoice(names.DisplayList), JsonKinds.Name(value.ValueKind));
-                Report(error, place, PlaceToken.Value);
-            }
-            else if (TryGetBits(value, names, path, place, out ulong bits))
+            if (TryReadChoice(value, names, takesList: names.IsFlags, path, place, out ulong bits))
             {
                 names.WriteNumber(_writer, bits);
             }
 
-            return;
-        }
-
-        if (value.ValueKind != JsonValueKind.Array)
-        {
-            Report(OptionsError.TypeMismatch(path.ToString(), SR.ExpectFlags, JsonKinds.Name(value.ValueKind)), place, PlaceToken.Value);
             return;
         }
 
@@ -1374,39 +1363,54 @@ internal sealed class DocumentChecker
 
         foreach (var item in value.EnumerateArray())
         {
-            var itemPath = path.Append(index);
-            var itemPlace = place.Child(index++);
+            var itemPlace = place.Child(index);
 
-            if (item.ValueKind != JsonValueKind.String)
-            {
-                var error = OptionsError.TypeMismatch(itemPath.ToString(), SR.FormatExpectChoice(names.DisplayList), JsonKinds.Name(item.ValueKind));
-                Report(error, itemPlace, PlaceToken.Value);
-            }
-            else if (TryGetBits(item, names, itemPath, itemPlace, out ulong bits))
+            if (TryReadChoice(item, names, takesList: false, path.Append(index), itemPlace, out ulong bits))
             {
                 combined |= bits;
             }
+
+            index++;
         }
 
         names.WriteNumber(_writer, combined);
     }
 
-    private bool TryGetBits(
+    // Reads 1 string or number of an enum, or reports why it doesn't read. The message for a value of another kind also
+    // offers a list when takesList is on, because a flags value can be a list.
+    private bool TryReadChoice(
         JsonElement value,
         ChoiceNames names,
+        bool takesList,
         OptionsPath path,
         SourcePlace place,
         out ulong bits)
     {
-        string text = value.GetString()!;
-
-        if (names.TryGetBits(text, out bits))
+        if (names.TryRead(value, out bits))
         {
             return true;
         }
 
-        Report(OptionsError.UnknownChoice(path.ToString(), names.DisplayList, text), place, PlaceToken.Value);
+        string text = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
+        var error = value.ValueKind switch
+        {
+            JsonValueKind.String => OptionsError.UnknownChoice(path.ToString(), names.DisplayList, text),
+            JsonValueKind.Number when names.AllowsNumbers && WholeNumber.TryReadNumber(text.AsSpan(), out _) == WholeNumberStatus.NotWhole
+                => OptionsError.NotWhole(path.ToString(), text),
+            JsonValueKind.Number when names.AllowsNumbers => OptionsError.OutOfRange(path.ToString(), ChoiceBounds(names), text),
+            _ => OptionsError.TypeMismatch(
+                path.ToString(),
+                takesList ? SR.ExpectFlags : SR.FormatExpectChoice(names.DisplayList),
+                JsonKinds.Name(value.ValueKind)),
+        };
+
+        Report(error, place, PlaceToken.Value);
         return false;
+    }
+
+    private static string ChoiceBounds(ChoiceNames names)
+    {
+        return SR.FormatBoundsBetween(names.Minimum.ToString(CultureInfo.InvariantCulture), names.Maximum.ToString(CultureInfo.InvariantCulture));
     }
 
     // An untyped value takes anything, so only its depth is checked. Its keys are checked too when the settings refuse

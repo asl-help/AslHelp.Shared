@@ -96,14 +96,15 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // The string enum converter of the settings reads the C# spelling of a member, which the preset doesn't read.
+    // The string enum converter of the settings reads the C# spelling of a member, which settings without member names don't read.
     [Test]
     public void Read_StringEnumConverterOfTheSettings_ReadsMemberNames()
     {
         OptionsReaderSettings settings = new(With(new JsonStringEnumConverter()));
 
         var withConverter = OptionsReader.Read<Mover>("""{"speed":"VeryFast"}""", "a.jsonc", settings).Unwrap();
-        var error = ((OptionsErrors)OptionsReader.Read<Mover>("""{"speed":"VeryFast"}""", "a.jsonc").UnwrapErr()).Errors.Single();
+        OptionsReaderSettings withoutMemberNames = new() { AllowChoiceMemberNames = false };
+        var error = ((OptionsErrors)OptionsReader.Read<Mover>("""{"speed":"VeryFast"}""", "a.jsonc", withoutMemberNames).UnwrapErr()).Errors.Single();
 
         using (Assert.EnterMultipleScope())
         {

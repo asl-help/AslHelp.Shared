@@ -320,12 +320,12 @@ Choice_Alias | ok
 Choice_UpperCase | ok
 Choice_MixedCase | ok
 Choice_AliasOtherCase | ok
-Choice_PascalName | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "DebugGame".
+Choice_PascalName | ok
 Choice_NonAsciiLetter_Exact | ok
 Choice_NonAsciiLetter_OtherCase | UnknownChoice | umlaut | 1,11 | 'umlaut' must be one of über, not "ÜBER".
 Choice_Unknown | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "verbose".
-Choice_Number | TypeMismatch | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not a number.
-Choice_NumericString | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "3".
+Choice_Number | ok
+Choice_NumericString | ok
 ChoiceNullable_Null | ok
 Choice_MemberNameAttribute | ok
 Choice_TwoCapitals | ok
@@ -335,7 +335,9 @@ Flags_Empty | ok
 Flags_Repeated | ok
 Flags_NamedCombination | ok
 Flags_ItemOtherCase | ok
-Flags_SingleString | TypeMismatch | sinks | 1,10 | 'sinks' must be a list of names, not a string.
+Flags_SingleString | ok
+Flags_CommaString | ok
+Flags_CommaString_UnknownName | UnknownChoice | sinks | 1,10 | 'sinks' must be one of none, console, file, both, pipe, not "file, disk".
 Flags_UnknownItem | UnknownChoice | sinks[1] | 1,18 | 'sinks[1]' must be one of none, console, file, both, pipe, not "disk".
 Flags_NullItem | TypeMismatch | sinks[0] | 1,11 | 'sinks[0]' must be one of none, console, file, both, pipe, not null.
 Choice_WithOwnConverter | ok
@@ -351,10 +353,13 @@ ForeignAlias_EnumsOwnStillBinds | ok
 ForeignAlias_UnknownOnListItem | UnknownChoice | days[1] | 1,16 | 'days[1]' must be one of sunday, monday, tuesday, wednesday, thursday, friday, saturday, mon, not "tue".
 ForeignAlias_UnknownDictionaryKey | UnknownChoice | byDay.tue | 1,11 | 'byDay.tue' must be one of sunday, monday, tuesday, wednesday, thursday, friday, saturday, mon, not "tue".
 Choice_Empty | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not "".
-Choice_Padded | UnknownChoice | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not " trace".
+Choice_Padded | ok
+Choice_PaddedWithATab | ok
 Choice_Array | TypeMismatch | level | 1,10 | 'level' must be one of trace, debug, information, debug-game, info, not a list.
-Flags_Number | TypeMismatch | sinks | 1,10 | 'sinks' must be a list of names, not a number.
-Flags_NumberItem | TypeMismatch | sinks[0] | 1,11 | 'sinks[0]' must be one of none, console, file, both, pipe, not a number.
+Flags_Number | ok
+Flags_Boolean | TypeMismatch | sinks | 1,10 | 'sinks' must be a name, a list of names or names separated by commas, not a boolean.
+Flags_NumberItem | ok
+Choice_NumberPastTheUnderlyingType | OutOfRange | tiny | 1,9 | 'tiny' must be between 0 and 255, not 256.
 Choice_ByteBacked_OtherCase | ok
 Choice_WithOwnConverter_Bad | InvalidValue | owned | 1,10 | 'owned' has a value that its type doesn't take.
 Colon_OneLevel | ok

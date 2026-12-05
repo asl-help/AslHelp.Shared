@@ -61,9 +61,11 @@ internal enum Server
     Plain,
 }
 
+// The name differs from the C# name, so a document only reaches the member through the non-ASCII letter.
 internal enum Umlaut
 {
-    Über,
+    [JsonStringEnumMemberName("\u00FCber")]
+    Uber,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

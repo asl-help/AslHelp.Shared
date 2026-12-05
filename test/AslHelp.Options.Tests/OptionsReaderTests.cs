@@ -499,7 +499,7 @@ public partial class OptionsReaderTests
     [Test]
     public void Errors_OfColonKeysAndCounts_AreInDocumentOrder()
     {
-        var colonKeys = ((OptionsErrors)Read<Widget>("{\"output:kind\":5,\n\"zz\":1,\n\"output:path\":5,\"size\":1}").UnwrapErr()).Errors;
+        var colonKeys = ((OptionsErrors)Read<Widget>("{\"output:kind\":true,\n\"zz\":1,\n\"output:path\":5,\"size\":1}").UnwrapErr()).Errors;
         var count = ((OptionsErrors)Read<Ruled>("{\"title\":\"t\",\"items\":[\"x\",\n2,3,4]}").UnwrapErr()).Errors;
 
         using (Assert.EnterMultipleScope())

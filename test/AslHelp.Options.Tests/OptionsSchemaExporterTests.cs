@@ -137,13 +137,22 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // An enum takes its names, then its aliases, and every ASCII letter case of them through the pattern.
+    // An enum completes its names, then its aliases. The pattern takes every ASCII letter case of them, then of the C#
+    // names that add a spelling.
     [Test]
     public void Choice_NamesAndAnyCasePattern()
     {
-        Assert.That(
-            Text(OptionsSchemaExporter.Export<Choices>("x")["properties"]!["level"]),
-            Is.EqualTo("""{"anyOf":[{"enum":["trace","debug","information","debug-game","info"]},{"type":"string","pattern":"^(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[dD][eE][bB][uU][gG]-[gG][aA][mM][eE]|[iI][nN][fF][oO])$"}],"default":"trace"}"""));
+        var parts = OptionsSchemaExporter.Export<Choices>("x")["properties"]!["level"]!["anyOf"]!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Text(parts[0]), Is.EqualTo("""{"enum":["trace","debug","information","debug-game","info"]}"""));
+            Assert.That(
+                (string)parts[1]!["pattern"]!,
+                Does.Contain(
+                    "(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|"
+                    + "[dD][eE][bB][uU][gG]-[gG][aA][mM][eE]|[iI][nN][fF][oO]|[dD][eE][bB][uU][gG][gG][aA][mM][eE])"));
+        }
     }
 
     // A character other than an ASCII letter matches exactly, with the characters a pattern reads escaped.
@@ -152,7 +161,7 @@ public class OptionsSchemaExporterTests
     {
         string pattern = (string)OptionsSchemaExporter.Export<Choices>("x")["properties"]!["server"]!["anyOf"]![1]!["pattern"]!;
 
-        Assert.That(pattern, Is.EqualTo("^(?:[hH][tT][tT][pP]-[sS][eE][rR][vV][eE][rR]|[pP][lL][aA][iI][nN]\\.[oO][nN][eE])$"));
+        Assert.That(pattern, Does.Contain("(?:[hH][tT][tT][pP]-[sS][eE][rR][vV][eE][rR]|[pP][lL][aA][iI][nN]\\.[oO][nN][eE]|"));
     }
 
     // A nullable enum takes null as another branch.
@@ -164,16 +173,17 @@ public class OptionsSchemaExporterTests
         Assert.That(Text(branches.Last()), Is.EqualTo("""{"type":"null"}"""));
     }
 
-    // A flags enum is a list of names.
+    // A flags enum is a list of names, or 1 value as a plain enum takes it.
     [Test]
     public void Flags_ArrayOfNames()
     {
-        var sinks = OptionsSchemaExporter.Export<Choices>("x")["properties"]!["sinks"]!;
+        var sinks = OptionsSchemaExporter.Export<Choices>("x")["properties"]!["sinks"]!["anyOf"]!;
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((string?)sinks["type"], Is.EqualTo("array"));
-            Assert.That(Text(sinks["items"]!["anyOf"]![0]), Is.EqualTo("""{"enum":["none","console","file","both","pipe"]}"""));
+            Assert.That((string?)sinks[0]!["type"], Is.EqualTo("array"));
+            Assert.That(Text(sinks[0]!["items"]!["anyOf"]![0]), Is.EqualTo("""{"enum":["none","console","file","both","pipe"]}"""));
+            Assert.That(Text(sinks[1]!["anyOf"]![0]), Is.EqualTo("""{"enum":["none","console","file","both","pipe"]}"""));
         }
     }
 
@@ -204,13 +214,18 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // [RequiredWhen] is an if and a then, and the if matches the decider's values in any letter case.
+    // [RequiredWhen] is an if and a then. The if takes the decider's value as a text of names, a number text and a number.
     [Test]
     public void RequiredWhen_IfThen()
     {
-        Assert.That(
-            Text(OptionsSchemaExporter.Export<Widget>("x")["$defs"]!["Output"]!["allOf"]),
-            Is.EqualTo("""[{"if":{"properties":{"kind":{"type":"string","pattern":"^(?:[fF][iI][lL][eE])$"}},"required":["kind"]},"then":{"required":["path"],"properties":{"path":{"not":{"type":"null"}}}}}]"""));
+        var rule = OptionsSchemaExporter.Export<Widget>("x")["$defs"]!["Output"]!["allOf"]![0]!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Text(rule["if"]!["required"]), Is.EqualTo("""["kind"]"""));
+            Assert.That(rule["if"]!["properties"]!["kind"]!["anyOf"]!.AsArray(), Has.Count.EqualTo(3));
+            Assert.That(Text(rule["then"]), Is.EqualTo("""{"required":["path"],"properties":{"path":{"not":{"type":"null"}}}}"""));
+        }
     }
 
     // A decider whose default is one of the values makes the member required when the document leaves it out.

@@ -92,7 +92,8 @@ These are the rules a document follows:
 - Keys are the camel case names of the members, or the names `[JsonPropertyName]` gives them, and they match exactly. A key that isn't an option is an error at every depth.
 - A key such as `"output:kind"` sets `kind` in the section `output`.
 - An integer takes a whole JSON number or a `"0x"` hex string such as `"0x40"`.
-- An enum takes the kebab case name of a member, such as `debug-game` for `DebugGame`, or an alias, in any ASCII letter case.
+- An enum takes the kebab case name of a member, such as `debug-game` for `DebugGame`, its C# name or an alias, in any ASCII letter case. It also takes a number, such as `3` or `"3"`, and names joined by commas, such as `"console, file"`.
+- A `[Flags]` enum also takes a list of names, such as `["console", "file"]`.
 
 The XML docs of `OptionsReader`, `OptionsSource` and the attributes have the rest of the rules. `Choice.TryParse` reads an enum from text that doesn't come from a document, and `HexNumber.TryParse` reads a whole number or a `"0x"` hex string.
 
@@ -122,6 +123,9 @@ var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
 | `RespectRequiredConstructorParameters` | A constructor parameter without a default is required. |
 | `Converters`, `TypeInfoResolver` | A type with a converter is read as 1 value. A resolver changes the members. |
 | `OptionsReaderSettings.AllowNullDocument` | A `null` document reads as `null` for a reference type. |
+| `OptionsReaderSettings.ChoiceNamingPolicy` | The name of each enum member. `null` takes the C# names. |
+| `OptionsReaderSettings.AllowChoiceMemberNames` | An enum also takes the C# name of a member. |
+| `OptionsReaderSettings.AllowChoiceNumbers` | An enum also takes a number, also one that no member has. |
 
 ### Layered sources
 

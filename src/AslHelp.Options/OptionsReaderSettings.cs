@@ -156,10 +156,36 @@ public sealed class OptionsReaderSettings
     /// </summary>
     /// <value>
     ///     Keys in camel case that match exactly, an error for an unknown key, the last value of a repeated key, null
-    ///     only where a nullable annotation allows it, an error for a null document, comments and trailing commas, and a
-    ///     match timeout of 2 seconds.
+    ///     only where a nullable annotation allows it, an error for a null document, comments and trailing commas, enum
+    ///     values by their kebab case name, their C# name or their number, and a match timeout of 2 seconds.
     /// </value>
     public static OptionsReaderSettings Default { get; } = new();
+
+    /// <summary>
+    ///     Gets or sets whether an enum value also reads from the C# name of a member, such as <c>DebugGame</c>, in any
+    ///     ASCII letter case.
+    /// </summary>
+    /// <value>
+    ///     <see langword="true"/> to read the C# names too, as <see cref="JsonStringEnumConverter"/> reads them. The
+    ///     default is <see langword="true"/>.
+    /// </value>
+    /// <remarks>
+    ///     A name from <see cref="ChoiceNamingPolicy"/> or an alias comes first when a C# name matches it in another
+    ///     letter case.
+    /// </remarks>
+    public bool AllowChoiceMemberNames { get; init; } = true;
+
+    /// <summary>
+    ///     Gets or sets whether an enum value also reads from a number of its underlying type.
+    /// </summary>
+    /// <value>
+    ///     <see langword="true"/> to read a JSON number such as <c>1</c> or a string such as <c>"1"</c>, as
+    ///     <see cref="JsonStringEnumConverter"/> reads them. The default is <see langword="true"/>.
+    /// </value>
+    /// <remarks>
+    ///     A number reads when the underlying type of the enum takes it, also when no member has that value.
+    /// </remarks>
+    public bool AllowChoiceNumbers { get; init; } = true;
 
     /// <summary>
     ///     Gets or sets whether a <see langword="null"/> document reads as <see langword="null"/> for an options type
@@ -176,6 +202,20 @@ public sealed class OptionsReaderSettings
     ///     setting.
     /// </remarks>
     public bool AllowNullDocument { get; init; }
+
+    /// <summary>
+    ///     Gets or sets the policy that converts the C# name of an enum member to the name a document writes.
+    /// </summary>
+    /// <value>
+    ///     The policy, or <see langword="null"/> to take the C# names. The default is
+    ///     <see cref="JsonNamingPolicy.KebabCaseLower"/>, so <c>DebugGame</c> is <c>debug-game</c>.
+    /// </value>
+    /// <remarks>
+    ///     A <see cref="JsonStringEnumMemberNameAttribute"/> on a member takes the place of the converted name. A name
+    ///     matches in any ASCII letter case. An enum that has a converter, through a <see cref="JsonConverterAttribute"/>
+    ///     or <see cref="JsonSerializerOptions.Converters"/>, reads through that converter instead.
+    /// </remarks>
+    public JsonNamingPolicy? ChoiceNamingPolicy { get; init; } = JsonNamingPolicy.KebabCaseLower;
 
     /// <summary>
     ///     Gets the serializer options that the contract of a type is built from.

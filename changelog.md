@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added `OptionsReaderSettings`. It copies a `JsonSerializerOptions`, so a read and its schema use your converters, `PropertyNamingPolicy` and resolver. Its `RegexMatchTimeout` applies to a `[RegularExpression]` whose `MatchTimeoutInMilliseconds` is 0.
 - Added overloads of `OptionsReader.Read` and `OptionsSchemaExporter.Export` that take an `OptionsReaderSettings`.
 - Added `OptionsReaderSettings.AllowNullDocument`. When it's on, a `null` document reads as `null` for a reference type.
+- Added `OptionsReaderSettings.ChoiceNamingPolicy`, `AllowChoiceMemberNames` and `AllowChoiceNumbers` for the names and numbers an enum takes.
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
@@ -34,6 +35,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Changed the reader and the schema to take `null` for an item or a value whose annotation allows it, such as in `List<string?>`.
 - Changed the reader and the schema to take `null` for every reference member, item and value when `RespectNullableAnnotations` is off.
 - Changed the reader and the schema to take `null` for the items of a collection that a member doesn't reach through its type arguments, such as the root or a class that derives from `List<string>`.
+- Changed the reader and the schema to take the C# name of an enum member and a number of its underlying type, also one that no member has, as `JsonStringEnumConverter` reads them.
+- Changed the reader and the schema to take enum names joined by commas, such as `"console, file"`, with white space around each name.
+- Changed the reader and the schema to take a single name, a number or names joined by commas for a flags enum, besides a list. A list also takes numbers.
+- Changed `Choice.TryParse` to take the C# name of a member.
+- Changed `[ChoiceAlias(member, alias)]` to work on an enum member, where the alias stands for the given member.
+- Changed `[ChoiceAlias(member, alias)]` to take any value of the enum, such as a combination of flags.
+- Changed `[RequiredWhen]` and its schema to match an enum sibling in every spelling the reader takes, such as a number or names joined by commas.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

@@ -172,11 +172,14 @@ public partial class OptionsReaderTests
         Assert.That((wide.Tags, wide.Numbers?.Length), Is.EqualTo((new HashSet<string> { "a" }, (int?)1)));
     }
 
-    // Flag bits without a name are an error, as an enum value without a name is.
+    // Flag bits without a name are written as a number, which is an error when the settings don't take numbers.
     [Test]
-    public void Object_FlagsWithUnnamedBits_IsAnError()
+    public void Object_FlagsWithUnnamedBitsWithoutNumbers_IsAnError()
     {
-        var error = ReadWide(new Wide { Sinks = (Sinks)8 | Sinks.File }).Errors.Single();
+        var error = ((OptionsErrors)OptionsReader.Read<Wide>(
+            new OptionsReaderSettings { AllowChoiceNumbers = false },
+            OptionsSource.Json("{}", "a.jsonc"),
+            OptionsSource.Object(new Wide { Sinks = (Sinks)8 | Sinks.File }, "command line")).UnwrapErr()).Errors.Single();
 
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.TypeMismatch, "sinks[1]")));
     }

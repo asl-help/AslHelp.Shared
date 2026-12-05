@@ -57,17 +57,14 @@
   <data name="ContractAliasEmpty" xml:space="preserve">
     <value>{0}: an alias can't be empty or white space.</value>
   </data>
-  <data name="ContractAliasMemberNotInEnum" xml:space="preserve">
-    <value>{0}: the alias names '{1}', which isn't a member of {2}.</value>
-  </data>
   <data name="ContractAliasNeedsMember" xml:space="preserve">
     <value>{0}: the alias '{1}' needs to name the enum member it stands for, because it's placed on an option.</value>
   </data>
+  <data name="ContractAliasOfAnotherType" xml:space="preserve">
+    <value>{0}: the alias stands for '{1}', which isn't a value of {2}.</value>
+  </data>
   <data name="ContractAliasOnNonChoice" xml:space="preserve">
     <value>{0}: [ChoiceAlias] needs an option of an enum type, or a list, set or dictionary of one.</value>
-  </data>
-  <data name="ContractAliasWithMemberOnEnum" xml:space="preserve">
-    <value>{0}: the alias '{1}' can't name a member, because it's placed on the member itself.</value>
   </data>
   <data name="ContractChoiceNameClash" xml:space="preserve">
     <value>{0}: the name '{1}' clashes with '{2}', because names match in any letter case.</value>
@@ -217,7 +214,7 @@
     <value>one of {0}</value>
   </data>
   <data name="ExpectFlags" xml:space="preserve">
-    <value>a list of names</value>
+    <value>a name, a list of names or names separated by commas</value>
   </data>
   <data name="ExpectScalar" xml:space="preserve">
     <value>a string, a number, true or false</value>

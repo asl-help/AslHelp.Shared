@@ -2,6 +2,7 @@ using AslHelp.Options.Contracts;
 using AslHelp.Options.Reading;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -164,6 +165,11 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
     // takes it.
     private const string StringKeyBody = @"[\s\S]+";
 
+    // White space around an enum name or number, which the reader trims with char.IsWhiteSpace. The class lists the
+    // characters of char.IsWhiteSpace instead of \s, because \s takes U+FEFF in JavaScript, misses U+0085 there and
+    // only takes ASCII under RegexOptions.ECMAScript, which .NET validators use.
+    private const string WhiteSpace = @"[\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*";
+
     private readonly Dictionary<Type, string> _defNames = [];
     private readonly JsonObject _defs = [];
     private readonly SchemaKeys _keys = settings.Json.PropertyNameCaseInsensitive ? new AnyCaseSchemaKeys() : new ExactSchemaKeys();
@@ -314,15 +320,84 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
         return schema;
     }
 
-    // An enum value: the names and aliases for an editor to complete, and a pattern that takes each of them in any
-    // ASCII letter case, as the reader does.
+    // Returns the schema of an enum value. Its enum lists the names and aliases for an editor to complete. Its pattern
+    // takes them and the C# names in any ASCII letter case, joined by commas with white space around them, as the reader
+    // takes them. When the settings take numbers, it also takes a string of a whole number with white space around it
+    // and a JSON number of the underlying type.
+    private static JsonObject ChoiceSchema(ChoiceNames names)
+    {
+        string namePattern = "(?:" + AnyCaseAlternation(names.MatchedNames) + ")" + WhiteSpace;
+        JsonArray parts =
+        [
+            new JsonObject { ["enum"] = new JsonArray([.. names.Names.Select(static name => (JsonNode)name)]) },
+            new JsonObject { ["type"] = "string", ["pattern"] = "^" + WhiteSpace + namePattern + "(?:," + WhiteSpace + namePattern + ")*(?:," + WhiteSpace + ")?$" },
+        ];
+
+        if (names.AllowsNumbers)
+        {
+            parts.Add(new JsonObject { ["type"] = "string", ["pattern"] = "^" + WhiteSpace + "[+-]?[0-9]+" + WhiteSpace + "$" });
+            parts.Add(new JsonObject { ["type"] = "integer", ["minimum"] = names.Minimum, ["maximum"] = names.Maximum });
+        }
+
+        return new() { ["anyOf"] = parts };
+    }
+
+    // Returns the schemas of the spellings the reader reads as 1 value of an enum. The first takes names joined by commas
+    // whose bits together are the value, with a lookahead for each bit of the value, because a pattern can't combine the
+    // bits of the names. The others take the number of the value when the settings take numbers.
+    private static IEnumerable<JsonNode> ChoiceValueSchemas(
+        ChoiceNames names,
+        ulong bits)
+    {
+        List<(string Name, ulong Bits)> parts = [];
+
+        foreach (string name in names.MatchedNames)
+        {
+            if (names.TryGetBits(name, out ulong nameBits) && (nameBits & ~bits) == 0)
+            {
+                parts.Add((name, nameBits));
+            }
+        }
+
+        if (parts.Count > 0 && parts.Aggregate(0UL, static (covered, part) => covered | part.Bits) == bits)
+        {
+            string namePattern = "(?:" + AnyCaseAlternation(parts.Select(static part => part.Name)) + ")" + WhiteSpace;
+            StringBuilder hasBits = new();
+
+            for (ulong rest = bits; rest != 0; rest &= rest - 1)
+            {
+                ulong bit = rest & unchecked(0 - rest);
+                string withBit = AnyCaseAlternation(parts.Where(part => (part.Bits & bit) != 0).Select(static part => part.Name));
+                hasBits.Append("(?=(?:[^,]*,)*").Append(WhiteSpace).Append("(?:").Append(withBit).Append(')').Append(WhiteSpace).Append("(?:,|$))");
+            }
+
+            yield return new JsonObject
+            {
+                ["type"] = "string",
+                ["pattern"] = "^" + hasBits + WhiteSpace + namePattern + "(?:," + WhiteSpace + namePattern + ")*(?:," + WhiteSpace + ")?$",
+            };
+        }
+
+        if (names.AllowsNumbers)
+        {
+            bool isNegative = names.IsSigned && unchecked((long)bits) < 0;
+            string digits = (isNegative ? unchecked(0 - bits) : bits).ToString(CultureInfo.InvariantCulture);
+            string sign = isNegative ? "-" : bits == 0 ? "[+-]?" : @"\+?";
+
+            yield return new JsonObject { ["type"] = "string", ["pattern"] = "^" + WhiteSpace + sign + "0*" + digits + WhiteSpace + "$" };
+            yield return new JsonObject { ["enum"] = new JsonArray(isNegative ? JsonValue.Create(unchecked((long)bits)) : JsonValue.Create(bits)) };
+        }
+    }
+
+    // Returns the schema of an enum key. Its enum lists the names and aliases for an editor to complete. Its pattern takes
+    // them and the C# names in any ASCII letter case, as the reader takes them.
     private static JsonObject NameSchema(ChoiceNames names)
     {
         return new()
         {
             ["anyOf"] = new JsonArray(
                 new JsonObject { ["enum"] = new JsonArray([.. names.Names.Select(static name => (JsonNode)name)]) },
-                new JsonObject { ["type"] = "string", ["pattern"] = "^(?:" + AnyCaseAlternation(names.Names) + ")$" }),
+                new JsonObject { ["type"] = "string", ["pattern"] = "^(?:" + AnyCaseAlternation(names.MatchedNames) + ")$" }),
         };
     }
 
@@ -360,7 +435,7 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
         {
             IntegerContract { IsSigned: true } => "(?:-?(?:0|[1-9][0-9]*)|-?0x[0-9a-fA-F]+)",
             IntegerContract => "(?:-?(?:0|[1-9][0-9]*)|0x[0-9a-fA-F]+)",
-            ChoiceContract choice => "(?:" + AnyCaseAlternation(choice.Names.Names) + ")",
+            ChoiceContract choice => "(?:" + AnyCaseAlternation(choice.Names.MatchedNames) + ")",
             _ => StringKeyBody,
         };
     }
@@ -500,10 +575,7 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
         {
             ChoiceContract choice => new()
             {
-                ["type"] = "string",
-                ["pattern"] = "^(?:" + AnyCaseAlternation(choice.Names.Entries
-                    .Where(entry => rule.Values.Contains(entry.Bits))
-                    .Select(static entry => entry.Name)) + ")$",
+                ["anyOf"] = new JsonArray([.. rule.Values.SelectMany(value => ChoiceValueSchemas(choice.Names, (ulong)value))]),
             },
             _ => new()
             {
@@ -632,8 +704,11 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
             DecimalContract => DecimalSchema(),
             BoolContract => new JsonObject { ["type"] = "boolean" },
             StringContract => new JsonObject { ["type"] = "string" },
-            ChoiceContract { Names.IsFlags: true } choice => new JsonObject { ["type"] = "array", ["items"] = NameSchema(choice.Names) },
-            ChoiceContract choice => NameSchema(choice.Names),
+            ChoiceContract { Names.IsFlags: true } choice => new JsonObject
+            {
+                ["anyOf"] = new JsonArray(new JsonObject { ["type"] = "array", ["items"] = ChoiceSchema(choice.Names) }, ChoiceSchema(choice.Names)),
+            },
+            ChoiceContract choice => ChoiceSchema(choice.Names),
             LeafContract leaf => LeafSchema(leaf),
             AnyContract any => AnySchema(any.Kind),
             _ => true,

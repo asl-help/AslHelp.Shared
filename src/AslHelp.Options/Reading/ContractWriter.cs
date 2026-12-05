@@ -233,7 +233,8 @@ internal static class ContractWriter
                 }
                 else
                 {
-                    // A value without a name has no text a document could write, so the pass reports the number.
+                    // Writes a value without a name or alias as its number, which the pass reads when the settings take
+                    // numbers and reports when they don't.
                     choice.Names.WriteNumber(writer, bits);
                 }
 
@@ -361,8 +362,9 @@ internal static class ContractWriter
         }
     }
 
-    // Writes a flags value as the names of its members: a named combination by its name, else each set flag. Bits
-    // without a name are written as a number after the names, so the pass reports them as it does for a document.
+    // Writes a flags value as the names of its members: a named combination by its name or alias, else each set flag.
+    // Writes the bits without a name as a number of the underlying type after the names, which the pass reads when the
+    // settings take numbers and reports when they don't.
     private static void WriteFlags(
         Utf8JsonWriter writer,
         ChoiceNames names,
@@ -387,7 +389,7 @@ internal static class ContractWriter
 
             if ((bits & ~named) != 0)
             {
-                writer.WriteNumberValue(bits & ~named);
+                names.WriteNumber(writer, bits & ~named);
             }
         }
 
