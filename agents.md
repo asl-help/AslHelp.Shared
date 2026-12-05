@@ -35,7 +35,7 @@ AslHelp.Options references AslHelp.Results. Apart from that, the projects don't 
 - JsonSchema.Net stays at 8.0.5, the last version under the MIT license, and Dependabot skips it. Only the options tests use it, to check that every document the reader takes validates against the exported schema.
 - Every asl-help library declares an error as a `sealed record` that derives from `ResultError`, with a private constructor that takes the message and a static factory method for each case, named after the case. `ExceptionError` is the one exception, because other libraries derive from it to add context. Only an error that a per-tick path creates keeps its values in fields and formats its message when something reads it. The factories of an internal error type get a `<summary>` with one sentence and nothing more. A `file` case record gets no doc comment.
 - A `<param>` or `<typeparam>` can stay on one line while that line fits in the maximum line length of `.editorconfig`. Every other doc comment tag, such as `<summary>`, `<remarks>`, `<returns>`, `<value>` and `<exception>`, puts its opening tag, its text and its closing tag on lines of their own, however short the text is. The text is indented by 4 spaces after `///`.
-- Commit subjects are lowercase and imperative, with no body and no trailers.
+- Commit subjects are lowercase and imperative, with no body.
 
 ## Samples
 

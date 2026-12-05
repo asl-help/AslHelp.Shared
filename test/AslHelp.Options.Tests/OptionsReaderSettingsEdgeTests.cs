@@ -32,6 +32,16 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That(OptionsReader.Read<Untyped>(json, "a.jsonc", _depthMax).IsOk, Is.EqualTo(Deserializes<Untyped>(json, _depthMax.Json)).And.True);
     }
 
+    // A MaxDepth of 2000 reads an untyped value 1500 levels deep like System.Text.Json does.
+    [Test]
+    public void Read_MaxDepthOf2000AndAValue1500LevelsDeep_ReadsAsSystemTextJson()
+    {
+        string json = Nested(1500);
+        var settings = WithMaxDepth(2000);
+
+        Assert.That(OptionsReader.Read<Untyped>(json, "a.jsonc", settings).IsOk, Is.EqualTo(Deserializes<Untyped>(json, settings.Json)).And.True);
+    }
+
     // Under the largest MaxDepth, an untyped value past the stack of the thread is nested too deep.
     [Test]
     public void Read_MaxDepthOfIntMaxValueAndAValuePastTheStack_ReturnsTooDeep()

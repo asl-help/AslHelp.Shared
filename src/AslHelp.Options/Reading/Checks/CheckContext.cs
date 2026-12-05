@@ -89,7 +89,7 @@ internal sealed class CheckContext(
     public BufferScope Buffer()
     {
         MemoryStream stream = new();
-        return new(this, stream, new(stream, new JsonWriterOptions { SkipValidation = true }));
+        return new(this, stream, new(stream, Settings.WriterOptions));
     }
 
     /// <summary>
@@ -247,7 +247,7 @@ internal sealed class CheckContext(
             _context = context;
             _previousPlaces = context.Places;
             _previousWriter = context.Writer;
-            context.Writer = context._discard ??= new(Stream.Null, new JsonWriterOptions { SkipValidation = true });
+            context.Writer = context._discard ??= new(Stream.Null, context.Settings.WriterOptions);
             context.Places = null;
         }
 

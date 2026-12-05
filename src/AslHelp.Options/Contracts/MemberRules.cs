@@ -20,6 +20,10 @@ internal static class MemberRules
         return attributes.GetValidation().Where(IsOther).Select(static attribute => new AttributeRule(attribute));
     }
 
+    /// <summary>
+    ///     Creates the rules of <see cref="MinLengthAttribute"/> and <see cref="MaxLengthAttribute"/> for the count of
+    ///     a string, list or dictionary.
+    /// </summary>
     public static IEnumerable<CountRule> CreateCountRules(
         MemberAttributes attributes,
         TypeContract type,
@@ -47,6 +51,10 @@ internal static class MemberRules
         }
     }
 
+    /// <summary>
+    ///     Creates the rules of <see cref="RangeAttribute"/>, <see cref="StringLengthAttribute"/> and
+    ///     <see cref="RegularExpressionAttribute"/> for the innermost values of a member.
+    /// </summary>
     public static IEnumerable<ValueRule> CreateItemRules(
         MemberAttributes attributes,
         TypeContract type,
@@ -92,6 +100,13 @@ internal static class MemberRules
         }
     }
 
+    /// <summary>
+    ///     Throws when the least count or length of a member is above its largest count or length.
+    /// </summary>
+    /// <remarks>
+    ///     The counts on the value of a member and the lengths of a string member all apply to 1 value. So a least count
+    ///     above a largest count fails for every document.
+    /// </remarks>
     public static void ThrowIfLengthsContradict(MemberContract member)
     {
         var lengths = member.Type is StringContract ? member.ItemRules.OfType<LengthRule>().Select(static rule => (rule.Minimum, rule.Maximum)) : [];
@@ -166,9 +181,6 @@ internal static class MemberRules
             && type != typeof(MaxLengthAttribute)
             && type != typeof(RegularExpressionAttribute);
     }
-
-    // The counts on a member's own value, and the lengths of a string member, all apply to one value, so a least count
-    // above a largest one fails for every document.
 
     private static void ThrowIfLengthsInvalid(
         int minimum,

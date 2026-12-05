@@ -74,7 +74,17 @@ internal sealed class ObjectContract : TypeContract
     /// </summary>
     public IReadOnlyList<IReadOnlyList<MemberContract>> AnyOfGroups { get; private set; } = [];
 
+    /// <summary>
+    ///     The text of the <see cref="System.ComponentModel.DescriptionAttribute"/> on the type, or
+    ///     <see langword="null"/> when the type doesn't have one.
+    /// </summary>
     public string? Description { get; private set; }
+
+    /// <summary>
+    ///     Whether an unknown key is dropped, because the type has <c>[JsonUnmappedMemberHandling(Skip)]</c> or the
+    ///     options skip unmapped members and the type doesn't have the attribute.
+    /// </summary>
+    public bool DropsUnknownKeys { get; private set; }
 
     /// <summary>
     ///     Whether an unknown key isn't an error, because it goes into the extension data or is dropped.
@@ -91,12 +101,6 @@ internal sealed class ObjectContract : TypeContract
     ///     Whether an unknown key goes into the <c>[JsonExtensionData]</c> member.
     /// </summary>
     public bool KeepsUnknownKeys { get; private set; }
-
-    /// <summary>
-    ///     Whether an unknown key is dropped, because the type has <c>[JsonUnmappedMemberHandling(Skip)]</c> or the
-    ///     options skip unmapped members and the type doesn't have the attribute.
-    /// </summary>
-    public bool DropsUnknownKeys { get; private set; }
 
     /// <summary>
     ///     The keys of the members joined by commas, in declaration order, for the message of an unknown key.

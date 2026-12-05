@@ -151,6 +151,11 @@ public sealed class OptionsReaderSettings
             CommentHandling = Json.ReadCommentHandling,
             MaxDepth = ReaderMaxDepth,
         };
+        WriterOptions = new()
+        {
+            MaxDepth = ReaderMaxDepth,
+            SkipValidation = true,
+        };
     }
 
     /// <summary>
@@ -308,6 +313,16 @@ public sealed class OptionsReaderSettings
     ///     <see cref="DocumentOptions"/>.
     /// </summary>
     internal JsonReaderOptions ReaderOptions { get; }
+
+    /// <summary>
+    ///     Gets the options that write the checked document and the buffers of a read, with the depth of
+    ///     <see cref="ReaderOptions"/> and without validation.
+    /// </summary>
+    /// <remarks>
+    ///     A writer throws for a value deeper than its depth limit, even without validation. A depth limit of 0 means
+    ///     1000.
+    /// </remarks>
+    internal JsonWriterOptions WriterOptions { get; }
 
     // Starts from the strict preset of System.Text.Json, which doesn't allow unknown keys or null for a member that isn't
     // nullable. Allows repeated keys again, as plain System.Text.Json allows them.

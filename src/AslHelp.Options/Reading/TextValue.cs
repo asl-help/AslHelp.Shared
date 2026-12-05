@@ -53,7 +53,7 @@ internal static class TextValue
         List<OptionsError> errors = [];
         using MemoryStream buffer = new();
 
-        using (Utf8JsonWriter writer = new(buffer, new JsonWriterOptions { SkipValidation = true }))
+        using (Utf8JsonWriter writer = new(buffer, settings.WriterOptions))
         {
             writer.WriteStartObject();
 

@@ -265,8 +265,7 @@ public static class OptionsReader
     /// <param name="settings">The settings to read with.</param>
     /// <param name="check">
     ///     The check to run on the bound value. It returns an error for each problem, such as an error from
-    ///     <see cref="OptionsError.Create(string, string)"/>, or an empty sequence when the value is valid. The read
-    ///     throws a <see cref="NullReferenceException"/> if the check returns <see langword="null"/>.
+    ///     <see cref="OptionsError.Create(string, string)"/>, or an empty sequence when the value is valid.
     /// </param>
     /// <param name="source">The base source.</param>
     /// <param name="overrides">The sources that override the base. Each also overrides the sources before it.</param>
@@ -302,6 +301,11 @@ public static class OptionsReader
     ///         An error at a path that no source sets is placed like a missing option: at the nearest object around the
     ///         path when there's 1 source, or with the origins of every source when there are several. An error that
     ///         already contains an origin or a line keeps its own place.
+    ///     </para>
+    ///     <para>
+    ///         When the check returns an error, the read checks the sources a second time to find the place of each
+    ///         path. That second pass runs the converters, validation attributes and
+    ///         <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/> of the options type again.
     ///     </para>
     /// </remarks>
     public static Result<T> Read<T>(
@@ -460,7 +464,7 @@ public static class OptionsReader
             DocumentChecker checker;
             HashSet<int> textSources = [.. Enumerable.Range(0, sources.Length).Where(i => sources[i].Kind == OptionsSourceKind.Text)];
 
-            using (Utf8JsonWriter writer = new(normalized, new JsonWriterOptions { SkipValidation = true }))
+            using (Utf8JsonWriter writer = new(normalized, settings.WriterOptions))
             {
                 checker = new(writer, settings, sources.Length, textSources, places);
                 checker.CheckDocument(

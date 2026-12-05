@@ -71,7 +71,7 @@ internal static class ContractWriter
         using MemoryStream buffer = new();
         int errorCount = errors.Count;
 
-        using (Utf8JsonWriter writer = new(buffer, new JsonWriterOptions { SkipValidation = true }))
+        using (Utf8JsonWriter writer = new(buffer, settings.WriterOptions))
         {
             WriteObject(writer, instance, section, OptionsPath.Document, depth: 1, settings, errors);
         }

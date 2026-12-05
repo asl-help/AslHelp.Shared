@@ -25,7 +25,16 @@
         },
         {
           "type": "string",
-          "pattern": "^(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[wW][aA][rR][nN][iI][nN][gG]|[eE][rR][rR][oO][rR]|[oO][fF][fF]|[tT][rR][cC][eE]|[dD][bB][uU][gG]|[iI][nN][fF][oO]|[wW][aA][rR][nN]|[fF][aA][iI][lL])$"
+          "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[wW][aA][rR][nN][iI][nN][gG]|[eE][rR][rR][oO][rR]|[oO][fF][fF]|[tT][rR][cC][eE]|[dD][bB][uU][gG]|[iI][nN][fF][oO]|[wW][aA][rR][nN]|[fF][aA][iI][lL])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[wW][aA][rR][nN][iI][nN][gG]|[eE][rR][rR][oO][rR]|[oO][fF][fF]|[tT][rR][cC][eE]|[dD][bB][uU][gG]|[iI][nN][fF][oO]|[wW][aA][rR][nN]|[fF][aA][iI][lL])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*[+-]?[0-9]+[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"
+        },
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
         },
         {
           "type": "null"
@@ -42,7 +51,7 @@
         },
         {
           "type": "string",
-          "pattern": "^-?0x[0-9a-fA-F]+$"
+          "pattern": "^-?0[xX][0-9a-fA-F]+$"
         }
       ],
       "description": "The buffer size in bytes.",
@@ -62,7 +71,16 @@
         },
         {
           "type": "string",
-          "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+          "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*[+-]?[0-9]+[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"
+        },
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
         }
       ],
       "description": "The kind of output.",
@@ -115,8 +133,21 @@
             "if": {
               "properties": {
                 "output:kind": {
-                  "type": "string",
-                  "pattern": "^(?:[fF][iI][lL][eE])$"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?=(?:[^,]*,)*[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:,|$))[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)?$"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*\\+?0*1[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"
+                    },
+                    {
+                      "enum": [
+                        1
+                      ]
+                    }
+                  ]
                 }
               },
               "required": [
@@ -154,7 +185,16 @@
             },
             {
               "type": "string",
-              "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+              "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)?$"
+            },
+            {
+              "type": "string",
+              "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*[+-]?[0-9]+[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"
+            },
+            {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             }
           ],
           "description": "The kind of output.",
@@ -178,8 +218,21 @@
           "if": {
             "properties": {
               "kind": {
-                "type": "string",
-                "pattern": "^(?:[fF][iI][lL][eE])$"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?=(?:[^,]*,)*[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:,|$))[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)*(?:,[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*)?$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*\\+?0*1[\\t\\n\\v\\f\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]*$"
+                  },
+                  {
+                    "enum": [
+                      1
+                    ]
+                  }
+                ]
               }
             },
             "required": [

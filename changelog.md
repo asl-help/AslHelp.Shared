@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added checks of a bound object through `IValidatableObject` and the validation attributes on its class. A result with a member name is reported at the key of that member.
 - Added `OptionsError.Create` for an error that a read places later or an error at a given place.
 - Added `OptionsErrors.Create` for the error of a read from a list of 1 or more problems.
-- Added an `OptionsReader.Read` overload that takes a check of the bound value. Each error of the check gets the origin, line and column of the value at its path.
+- Added an `OptionsReader.Read` overload that takes a check of the bound value and returns the errors from the check with the origin, line and column of the value at their path.
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.

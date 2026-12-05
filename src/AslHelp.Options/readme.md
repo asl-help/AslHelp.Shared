@@ -2,7 +2,7 @@
 
 [![AslHelp.Options on NuGet](https://img.shields.io/nuget/vpre/AslHelp.Options?label=AslHelp.Options)](https://www.nuget.org/packages/AslHelp.Options)
 
-AslHelp.Options is a small .NET library for options that bind from JSONC with checks and a schema. The other AslHelp packages read their settings with it.
+AslHelp.Options is a small .NET library for options that bind from JSONC with checks and a schema.
 
 ## Install
 
@@ -89,7 +89,7 @@ Each `OptionsError` also has its `Kind`, its `Path` (such as `targets[0].hash`),
 
 These are the rules a document follows:
 
-- Keys are the camel case names of the members, or the names `[JsonPropertyName]` gives them, and they match exactly. A key that isn't an option is an error at every depth.
+- Keys are the camel case names of the members or the text of their `[JsonPropertyName]`. They match exactly. A key that isn't an option is an error at every depth.
 - A key such as `"output:kind"` sets `kind` in the section `output`.
 - An integer takes a whole JSON number or a `"0x"` hex string such as `"0x40"`. The prefix and the digits take either case.
 - A `double` or a `float` with an exponent past ±2147483647 is an error, such as `1e-2147483648`. A `decimal` fails for an exponent above 2147483647 or below -4294967295 as written.
@@ -145,7 +145,7 @@ var result = OptionsReader.Read<Settings>(
 - A required member, `[RequiredWhen]` and `[RequiredAnyOf]` are judged on the merged result, so a member that only a flag sets counts as set.
 - Each error names the source its value is in: `command line: 'size' has the text "big", which isn't a whole number or a "0x" hex string.`
 - `OptionsSource.Json` takes the text, the UTF-8 bytes or a `JsonElement` of a document.
-- `OptionsSource.Text` takes colon keys from the root with text values, as a command line gives them. Each text is converted by the member its key reaches.
+- `OptionsSource.Text` takes colon keys from the root with text values, as a command line passes them. Each text is converted by the member its key reaches.
 - `OptionsSource.Text` adds an item to a list of single values for each pair of its key. A text that is a JSON array, such as `["a", "b"]`, adds each of its items.
 - `OptionsSource.Text` takes `true` or `false` in any ASCII letter case for a `bool`.
 - `OptionsSource.Object` takes the members of an instance that aren't `null`. An empty list counts as set and replaces the list of an earlier source, so a list has to be nullable to stay unset.
@@ -165,7 +165,7 @@ settings.jsonc(3,11): 'size' must be a multiple of 4096.
 
 ### Several types in one document
 
-`OptionsReader.Read(types, source, overrides)` reads several options types that share the root object, such as the parts of a plugin, and returns a value of each in the order of the types. Each type takes the root keys it declares, and a root key that none of the types declares is an error. `OptionsSchemaExporter.Export(types, title)` exports the schema of such a document.
+`OptionsReader.Read(types, source, overrides)` reads several options types that share the root object and returns a value of each in the order of the types. Each type takes the root keys it declares, and a root key that none of the types declares is an error. `OptionsSchemaExporter.Export(types, title)` exports the schema of such a document.
 
 ```cs
 var result = OptionsReader.Read([typeof(PluginSettings), typeof(EngineSettings)], OptionsSource.Json(File.ReadAllText(path), path));
