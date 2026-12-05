@@ -65,11 +65,28 @@ public sealed record OptionsErrors : ResultError
     }
 
     /// <summary>
-    ///     Creates the error of a read from its problems, of which there's at least one.
+    ///     Creates the error of a read from its problems.
     /// </summary>
-    internal static OptionsErrors Create(IReadOnlyList<OptionsError> errors)
+    /// <param name="errors">The problems, of which there's at least one. The error keeps a copy of the list.</param>
+    /// <returns>
+    ///     The error.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="errors"/> is empty.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="errors"/> is <see langword="null"/>.
+    /// </exception>
+    public static OptionsErrors Create(IReadOnlyList<OptionsError> errors)
     {
-        return new(errors);
+        ArgumentNullException.ThrowIfNull(errors);
+
+        if (errors.Count == 0)
+        {
+            throw new ArgumentException(SR.ErrorsEmpty, nameof(errors));
+        }
+
+        return new([.. errors]);
     }
 
     private static string Describe(OptionsError error)

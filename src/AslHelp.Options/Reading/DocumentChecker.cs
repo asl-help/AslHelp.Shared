@@ -1,6 +1,7 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -55,7 +56,7 @@ internal readonly record struct PlacedError(
     bool IsAbsence);
 
 /// <summary>
-///     The place an error about an object points at: the object's opening token, or the colon key that made it.
+///     The place an error points at. For an object, that's the object's opening token or the colon key that made it.
 /// </summary>
 internal readonly record struct Anchor(
     int Source,
@@ -96,6 +97,7 @@ internal sealed class DocumentChecker
     private readonly IReadOnlyCollection<int> _textSources;
     private Utf8JsonWriter _writer;
     private Utf8JsonWriter? _discard;
+    private Dictionary<string, Anchor>? _places;
     private bool _checksPresence = true;
     private int _source;
     private bool _tooDeepReported;
@@ -121,6 +123,20 @@ internal sealed class DocumentChecker
     }
 
     public IReadOnlyList<PlacedError> Errors => _errors;
+
+    /// <summary>
+    ///     Gets or sets the map that the pass fills with the place of the value of each path it checks, or
+    ///     <see langword="null"/> to skip it.
+    /// </summary>
+    /// <remarks>
+    ///     The pass checks the values of a path in source order, so each path maps to the value that the bind takes. The
+    ///     index of an item of a populated list counts the items that the list starts with.
+    /// </remarks>
+    public Dictionary<string, Anchor>? Places
+    {
+        get => _places;
+        init => _places = value;
+    }
 
     private bool IsTextSource => _textSources.Contains(_source);
 
@@ -207,16 +223,29 @@ internal sealed class DocumentChecker
         _errors.Add(new(error, anchor.Source, anchor.Place, anchor.Token, IsAbsence: _sourceCount > 1));
     }
 
-    // Checks a value and discards what it writes. Its errors are still reported.
+    // Checks a value and discards what it writes. Its errors are still reported. Its places aren't, because the bind
+    // doesn't take the value.
     private void CheckDiscarded(Action check)
     {
         var writer = _writer;
+        var places = _places;
         _writer = _discard ??= new(Stream.Null, new JsonWriterOptions { SkipValidation = true });
+        _places = null;
 
         check();
 
         _discard.Flush();
         _writer = writer;
+        _places = places;
+    }
+
+    private void NotePlace(
+        OptionsPath path,
+        int source,
+        SourcePlace place,
+        PlaceToken token)
+    {
+        _places?[path.ToString()] = new(source, place, token);
     }
 
     // Checks the values of one place from every source. A section or a dictionary merges the values after the last
@@ -252,17 +281,30 @@ internal sealed class DocumentChecker
 
         if (type is not (ObjectContract or DictionaryContract) || IsNull(last))
         {
+            // Counts the items of a populated list from the index they get in the bound list when the pass notes places,
+            // because the bound list starts with the items of the start object and adds the items of every occurrence.
+            // Errors keep the index in the document.
+            int firstItem = type is ListContract && start is IEnumerable items ? items.Cast<object?>().Count() : 0;
+
             // Writes the key again before each later value of a populated list, because System.Text.Json adds the items
             // of every occurrence. Only a populated list keeps more than 1 value here.
             for (int i = 0; i < values.Count - 1; i++)
             {
-                CheckSingle(values[i], type, isNullable, rules, member, path, depth);
+                CheckSingle(values[i], type, isNullable, rules, member, path, depth, firstItem);
                 _writer.WritePropertyName(member!.Key);
+
+                if (_places is not null && values[i].Value.ValueKind == JsonValueKind.Array)
+                {
+                    firstItem += values[i].Value.GetArrayLength();
+                }
             }
 
-            CheckSingle(last, type, isNullable, rules, member, path, depth);
+            CheckSingle(last, type, isNullable, rules, member, path, depth, firstItem);
             return;
         }
+
+        var token = last.IsColon ? PlaceToken.Key : PlaceToken.Value;
+        NotePlace(path, last.Source, last.Place, token);
 
         if (member is not { AttributeRules.Count: > 0 })
         {
@@ -272,7 +314,6 @@ internal sealed class DocumentChecker
 
         // The other validation attributes check the merged value, like [Required].
         var merged = values;
-        var token = last.IsColon ? PlaceToken.Key : PlaceToken.Value;
 
         CheckWithAttributes(member, path, last.Source, last.Place, token, () => CheckMerged(merged, type, rules, path, depth, isRoot, start));
     }
@@ -361,13 +402,14 @@ internal sealed class DocumentChecker
         ValueRules rules,
         MemberContract? member,
         OptionsPath path,
-        int depth)
+        int depth,
+        int firstItem = 0)
     {
         _source = value.Source;
 
         if (member is not null)
         {
-            CheckMemberValue(value.Value, value.Place, member, path, depth);
+            CheckMemberValue(value.Value, value.Place, member, path, depth, firstItem);
         }
         else
         {
@@ -465,8 +507,11 @@ internal sealed class DocumentChecker
         bool isNullable,
         ValueRules rules,
         OptionsPath path,
-        int depth)
+        int depth,
+        int firstItem = 0)
     {
+        NotePlace(path, _source, place, PlaceToken.Value);
+
         if (value.ValueKind == JsonValueKind.Null)
         {
             if (!isNullable)
@@ -489,7 +534,7 @@ internal sealed class DocumentChecker
             {
                 if (ExpectKind(value, JsonValueKind.Array, SR.KindArray, path, place) && !IsTooDeep(depth, path, place, PlaceToken.Value))
                 {
-                    CheckList(value, list, rules, path, place, depth + 1);
+                    CheckList(value, list, rules, path, place, depth + 1, firstItem);
                 }
 
                 break;
@@ -820,11 +865,13 @@ internal sealed class DocumentChecker
             return;
         }
 
-        // Only the rules of a bound section need the start object, because the check of a value doesn't depend on it.
-        object? start = member.Type is ObjectContract { IsValidated: true }
-            && member.Property.ObjectCreationHandling == JsonObjectCreationHandling.Populate
-                ? StartOf(member, owner)
-                : null;
+        // Only the rules of a bound section and the places of the items of a list need the start object, because the
+        // check of a value doesn't depend on it.
+        bool needsStart = member.Type is ObjectContract { IsValidated: true }
+            || (_places is not null && member is { StartsWithItems: true, Type: ListContract });
+        object? start = needsStart && member.Property.ObjectCreationHandling == JsonObjectCreationHandling.Populate
+            ? StartOf(member, owner)
+            : null;
 
         _writer.WritePropertyName(member.Key);
         CheckSlot(values, member.Type, member.IsNullable, ValueRules.Of(member), member, memberPath, depth, start: start);
@@ -835,7 +882,8 @@ internal sealed class DocumentChecker
         SourcePlace place,
         MemberContract member,
         OptionsPath path,
-        int depth)
+        int depth,
+        int firstItem)
     {
         // [Required] refuses null for a member that takes null otherwise.
         if (value.ValueKind == JsonValueKind.Null && member.Required is not null && member.IsNullable)
@@ -847,7 +895,7 @@ internal sealed class DocumentChecker
 
         if (member.AttributeRules.Count == 0)
         {
-            CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth);
+            CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth, firstItem);
             return;
         }
 
@@ -857,7 +905,7 @@ internal sealed class DocumentChecker
             _source,
             place,
             PlaceToken.Value,
-            () => CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth));
+            () => CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth, firstItem));
     }
 
     // The other validation attributes run on the bound value, also on null, so the member's value is checked and
@@ -1017,13 +1065,16 @@ internal sealed class DocumentChecker
         return value is not null && rule.Values.Contains(value);
     }
 
+    // Checks the items of a list. The path of each item counts from firstItem, because a populated list adds the items to
+    // the ones it already has.
     private void CheckList(
         JsonElement value,
         ListContract list,
         ValueRules rules,
         OptionsPath path,
         SourcePlace place,
-        int depth)
+        int depth,
+        int firstItem)
     {
         _writer.WriteStartArray();
 
@@ -1031,7 +1082,8 @@ internal sealed class DocumentChecker
 
         foreach (var item in value.EnumerateArray())
         {
-            CheckValue(item, place.Child(index), list.Item, list.ItemIsNullable, rules.ForItems(), path.Append(index), depth);
+            var itemPath = path.Append(firstItem + index);
+            CheckValue(item, place.Child(index), list.Item, list.ItemIsNullable, rules.ForItems(), itemPath, depth);
             index++;
         }
 

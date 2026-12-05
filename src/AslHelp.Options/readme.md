@@ -150,6 +150,19 @@ var result = OptionsReader.Read<Settings>(
 - `OptionsSource.Text` takes `true` or `false` in any ASCII letter case for a `bool`.
 - `OptionsSource.Object` takes the members of an instance that aren't `null`. An empty list counts as set and replaces the list of an earlier source.
 
+### Checks of your own
+
+```cs
+var result = OptionsReader.Read<Settings>(
+    OptionsReaderSettings.Default,
+    static settings => settings.Size % 4096 == 0 ? [] : [OptionsError.Create("size", "'size' must be a multiple of 4096.")],
+    OptionsSource.Json(File.ReadAllText(path), Path.GetFileName(path)));
+```
+
+```
+settings.jsonc(3,11): 'size' must be a multiple of 4096.
+```
+
 ### Several types in one document
 
 `OptionsReader.Read(types, source, overrides)` reads several options types that share the root object, such as the parts of a plugin, and returns a value of each in the order of the types. Each type takes the root keys it declares, and a root key that none of the types declares is an error. `OptionsSchemaExporter.Export(types, title)` exports the schema of such a document.

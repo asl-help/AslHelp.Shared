@@ -198,6 +198,9 @@
   <data name="Empty" xml:space="preserve">
     <value>{0} can't be empty.</value>
   </data>
+  <data name="ErrorsEmpty" xml:space="preserve">
+    <value>The list of errors can't be empty.</value>
+  </data>
   <data name="ExpectBoolean" xml:space="preserve">
     <value>true or false</value>
   </data>

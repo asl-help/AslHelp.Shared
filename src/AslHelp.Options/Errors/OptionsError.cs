@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Text;
 
@@ -57,6 +58,50 @@ public sealed record OptionsError : ResultError
     ///     <c>ports["80"]</c> is a dictionary key.
     /// </remarks>
     public string Path { get; }
+
+    /// <summary>
+    ///     Creates an error of the kind <see cref="OptionsErrorKind.InvalidValue"/> without an origin or a position,
+    ///     for a read with a check to place.
+    /// </summary>
+    /// <param name="path">The path of the value, in the grammar of <see cref="Path"/>, such as <c>targets[0].size</c>.</param>
+    /// <param name="message">The message that describes the problem.</param>
+    /// <returns>
+    ///     The error.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="path"/> or <paramref name="message"/> is <see langword="null"/>.
+    /// </exception>
+    public static OptionsError Create(string path, string message)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(message);
+
+        return new(OptionsErrorKind.InvalidValue, path, message);
+    }
+
+    /// <summary>
+    ///     Creates an error at a given origin and position.
+    /// </summary>
+    /// <param name="kind">The kind of the problem.</param>
+    /// <param name="path">The path of the value, in the grammar of <see cref="Path"/>, such as <c>targets[0].size</c>.</param>
+    /// <param name="message">The message that describes the problem, without the origin and the position.</param>
+    /// <param name="origin">The name of the source the value came from, or an empty string.</param>
+    /// <param name="line">The 1-based line of the problem, or <see langword="null"/>.</param>
+    /// <param name="column">The 1-based column of the problem in UTF-16 units, or <see langword="null"/>.</param>
+    /// <returns>
+    ///     The error.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="path"/>, <paramref name="message"/> or <paramref name="origin"/> is <see langword="null"/>.
+    /// </exception>
+    public static OptionsError Create(OptionsErrorKind kind, string path, string message, string origin, int? line, int? column)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(origin);
+
+        return new(kind, path, message) { Origin = origin, Line = line, Column = column };
+    }
 
     internal OptionsError At(
         string origin,

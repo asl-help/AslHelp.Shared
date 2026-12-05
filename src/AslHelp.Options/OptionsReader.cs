@@ -252,9 +252,89 @@ public static class OptionsReader
 
         var sources = Layers(source, overrides);
         var contract = RootContract.Get(typeof(T), settings);
-        byte[]? normalized = Check(contract, sources, settings, out var errors);
+        byte[]? normalized = Check(contract, sources, settings, places: null, out var errors);
 
         return errors is null ? Bind<T>(contract, normalized!, sources) : OptionsErrors.Create(errors);
+    }
+
+    /// <summary>
+    ///     Reads a base source and overrides into an options type with the given settings, then runs a check on the bound
+    ///     value and places each error of the check at the value of its path.
+    /// </summary>
+    /// <typeparam name="T">The options type.</typeparam>
+    /// <param name="settings">The settings of the read.</param>
+    /// <param name="check">
+    ///     The check of the bound value. It returns an error for each problem, such as one from
+    ///     <see cref="OptionsError.Create(string, string)"/>, or nothing when the value is valid.
+    /// </param>
+    /// <param name="source">The base source.</param>
+    /// <param name="overrides">The sources that override the base, from the first to the last.</param>
+    /// <returns>
+    ///     The bound value, an <see cref="OptionsErrors"/> with every problem of every source, or an
+    ///     <see cref="OptionsErrors"/> with the errors of the check in the order the check returns them.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="overrides"/> has a <see langword="null"/> or an object source has an instance of another
+    ///     type than <typeparamref name="T"/>.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="settings"/>, <paramref name="check"/>, <paramref name="source"/> or
+    ///     <paramref name="overrides"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration or an object source reads a member
+    ///     that can't be <see langword="null"/>.
+    /// </exception>
+    /// <remarks>
+    ///     <para>
+    ///         The check only runs when the sources read without a problem. An error of the check gets the origin of the
+    ///         source that sets the value of its <see cref="OptionsError.Path"/> last, and the line and column of that
+    ///         value when the source is JSON text or bytes. A path is written as <see cref="OptionsError.Path"/> writes
+    ///         it, with the keys of the settings, such as <c>targets[0].size</c>.
+    ///     </para>
+    ///     <para>
+    ///         An error whose path no source sets is placed like a missing option. It points at the nearest object around
+    ///         its path when there's 1 source. It gets the origins of every source when there are several. An error that
+    ///         already has an origin or a line keeps its own place.
+    ///     </para>
+    /// </remarks>
+    public static Result<T> Read<T>(
+        OptionsReaderSettings settings,
+        Func<T, IEnumerable<OptionsError>> check,
+        OptionsSource source,
+        params OptionsSource[] overrides)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(check);
+
+        var sources = Layers(source, overrides);
+        var contract = RootContract.Get(typeof(T), settings);
+        byte[]? normalized = Check(contract, sources, settings, places: null, out var errors);
+
+        if (errors is not null)
+        {
+            return OptionsErrors.Create(errors);
+        }
+
+        var result = Bind<T>(contract, normalized!, sources);
+
+        if (!result.TryUnwrap(out var value))
+        {
+            return result;
+        }
+
+        List<OptionsError> checkErrors = [.. check(value)];
+
+        if (checkErrors.Count == 0)
+        {
+            return result;
+        }
+
+        // Checks the sources a second time to find the place of each path, because only a failed check needs them.
+        Dictionary<string, Anchor> places = [];
+        _ = Check(contract, sources, settings, places, out _);
+
+        return OptionsErrors.Create(PlaceChecked(checkErrors, places, sources, settings));
     }
 
     /// <summary>
@@ -328,7 +408,7 @@ public static class OptionsReader
 
         var sources = Layers(source, overrides);
         var contract = RootContract.Get(types, settings);
-        byte[]? normalized = Check(contract, sources, settings, out var errors);
+        byte[]? normalized = Check(contract, sources, settings, places: null, out var errors);
 
         return errors is null ? BindParts(contract, normalized!, sources, settings) : OptionsErrors.Create(errors);
     }
@@ -349,11 +429,13 @@ public static class OptionsReader
         return [source, .. overrides];
     }
 
-    // Parses every source, checks them as one merged document and returns the normalized document, or the errors.
+    // Parses every source, checks them as one merged document and returns the normalized document, or the errors. The
+    // pass fills places with the place of each path when it's given.
     private static byte[]? Check(
         RootContract contract,
         OptionsSource[] sources,
         OptionsReaderSettings settings,
+        Dictionary<string, Anchor>? places,
         out List<OptionsError>? errors)
     {
         var parsed = new ParsedSource[sources.Length];
@@ -372,7 +454,7 @@ public static class OptionsReader
 
             using (Utf8JsonWriter writer = new(normalized, new JsonWriterOptions { SkipValidation = true }))
             {
-                checker = new(writer, settings, sources.Length, textSources);
+                checker = new(writer, settings, sources.Length, textSources) { Places = places };
                 checker.CheckDocument(
                     [.. parsed.Select(static source => source.IsParsed ? source.Root : (JsonElement?)null)],
                     contract.Root,
@@ -590,6 +672,84 @@ public static class OptionsReader
                 .ThenBy(static entry => entry.Place, DocumentOrderComparer.Instance)
                 .Select(static entry => entry.Error),
         ];
+    }
+
+    // Sets the origin and position of each check error without an origin or a line to those of the value at its path.
+    private static OptionsError[] PlaceChecked(
+        List<OptionsError> errors,
+        Dictionary<string, Anchor> places,
+        OptionsSource[] sources,
+        OptionsReaderSettings settings)
+    {
+        var anchors = errors
+            .Select(error => error.Origin.Length == 0 && error.Line is null ? FindAnchor(error.Path, places, sources.Length) : null)
+            .ToArray();
+        var positions = new Dictionary<(SourcePlace, PlaceToken), (int Line, int Column)>[sources.Length];
+
+        for (int i = 0; i < sources.Length; i++)
+        {
+            int source = i;
+            var wanted = anchors.OfType<Anchor>().Where(anchor => anchor.Source == source).Select(static anchor => (anchor.Place, anchor.Token));
+
+            positions[i] = sources[i].Utf8 is { } utf8 ? SourcePositions.Find(utf8, [.. wanted], settings.ReaderOptions) : [];
+        }
+
+        var placed = new OptionsError[errors.Count];
+        string? allOrigins = null;
+
+        for (int i = 0; i < placed.Length; i++)
+        {
+            var error = errors[i];
+
+            if (error.Origin.Length > 0 || error.Line is not null)
+            {
+                placed[i] = error;
+            }
+            else if (anchors[i] is not { } anchor)
+            {
+                placed[i] = error.At(allOrigins ??= JoinOrigins(sources), null, null);
+            }
+            else
+            {
+                string origin = sources[anchor.Source].Origin;
+
+                placed[i] = positions[anchor.Source].TryGetValue((anchor.Place, anchor.Token), out var position)
+                    ? error.At(origin, position.Line, position.Column)
+                    : error.At(origin, null, null);
+            }
+        }
+
+        return placed;
+    }
+
+    // Returns the place of the value at a path. A path that no source sets is placed like a missing option. It gets the
+    // place of the nearest object around it when there's 1 source and null for every source otherwise.
+    private static Anchor? FindAnchor(
+        string path,
+        Dictionary<string, Anchor> places,
+        int sourceCount)
+    {
+        if (places.TryGetValue(path, out var anchor))
+        {
+            return anchor;
+        }
+
+        if (sourceCount > 1)
+        {
+            return null;
+        }
+
+        // Cuts the path before each dot or bracket from the end. A cut inside a quoted key doesn't match any path the pass
+        // writes, because its quote isn't closed.
+        for (int i = path.Length - 1; i > 0; i--)
+        {
+            if ((path[i] is '.' or '[') && places.TryGetValue(path[..i], out anchor))
+            {
+                return anchor;
+            }
+        }
+
+        return places.TryGetValue("", out anchor) ? anchor : null;
     }
 
     // Nothing is left for STJ to refuse, except what a converter or a callback decides differently the second time.
