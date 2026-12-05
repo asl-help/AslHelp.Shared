@@ -1,10 +1,11 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using AslHelp.Options.Json;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
 ///     One thing the pass checks in an object, in the order of the keys: a member, an unknown key or a key error.
@@ -12,7 +13,8 @@ namespace AslHelp.Options.Reading;
 internal abstract class SectionItem;
 
 /// <summary>
-///     The keys of one object that reach one member, from every source: the key itself, or the colon keys that reach into it.
+///     The keys of 1 object that reach 1 member, from every source: the key itself, or the colon keys that reach into
+///     it.
 /// </summary>
 /// <remarks>
 ///     A source can set the key itself more than once. The pass then takes the last of them, unless System.Text.Json
@@ -70,7 +72,7 @@ internal sealed class MemberGroup(MemberContract member) : SectionItem
 internal sealed class OpenKey(Entry entry, bool isDropped) : SectionItem
 {
     /// <summary>
-    ///     The earlier occurrence of the key that this one replaces in the same source.
+    ///     The earlier occurrence of the key that this occurrence replaces in the same source.
     /// </summary>
     public OpenKey? Earlier { get; init; }
 
@@ -107,14 +109,14 @@ internal sealed class KeyError(
 }
 
 /// <summary>
-///     Groups the keys of one object by the member they reach, and finds the keys that reach none.
+///     Groups the keys of 1 object by the member they reach, and finds the keys that reach none.
 /// </summary>
 /// <remarks>
 ///     The grouping is how colon keys expand: <c>"output:kind"</c> joins the group of <c>output</c> with the rest
-///     <c>kind</c>. Since the groups don't depend on the order of the keys, neither does the result. Keys of several
-///     sources join the same groups. A key that 1 source sets twice joins its group twice. It's a duplicate instead when
-///     the settings refuse repeated keys. The items come in the order of the keys, a group at its first key, so the errors
-///     of an object come in document order.
+///     <c>kind</c>. The result doesn't depend on the order of the keys, because the groups don't. Keys from several
+///     sources join the same groups. A key that 1 source sets twice joins its group twice, or is a duplicate when the
+///     settings don't allow repeated keys. The items come in the order of the keys, with a group at its first key,
+///     which keeps the errors of an object in document order.
 /// </remarks>
 internal sealed class SectionEntries(
     ObjectContract section,
@@ -227,7 +229,7 @@ internal sealed class SectionEntries(
     }
 
     // $schema points an editor at the schema, so the document may have it at the root, as a string. A type that drops
-    // unknown keys drops $schema too, so System.Text.Json takes it twice even when it refuses repeated keys.
+    // unknown keys drops $schema too, so System.Text.Json takes it twice even when the settings don't allow repeated keys.
     private void AddSchemaKey(Entry entry)
     {
         var schemaPath = path.Append(SchemaKey).ToString();
@@ -306,12 +308,10 @@ internal sealed class SectionEntries(
     {
         if (!section.IsOpen)
         {
-            // The message shows a long key cut, as it does a long value.
             var keyPath = path.Append(name).ToString();
-            var shownPath = path.Append(OptionsError.Shorten(name)).ToString();
             var error = isRoot
-                ? OptionsError.UnknownRootKey(keyPath, shownPath, section.KeyList)
-                : OptionsError.UnknownKey(keyPath, shownPath, path.ToString(), section.KeyList);
+                ? OptionsError.UnknownRootKey(keyPath, section.KeyList)
+                : OptionsError.UnknownKey(keyPath, path.ToString(), section.KeyList);
 
             Fail(error, entry, PlaceToken.Key);
             return;
@@ -319,8 +319,8 @@ internal sealed class SectionEntries(
 
         // An open object checks its unknown keys like any other. A key a later source sets again replaces the earlier
         // value. A key that 1 source sets twice is checked twice and keeps the last value. It's a duplicate instead when
-        // the settings refuse repeated keys. The pass doesn't refuse a key that System.Text.Json drops, because
-        // System.Text.Json doesn't refuse it either.
+        // the settings don't allow repeated keys. The pass doesn't report a dropped key as a duplicate, because
+        // System.Text.Json doesn't fail for it either.
         OpenKey? repeated = null;
 
         if (_openKeys.TryGetValue(entry.Key, out var earlier))

@@ -1,5 +1,6 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using AslHelp.Options.Numbers;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -13,7 +14,7 @@ using System.Text.Json.Nodes;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     Writes a .NET value as the JSON a document would write for it, by the contract of its type.
+///     Writes a .NET value as the JSON a document would write for it, following the contract of its type.
 /// </summary>
 internal static class ContractWriter
 {
@@ -21,8 +22,8 @@ internal static class ContractWriter
     ///     Writes a bool, number, string or plain enum value, or returns <see langword="null"/> for any other contract.
     /// </summary>
     /// <remarks>
-    ///     A value without a JSON form also gives <see langword="null"/>: an enum value without a name of its own, such
-    ///     as a combination of members, a number that isn't finite and a string with an unpaired surrogate. A
+    ///     The method also returns <see langword="null"/> for a value without a JSON form: an enum value without a name of
+    ///     its own, such as a combination of members, a number that isn't finite and a string with an unpaired surrogate. A
     ///     <see cref="float"/> is written with the digits of the float, not of the double it widens to.
     /// </remarks>
     public static JsonNode? WriteScalar(
@@ -51,15 +52,15 @@ internal static class ContractWriter
     ///     Writes the members of an instance that are set, as the document of an object source.
     /// </summary>
     /// <remarks>
-    ///     A member is set when it isn't <see langword="null"/> and isn't an empty list or dictionary. A section is
-    ///     written with its own set members. A value that has no JSON form is an error of the source, and the document
-    ///     is <see langword="null"/> then: a number such as <see cref="double.NaN"/>, a string with half of a surrogate
-    ///     pair, a value that nests deeper than <see cref="OptionsReaderSettings.MaxDepth"/> levels or contains itself,
-    ///     and a value System.Text.Json can't write, such as a <see cref="Type"/>.
+    ///     A member is set when it isn't <see langword="null"/> or a struct collection at its default. A section is
+    ///     written with its own set members. A value without a JSON form adds an error and the method returns
+    ///     <see langword="null"/>: a number such as <see cref="double.NaN"/>, a string with half of a surrogate pair, a
+    ///     value that nests deeper than <see cref="OptionsReaderSettings.MaxDepth"/> levels or contains itself, and a
+    ///     value System.Text.Json can't write, such as a <see cref="Type"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    ///     A member can't be <see langword="null"/>, so its default can't be told from a set value, or it has no
-    ///     setter and starts with items on a new instance, so those can't be told from set items.
+    ///     A member can't be <see langword="null"/>, so its default can't be told apart from a set value, or it doesn't
+    ///     have a setter and starts with items on a new instance, so those items can't be told apart from set items.
     /// </exception>
     public static byte[]? WriteSetMembers(
         object instance,
@@ -70,7 +71,7 @@ internal static class ContractWriter
         using MemoryStream buffer = new();
         int errorCount = errors.Count;
 
-        using (Utf8JsonWriter writer = new(buffer, new JsonWriterOptions { SkipValidation = true }))
+        using (Utf8JsonWriter writer = new(buffer, settings.WriterOptions))
         {
             WriteObject(writer, instance, section, OptionsPath.Document, depth: 1, settings, errors);
         }
@@ -107,7 +108,7 @@ internal static class ContractWriter
 
             object? value = member.Property.Get?.Invoke(instance);
 
-            if (value is null || (member.Type is CollectionContract && IsEmpty(value)))
+            if (value is null || (member.Type is CollectionContract && IsDefaultStruct(value)))
             {
                 continue;
             }
@@ -119,24 +120,13 @@ internal static class ContractWriter
         writer.WriteEndObject();
     }
 
-    // A collection that is a struct, such as an ImmutableArray<T>, can be its default, which has no items to count.
-    private static bool IsEmpty(object collection)
+    // A collection that is a struct, such as an ImmutableArray<T>, can be its default, which doesn't have items to
+    // enumerate, so it counts as not set like null.
+    private static bool IsDefaultStruct(object collection)
     {
-        if (collection.GetType().IsValueType && collection.Equals(Activator.CreateInstance(collection.GetType())))
-        {
-            return true;
-        }
+        var type = collection.GetType();
 
-        var items = ((IEnumerable)collection).GetEnumerator();
-
-        try
-        {
-            return !items.MoveNext();
-        }
-        finally
-        {
-            (items as IDisposable)?.Dispose();
-        }
+        return type.IsValueType && collection.Equals(Activator.CreateInstance(type));
     }
 
     // Writes a value at the depth of the object or list it's in. A section, list or dictionary past the depth limit or
@@ -192,7 +182,13 @@ internal static class ContractWriter
 
                 foreach (DictionaryEntry entry in (IDictionary)value)
                 {
-                    string key = KeyText(entry.Key, dictionary.Key);
+                    // Reports a key System.Text.Json can't write, such as an infinite double, as WriteSerialized reports
+                    // such a value.
+                    if (KeyText(entry.Key, dictionary.Key) is not { } key)
+                    {
+                        errors.Add(OptionsError.InvalidValue(path.ToString(), message: null));
+                        continue;
+                    }
 
                     if (TextChecks.HasUnpairedSurrogate(key))
                     {
@@ -233,7 +229,8 @@ internal static class ContractWriter
                 }
                 else
                 {
-                    // A value without a name has no text a document could write, so the pass reports the number.
+                    // Writes a value without a name or alias as its number, which the pass reads when the settings take
+                    // numbers and reports when they don't.
                     choice.Names.WriteNumber(writer, bits);
                 }
 
@@ -361,8 +358,9 @@ internal static class ContractWriter
         }
     }
 
-    // Writes a flags value as the names of its members: a named combination by its name, else each set flag. Bits
-    // without a name are written as a number after the names, so the pass reports them as it does for a document.
+    // Writes a flags value as the names of its members: a named combination by its name or alias, else each set flag.
+    // Writes the bits without a name as a number of the underlying type after the names, which the pass reads when the
+    // settings take numbers and reports when they don't.
     private static void WriteFlags(
         Utf8JsonWriter writer,
         ChoiceNames names,
@@ -378,8 +376,7 @@ internal static class ContractWriter
         {
             ulong named = 0;
 
-            foreach (var entry in names.Entries.Where(entry =>
-                !entry.IsAlias && entry.Bits != 0 && (entry.Bits & (entry.Bits - 1)) == 0 && (bits & entry.Bits) == entry.Bits))
+            foreach (var entry in SetFlags(names, bits))
             {
                 writer.WriteStringValue(entry.Name);
                 named |= entry.Bits;
@@ -387,21 +384,49 @@ internal static class ContractWriter
 
             if ((bits & ~named) != 0)
             {
-                writer.WriteNumberValue(bits & ~named);
+                names.WriteNumber(writer, bits & ~named);
             }
         }
 
         writer.WriteEndArray();
     }
 
-    private static string KeyText(
+    // Returns the members of 1 flag each that are set in the bits.
+    private static IEnumerable<ChoiceName> SetFlags(
+        ChoiceNames names,
+        ulong bits)
+    {
+        return names.Entries.Where(entry =>
+            !entry.IsAlias && entry.Bits != 0 && (entry.Bits & (entry.Bits - 1)) == 0 && (bits & entry.Bits) == entry.Bits);
+    }
+
+    // Returns the member of an enum key or the members of its flags joined by commas. A key with a bit outside every
+    // member becomes its number, because System.Text.Json fails to read a number after members in 1 key.
+    private static string ChoiceKeyText(
+        ChoiceNames names,
+        ulong bits)
+    {
+        if (names.FindName(bits) is { } name)
+        {
+            return name;
+        }
+
+        var flags = names.IsFlags ? SetFlags(names, bits).ToList() : [];
+
+        return flags.Count > 0 && flags.Aggregate(0UL, static (named, entry) => named | entry.Bits) == bits
+            ? string.Join(", ", flags.Select(static entry => entry.Name))
+            : names.IsSigned ? unchecked((long)bits).ToString(CultureInfo.InvariantCulture) : bits.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string? KeyText(
         object key,
         TypeContract keyType)
     {
         return keyType switch
         {
-            ChoiceContract choice => choice.Names.FindName(choice.Names.ToBits(key)) ?? key.ToString()!,
+            ChoiceContract choice => ChoiceKeyText(choice.Names, choice.Names.ToBits(key)),
             IntegerContract => Convert.ToString(key, CultureInfo.InvariantCulture)!,
+            SerializerKeyContract serializerKey => serializerKey.Write(key),
             _ => (string)key,
         };
     }

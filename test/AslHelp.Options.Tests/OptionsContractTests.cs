@@ -226,7 +226,7 @@ public class OptionsContractTests
     [Test]
     public void ForeignAlias_MemberOfAnotherEnum_Throws()
     {
-        AssertThrows<ForeignOtherEnum>("ForeignOtherEnum.Day: the alias names 'Low', which isn't a member of DayOfWeek.");
+        AssertThrows<ForeignOtherEnum>("ForeignOtherEnum.Day: the alias stands for 'Low', which isn't a value of DayOfWeek.");
     }
 
     // An option-level alias equal to a name of the enum would hide the name.
@@ -278,11 +278,11 @@ public class OptionsContractTests
         AssertThrows<HoldsPolymorphic>("HoldsPolymorphic.Animal: Animal is polymorphic");
     }
 
-    // A dictionary key has to be a string, an integer or a non-flags enum.
+    // A dictionary key has to be of a type System.Text.Json reads as a key.
     [Test]
     public void DictionaryKeyType_Throws()
     {
-        AssertThrows<HoldsGuidKeys>("HoldsGuidKeys.Map: a dictionary key has to be a string, an integer or a non-flags enum, not Guid.");
+        AssertThrows<HoldsObjectKeys>("HoldsObjectKeys.Map: System.Text.Json doesn't read dictionary keys of type object.");
     }
 
     // A loose number handling would take numbers in strings, which the grammar doesn't.
@@ -385,20 +385,6 @@ public class OptionsContractTests
     public void RequiredAnyOf_UnknownMember_Throws()
     {
         AssertThrows<AnyOfUnknown>("AnyOfUnknown: [RequiredAnyOf] takes the C# names of options, but the type doesn't have 'Hsh'.");
-    }
-
-    // 1 member would just be [Required].
-    [Test]
-    public void RequiredAnyOf_OneKey_Throws()
-    {
-        AssertThrows<AnyOfOne>("AnyOfOne: [RequiredAnyOf] needs at least 2 members.");
-    }
-
-    // A member listed twice is a mistake in the attribute. The message prints its key.
-    [Test]
-    public void RequiredAnyOf_Repeat_Throws()
-    {
-        AssertThrows<AnyOfRepeat>("AnyOfRepeat: [RequiredAnyOf] lists 'a' more than once.");
     }
 
     // The key of the sibling in the document isn't its C# name, so it doesn't point at the sibling.
@@ -525,7 +511,6 @@ public class OptionsContractTests
         typeof(WhenNoDefault),
         "WhenNoDefault.Path: [RequiredWhen] can't read the default of 'kind', because the type has no parameterless constructor.")]
     [TestCase(typeof(WhenNotAMember), "WhenNotAMember.Path: the value '99' of [RequiredWhen] isn't a member of OutputKind.")]
-    [TestCase(typeof(WhenRepeated), "WhenRepeated.Path: [RequiredWhen] lists 'File' more than once.")]
     [TestCase(typeof(PatternEmpty), "PatternEmpty.Text: the pattern of [RegularExpression] can't be empty.")]
     [TestCase(typeof(PatternInlineOptions), "PatternInlineOptions.Text: the pattern '(?i)abc' uses '(?i', which JavaScript reads differently.")]
     [TestCase(typeof(PatternCategory), "PatternCategory.Text: the pattern '\\p{L}+' uses '\\p', which JavaScript reads differently.")]
@@ -543,7 +528,6 @@ public class OptionsContractTests
     // A null where the attribute takes a list counts as no values.
     [TestCase(typeof(WhenNullValues), "WhenNullValues.Path: [RequiredWhen] needs at least one value.")]
     [TestCase(typeof(WhenNullValue), "WhenNullValue.Path: the value 'null' of [RequiredWhen] doesn't have the type of 'kind'.")]
-    [TestCase(typeof(AnyOfNull), "AnyOfNull: [RequiredAnyOf] needs at least 2 members.")]
     public void Attribute_WithNull_Throws(Type type, string message)
     {
         Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
@@ -553,13 +537,13 @@ public class OptionsContractTests
     [Test]
     public void Throw_HappensOnFirstReadAndOnExport()
     {
-        const string Message = "AnyOfRepeat: [RequiredAnyOf] lists 'a' more than once.";
+        const string Message = "AnyOfUnknown: [RequiredAnyOf] takes the C# names of options, but the type doesn't have 'Hsh'.";
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(() => OptionsReader.Read<AnyOfRepeat>("{}", "a.jsonc"), Throws.InvalidOperationException.With.Message.EqualTo(Message));
-            Assert.That(() => OptionsSchemaExporter.Export<AnyOfRepeat>("x"), Throws.InvalidOperationException.With.Message.EqualTo(Message));
-            Assert.That(() => OptionsReader.Read<AnyOfRepeat>("{}", "a.jsonc"), Throws.InvalidOperationException.With.Message.EqualTo(Message));
+            Assert.That(() => OptionsReader.Read<AnyOfUnknown>("{}", "a.jsonc"), Throws.InvalidOperationException.With.Message.EqualTo(Message));
+            Assert.That(() => OptionsSchemaExporter.Export<AnyOfUnknown>("x"), Throws.InvalidOperationException.With.Message.EqualTo(Message));
+            Assert.That(() => OptionsReader.Read<AnyOfUnknown>("{}", "a.jsonc"), Throws.InvalidOperationException.With.Message.EqualTo(Message));
         }
     }
 
@@ -759,9 +743,9 @@ file sealed class HoldsPolymorphic
     public Animal? Animal { get; set; }
 }
 
-file sealed class HoldsGuidKeys
+file sealed class HoldsObjectKeys
 {
-    public Dictionary<Guid, int> Map { get; set; } = [];
+    public Dictionary<object, int> Map { get; set; } = [];
 }
 
 file sealed class LooseNumbers
@@ -1003,14 +987,6 @@ file sealed class WhenNotAMember
     public string? Path { get; set; }
 }
 
-file sealed class WhenRepeated
-{
-    public OutputKind Kind { get; set; }
-
-    [RequiredWhen(nameof(Kind), OutputKind.File, OutputKind.File)]
-    public string? Path { get; set; }
-}
-
 file sealed class PatternEmpty
 {
     [RegularExpression("")]
@@ -1054,28 +1030,10 @@ file sealed class HoldsTuple
     public (int A, string B) Pair { get; set; }
 }
 
-[RequiredAnyOf(null!)]
-file sealed class AnyOfNull
-{
-    public string? A { get; set; }
-}
-
 [RequiredAnyOf(nameof(Hash), "Hsh")]
 file sealed class AnyOfUnknown
 {
     public string? Hash { get; set; }
-}
-
-[RequiredAnyOf(nameof(Hash))]
-file sealed class AnyOfOne
-{
-    public string? Hash { get; set; }
-}
-
-[RequiredAnyOf(nameof(A), nameof(A))]
-file sealed class AnyOfRepeat
-{
-    public string? A { get; set; }
 }
 
 file sealed class WhenDocumentKey

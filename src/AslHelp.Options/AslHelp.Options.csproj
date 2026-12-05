@@ -20,6 +20,9 @@
       T:System.HashCode;
       T:System.Index;
       T:System.Range;
+      T:System.Reflection.NullabilityInfo;
+      T:System.Reflection.NullabilityInfoContext;
+      T:System.Reflection.NullabilityState;
       T:System.Runtime.CompilerServices.CallerArgumentExpressionAttribute;
       T:System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute;
       T:System.Runtime.CompilerServices.IsExternalInit;

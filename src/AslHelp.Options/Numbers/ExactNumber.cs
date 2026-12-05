@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Numbers;
 
 /// <summary>
 ///     Compares numbers written as decimal text, exactly as written, and writes .NET numbers as such text.
@@ -13,8 +13,15 @@ namespace AslHelp.Options.Reading;
 /// </remarks>
 internal static class ExactNumber
 {
-    // An exponent this large is past every bound, so a larger one compares the same.
-    private const long ExponentLimit = 1_000_000_000_000;
+    /// <summary>
+    ///     The largest exponent a parser counts up to.
+    /// </summary>
+    /// <remarks>
+    ///     The limit is 1 past <see cref="uint.MaxValue"/>. A string can't have more than <see cref="int.MaxValue"/>
+    ///     fraction digits, so an exponent at the limit stays past every range a check uses, even after the count of
+    ///     fraction digits is taken off. A larger exponent returns the same result as the limit.
+    /// </remarks>
+    public const long ExponentLimit = (long)uint.MaxValue + 1;
 
     /// <summary>
     ///     Returns a negative number, zero or a positive number as <paramref name="left"/> is less than, equal to or
@@ -32,25 +39,76 @@ internal static class ExactNumber
             return a.Sign.CompareTo(b.Sign);
         }
 
-        int magnitude = CompareMagnitude(a, b);
+        int magnitude = CompareMagnitude(in a, in b);
         return a.Sign < 0 ? -magnitude : magnitude;
     }
 
     /// <summary>
-    ///     Compares the absolute values of two texts.
+    ///     Compares the absolute values of 2 numbers.
     /// </summary>
     public static int CompareMagnitude(
-        string left,
-        string right)
+        in Parsed left,
+        in Parsed right)
     {
-        return CompareMagnitude(Parsed.From(left), Parsed.From(right));
+        if (left.Sign == 0 || right.Sign == 0)
+        {
+            return Math.Abs(left.Sign).CompareTo(Math.Abs(right.Sign));
+        }
+
+        if (left.Exponent != right.Exponent)
+        {
+            return left.Exponent.CompareTo(right.Exponent);
+        }
+
+        for (int i = 0; i < Math.Max(left.DigitCount, right.DigitCount); i++)
+        {
+            int difference = left.DigitAt(i) - right.DigitAt(i);
+
+            if (difference != 0)
+            {
+                return difference;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    ///     Checks whether System.Text.Json reads a number text with its exponent as a <see cref="decimal"/> on every
+    ///     framework.
+    /// </summary>
+    /// <remarks>
+    ///     System.Text.Json on .NET Framework fails to read a decimal whose exponent, counted for its digits as 1 whole
+    ///     number, is above 2147483647, such as <c>0e2147483648</c>. It also fails when the exponent as written is below
+    ///     -4294967295, such as <c>1e-4294967296</c>, while it reads <c>1e-4294967295</c> as 0. System.Text.Json on .NET
+    ///     reads all 3. The reader fails for both on every framework because a document has to read the same everywhere.
+    /// </remarks>
+    public static bool ExponentFitsDecimal(Parsed number)
+    {
+        return number.WholeExponent <= int.MaxValue && number.WrittenExponent >= -uint.MaxValue;
+    }
+
+    /// <summary>
+    ///     Checks whether System.Text.Json reads a number text with its exponent as a <see cref="double"/> or a
+    ///     <see cref="float"/> on every framework.
+    /// </summary>
+    /// <remarks>
+    ///     The check counts the exponent for the digits as 1 whole number. The exponent of <c>1.5e-3</c> counts as -4
+    ///     that way, because it's <c>15e-4</c>. System.Text.Json on .NET Framework fails to read a double whose exponent
+    ///     counted that way is past ±2147483647, such as <c>0e2147483648</c> or <c>1e-2147483648</c>. System.Text.Json
+    ///     on .NET reads both. The reader fails for them on every framework because a document has to read the same
+    ///     everywhere.
+    /// </remarks>
+    public static bool ExponentFitsDouble(Parsed number)
+    {
+        return number.WholeExponent is >= -int.MaxValue and <= int.MaxValue;
     }
 
     /// <summary>
     ///     Returns the shortest text from 15 digits up that reads back as the same finite double.
     /// </summary>
     /// <remarks>
-    ///     "R" gives the shortest text on .NET and up to 17 digits on .NET Framework, so it isn't used.
+    ///     "R" returns the shortest text on .NET but up to 17 digits on .NET Framework, so it isn't used.
     /// </remarks>
     public static string Text(double number)
     {
@@ -86,33 +144,6 @@ internal static class ExactNumber
         return number.ToString("G9", CultureInfo.InvariantCulture);
     }
 
-    private static int CompareMagnitude(
-        Parsed a,
-        Parsed b)
-    {
-        if (a.Sign == 0 || b.Sign == 0)
-        {
-            return Math.Abs(a.Sign).CompareTo(Math.Abs(b.Sign));
-        }
-
-        if (a.Exponent != b.Exponent)
-        {
-            return a.Exponent.CompareTo(b.Exponent);
-        }
-
-        for (int i = 0; i < Math.Max(a.DigitCount, b.DigitCount); i++)
-        {
-            int difference = a.DigitAt(i) - b.DigitAt(i);
-
-            if (difference != 0)
-            {
-                return difference;
-            }
-        }
-
-        return 0;
-    }
-
     private static string Format(int digits)
     {
         return "G" + digits.ToString(CultureInfo.InvariantCulture);
@@ -121,7 +152,7 @@ internal static class ExactNumber
     /// <summary>
     ///     A number as 0.d1d2…dn × 10^<see cref="Exponent"/>, with d1 not 0 and dn not 0.
     /// </summary>
-    private readonly struct Parsed
+    public readonly struct Parsed
     {
         private readonly string _text;
         private readonly int _integerStart;
@@ -137,7 +168,9 @@ internal static class ExactNumber
             int first,
             int digitCount,
             long exponent,
-            int sign)
+            int sign,
+            long writtenExponent,
+            long wholeExponent)
         {
             _text = text;
             _integerStart = integerStart;
@@ -147,6 +180,8 @@ internal static class ExactNumber
             DigitCount = digitCount;
             Exponent = exponent;
             Sign = sign;
+            WholeExponent = wholeExponent;
+            WrittenExponent = writtenExponent;
         }
 
         /// <summary>
@@ -154,6 +189,9 @@ internal static class ExactNumber
         /// </summary>
         public int DigitCount { get; }
 
+        /// <summary>
+        ///     The exponent of the number written as 0.d1d2…dn.
+        /// </summary>
         public long Exponent { get; }
 
         /// <summary>
@@ -161,6 +199,19 @@ internal static class ExactNumber
         /// </summary>
         public int Sign { get; }
 
+        /// <summary>
+        ///     The exponent of the number with its digits as 1 whole number, as written.
+        /// </summary>
+        public long WholeExponent { get; }
+
+        /// <summary>
+        ///     The exponent as written, such as -3 for <c>1.5e-3</c>.
+        /// </summary>
+        public long WrittenExponent { get; }
+
+        /// <summary>
+        ///     Parses a number text.
+        /// </summary>
         public static Parsed From(string text)
         {
             int i = 0;
@@ -204,7 +255,8 @@ internal static class ExactNumber
                 exponent = isNegativeExponent ? -exponent : exponent;
             }
 
-            Parsed digits = new(text, integerStart, integerLength, fractionStart, 0, integerLength + fractionLength, 0, 0);
+            long wholeExponent = exponent - fractionLength;
+            Parsed digits = new(text, integerStart, integerLength, fractionStart, 0, integerLength + fractionLength, 0, 0, exponent, wholeExponent);
             int first = 0;
 
             while (first < digits.DigitCount && digits.RawDigitAt(first) == '0')
@@ -214,7 +266,7 @@ internal static class ExactNumber
 
             if (first == digits.DigitCount)
             {
-                return default;
+                return new(text, 0, 0, 0, 0, 0, 0, 0, exponent, wholeExponent);
             }
 
             int last = digits.DigitCount - 1;
@@ -232,11 +284,13 @@ internal static class ExactNumber
                 first,
                 last - first + 1,
                 integerLength - first + exponent,
-                isNegative ? -1 : 1);
+                isNegative ? -1 : 1,
+                exponent,
+                wholeExponent);
         }
 
         /// <summary>
-        ///     Returns the significant digit at the index, or 0 past the last one.
+        ///     Returns the significant digit at the index, or 0 past the last digit.
         /// </summary>
         public int DigitAt(int index)
         {

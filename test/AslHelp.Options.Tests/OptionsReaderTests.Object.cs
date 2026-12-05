@@ -44,11 +44,33 @@ public partial class OptionsReaderTests
         Assert.That(FromObject(new Flags()).Size, Is.EqualTo(64));
     }
 
-    // An empty list isn't set either.
+    // An empty list is set, so it replaces the list of the file.
     [Test]
-    public void Object_EmptyList_KeepsTheBase()
+    public void Object_EmptyList_ReplacesTheBase()
     {
-        Assert.That(FromObject(new Flags { Profiles = [] }).Profiles, Is.EqualTo(["base"]));
+        Assert.That(FromObject(new Flags { Profiles = [] }).Profiles, Is.Empty);
+    }
+
+    // A list with an initializer is set on every instance, so it replaces the list of the file, also when it's empty.
+    [Test]
+    public void Object_InitializedEmptyList_ReplacesTheBase()
+    {
+        var lists = OptionsReader.Read<Lists>(
+            OptionsSource.Json("""{"names":["a"],"set":[1]}""", "a.jsonc"),
+            OptionsSource.Object(new Lists(), "command line")).Unwrap();
+
+        Assert.That((lists.Names, lists.Set), Is.EqualTo((new List<string>(), new HashSet<int>())));
+    }
+
+    // An empty dictionary is set and merges entry by entry, which keeps every entry of the file.
+    [Test]
+    public void Object_EmptyDictionary_KeepsTheEntriesOfTheBase()
+    {
+        var wide = OptionsReader.Read<Wide>(
+            OptionsSource.Json("""{"map":{"a":1}}""", "a.jsonc"),
+            OptionsSource.Object(new Wide { Map = [] }, "command line")).Unwrap();
+
+        Assert.That(wide.Map, Is.EqualTo(new Dictionary<string, int> { ["a"] = 1 }));
     }
 
     // A section recurses with the same rule, so it only overrides the members it sets.
@@ -161,22 +183,47 @@ public partial class OptionsReaderTests
             Is.EqualTo([(OptionsErrorKind.InvalidValue, "any")]));
     }
 
-    // A set with no items and a struct collection at its default aren't set, as an empty list isn't.
+    // A set with no items is set, so it replaces the set of the file.
     [Test]
-    public void Object_EmptySetAndDefaultStructCollection_KeepTheBase()
+    public void Object_EmptySet_ReplacesTheBase()
     {
         var wide = OptionsReader.Read<Wide>(
-            OptionsSource.Json("""{"tags":["a"],"numbers":[1]}""", "a.jsonc"),
-            OptionsSource.Object(new Wide { Tags = [], Numbers = default(ImmutableArray<int>) }, "command line")).Unwrap();
+            OptionsSource.Json("""{"tags":["a"]}""", "a.jsonc"),
+            OptionsSource.Object(new Wide { Tags = [] }, "command line")).Unwrap();
 
-        Assert.That((wide.Tags, wide.Numbers?.Length), Is.EqualTo((new HashSet<string> { "a" }, (int?)1)));
+        Assert.That(wide.Tags, Is.Empty);
     }
 
-    // Flag bits without a name are an error, as an enum value without a name is.
+    // A struct collection at its default doesn't have items to enumerate, so it isn't set and the value of the file stays.
     [Test]
-    public void Object_FlagsWithUnnamedBits_IsAnError()
+    public void Object_DefaultStructCollection_KeepsTheBase()
     {
-        var error = ReadWide(new Wide { Sinks = (Sinks)8 | Sinks.File }).Errors.Single();
+        var wide = OptionsReader.Read<Wide>(
+            OptionsSource.Json("""{"numbers":[1]}""", "a.jsonc"),
+            OptionsSource.Object(new Wide { Numbers = default(ImmutableArray<int>) }, "command line")).Unwrap();
+
+        Assert.That(wide.Numbers?.Length, Is.EqualTo(1));
+    }
+
+    // An empty struct collection is set, so it replaces the list of the file.
+    [Test]
+    public void Object_EmptyStructCollection_ReplacesTheBase()
+    {
+        var wide = OptionsReader.Read<Wide>(
+            OptionsSource.Json("""{"numbers":[1]}""", "a.jsonc"),
+            OptionsSource.Object(new Wide { Numbers = ImmutableArray<int>.Empty }, "command line")).Unwrap();
+
+        Assert.That(wide.Numbers?.Length, Is.Zero);
+    }
+
+    // Flag bits without a name are written as a number, which is an error when the settings don't take numbers.
+    [Test]
+    public void Object_FlagsWithUnnamedBitsWithoutNumbers_IsAnError()
+    {
+        var error = ((OptionsErrors)OptionsReader.Read<Wide>(
+            new OptionsReaderSettings { AllowChoiceNumbers = false },
+            OptionsSource.Json("{}", "a.jsonc"),
+            OptionsSource.Object(new Wide { Sinks = (Sinks)8 | Sinks.File }, "command line")).UnwrapErr()).Errors.Single();
 
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.TypeMismatch, "sinks[1]")));
     }

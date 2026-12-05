@@ -61,9 +61,11 @@ internal enum Server
     Plain,
 }
 
+// The name differs from the C# name, so a document only reaches the member through the non-ASCII letter.
 internal enum Umlaut
 {
-    Über,
+    [JsonStringEnumMemberName("\u00FCber")]
+    Uber,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -235,11 +237,17 @@ internal sealed class Keys
 
     public Dictionary<ulong, string> Big { get; set; } = [];
 
+    public Dictionary<Guid, string> Ids { get; set; } = [];
+
     public Dictionary<Mode, int> Levels { get; set; } = [];
 
     public Dictionary<string, List<int>> Map { get; set; } = [];
 
+    public Dictionary<double, string> Ratios { get; set; } = [];
+
     public Dictionary<string, string> Settings { get; set; } = [];
+
+    public Dictionary<Sinks, int> Targets { get; set; } = [];
 }
 
 internal sealed class Choices
@@ -300,6 +308,33 @@ internal sealed class Lists
     public IList<int> Interface { get; set; } = [];
 
 }
+
+internal sealed class Nulls
+{
+    public string[] Array { get; set; } = [];
+
+    public Dictionary<string, string> Labels { get; set; } = [];
+
+    public NameList Loose { get; set; } = [];
+
+    public string?[] MaybeArray { get; set; } = [];
+
+    public Dictionary<string, List<string?>> MaybeGroups { get; set; } = [];
+
+    public List<List<string?>> MaybeGrid { get; set; } = [];
+
+    public Dictionary<string, string?> MaybeLabels { get; set; } = [];
+
+    public List<string?> MaybeNames { get; set; } = [];
+
+    public List<string>? Names { get; set; }
+}
+
+// Derives from a list of strings, so a member of this type doesn't have an annotation for the items.
+internal sealed class NameList : List<string>;
+
+internal sealed record NullsRecord(
+    List<string?> Names);
 
 internal sealed class Leaves
 {

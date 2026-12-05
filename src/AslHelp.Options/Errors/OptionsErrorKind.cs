@@ -6,18 +6,19 @@ namespace AslHelp.Options.Errors;
 public enum OptionsErrorKind
 {
     /// <summary>
-    ///     The text isn't valid JSON, or it has data after the value.
+    ///     The text isn't valid JSON or valid UTF-8, contains half of a surrogate pair, or contains data after the value.
     /// </summary>
     Syntax,
 
     /// <summary>
-    ///     A value nests deeper than 64 levels.
+    ///     A value nests deeper than <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/> allows, which is 64
+    ///     levels by default.
     /// </summary>
     TooDeep,
 
     /// <summary>
-    ///     An object sets a key twice and the settings refuse repeated keys. Another spelling or a colon key of the same
-    ///     member counts as the same key.
+    ///     An object sets a key twice and the settings don't allow repeated keys. Another spelling or a colon key of the
+    ///     same member counts as the same key.
     /// </summary>
     DuplicateKey,
 
@@ -27,7 +28,8 @@ public enum OptionsErrorKind
     UnknownKey,
 
     /// <summary>
-    ///     A colon key has an empty name, or it reaches into a value that isn't a section.
+    ///     A colon key has an empty name, reaches into a value that isn't a section, or reaches the same section type
+    ///     twice.
     /// </summary>
     InvalidColonKey,
 
@@ -57,7 +59,7 @@ public enum OptionsErrorKind
     InvalidNumber,
 
     /// <summary>
-    ///     A number is past the range of its type or of a <c>[Range]</c>.
+    ///     A number is outside the range of its type or its <c>[Range]</c>.
     /// </summary>
     OutOfRange,
 
@@ -82,7 +84,9 @@ public enum OptionsErrorKind
     PatternTimeout,
 
     /// <summary>
-    ///     A converter or a validation attribute refused the value.
+    ///     System.Text.Json, a converter, a validation attribute,
+    ///     <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/> or a check passed to
+    ///     <see cref="OptionsReader"/> found the value invalid.
     /// </summary>
     InvalidValue,
 }

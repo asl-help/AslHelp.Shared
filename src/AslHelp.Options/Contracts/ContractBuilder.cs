@@ -1,4 +1,4 @@
-using AslHelp.Options.Reading;
+using AslHelp.Options.Json;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -18,36 +18,27 @@ namespace AslHelp.Options.Contracts;
 ///     Builds the contracts of every type a root type reaches, from the System.Text.Json metadata of the types.
 /// </summary>
 /// <remarks>
-///     One builder builds one whole graph with its own dictionary, so a recursive type resolves inside the build and no
-///     other thread gets a contract before it's complete. Every invalid declaration throws an
-///     <see cref="InvalidOperationException"/> that names the type and the member.
+///     Each builder builds 1 whole graph with its own dictionary, so a recursive type resolves inside the build and
+///     other threads only get complete contracts. Every invalid declaration throws an
+///     <see cref="InvalidOperationException"/> with the type and the member in its message.
 /// </remarks>
 internal sealed class ContractBuilder(OptionsReaderSettings settings)
 {
     // The ISO 8601 profile of System.Text.Json: a date, then optionally a time with or without seconds and fractions,
     // then optionally an offset of hours with or without minutes. The hour stops at 23, because .NET reads 24:00 as
-    // the next day and .NET Framework refuses it.
+    // the next day and .NET Framework fails to read it.
     private const string DateTimePattern = @"\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::\d{2})?)?)?";
 
-    private static readonly Dictionary<Type, (long Minimum, ulong Maximum)> _integerRanges = new()
-    {
-        [typeof(sbyte)] = (sbyte.MinValue, (ulong)sbyte.MaxValue),
-        [typeof(byte)] = (byte.MinValue, byte.MaxValue),
-        [typeof(short)] = (short.MinValue, (ulong)short.MaxValue),
-        [typeof(ushort)] = (ushort.MinValue, ushort.MaxValue),
-        [typeof(int)] = (int.MinValue, int.MaxValue),
-        [typeof(uint)] = (uint.MinValue, uint.MaxValue),
-        [typeof(long)] = (long.MinValue, long.MaxValue),
-        [typeof(ulong)] = (0, ulong.MaxValue),
-        [typeof(nint)] = ((long Minimum, ulong Maximum))(IntPtr.Size == 4 ? (int.MinValue, int.MaxValue) : (long.MinValue, long.MaxValue)),
-        [typeof(nuint)] = IntPtr.Size == 4 ? (0, uint.MaxValue) : (0, ulong.MaxValue),
-    };
+    private readonly Dictionary<Type, TypeContract> _contracts = [];
+
+    // The bind options without a DictionaryKeyPolicy, created once per builder for the keys that a policy would change.
+    private JsonSerializerOptions? _keyWriteOptions;
 
     // The forms of the types System.Text.Json reads itself. A pattern states the form System.Text.Json reads, and
     // System.Text.Json still checks the value, such as the hours of a time span or the day of a date. A date and time
     // gets no "date-time" format, because that format needs the seconds and the offset, which System.Text.Json reads
     // without. A URI gets no "uri-reference" format either, because System.Uri takes any text as a relative
-    // reference. Base64 text has to end in a character whose unused bits are 0, because only .NET refuses the others.
+    // reference. Base64 text has to end in a character whose unused bits are 0, because only .NET fails to read the others.
     private static readonly Dictionary<Type, LeafForm> _leafForms = new()
     {
         [typeof(DateTime)] = new(SR.LeafDateTime, DateTimePattern, Format: null),
@@ -64,7 +55,9 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         [typeof(char)] = new(SR.LeafChar, @"[^\uD800-\uDFFF]", Format: null),
     };
 
-    private readonly Dictionary<Type, TypeContract> _contracts = [];
+    // Reads the annotations of the members with 1 context per build, because a context isn't thread-safe and 1 build
+    // runs on 1 thread.
+    private readonly NullabilityInfoContext _nullability = new();
 
     /// <summary>
     ///     Builds the contract of a type and of every type it reaches.
@@ -72,111 +65,6 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     public TypeContract Build(Type type)
     {
         return Build(type, TypeNames.Display(type));
-    }
-
-    private static bool IsAny(Type type)
-    {
-        return type == typeof(object) || type == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(type);
-    }
-
-    // A tuple has fields, which System.Text.Json doesn't read, so it would be an object without options.
-    private static bool IsTuple(Type type)
-    {
-        return type.IsGenericType
-            && type.Namespace == "System"
-            && (type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal) || type.Name.StartsWith("Tuple`", StringComparison.Ordinal));
-    }
-
-    private static TypeContract? CreateScalar(Type type)
-    {
-        if (_integerRanges.TryGetValue(type, out var range))
-        {
-            return new IntegerContract(type, range.Minimum, range.Maximum);
-        }
-
-        return Type.GetTypeCode(type) switch
-        {
-            TypeCode.Double => new FloatContract(type, isSingle: false),
-            TypeCode.Single => new FloatContract(type, isSingle: true),
-            TypeCode.Decimal => new DecimalContract(),
-            TypeCode.Boolean => new BoolContract(),
-            TypeCode.String => new StringContract(),
-            _ => null,
-        };
-    }
-
-    private static InvalidOperationException Refuse(string message, Exception? inner = null)
-    {
-        return new(message, inner);
-    }
-
-    private JsonTypeInfo GetTypeInfo(
-        Type type,
-        string label,
-        JsonSerializerOptions? options = null)
-    {
-        try
-        {
-            return (options ?? settings.BindOptions).GetTypeInfo(type);
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException)
-        {
-            ThrowIfAnEnumIsInvalid(type);
-            throw Refuse(SR.FormatContractRefusedBySerializer(label, exception.Message), exception);
-        }
-    }
-
-    // System.Text.Json on .NET Framework refuses an empty enum name when it reads the metadata of a type with a member
-    // of that enum, so the names of the enums that the members reach are checked first, which gives the message of
-    // the contract on every framework.
-    private void ThrowIfAnEnumIsInvalid(Type type)
-    {
-        var memberTypes = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Select(static property => property.PropertyType)
-            .Concat(type.GetFields(BindingFlags.Public | BindingFlags.Instance).Select(static field => field.FieldType));
-
-        foreach (var memberType in memberTypes)
-        {
-            var reached = memberType.IsGenericType ? memberType.GetGenericArguments() : [memberType.GetElementType() ?? memberType];
-
-            foreach (var candidate in reached.Append(memberType))
-            {
-                var enumType = Nullable.GetUnderlyingType(candidate) ?? candidate;
-
-                if (enumType.IsEnum)
-                {
-                    _ = ChoiceNames.Get(enumType, settings);
-                }
-            }
-        }
-    }
-
-    // A converter declared on a member runs with options of its own, so the pass can read the value on its own.
-    private JsonTypeInfo GetConverterTypeInfo(
-        Type type,
-        JsonConverter converter,
-        string label)
-    {
-        JsonSerializerOptions options = new(settings.BindOptions);
-        options.Converters.Insert(0, converter);
-
-        return GetTypeInfo(type, label, options);
-    }
-
-    private static void ThrowIfNumberHandlingIsLoose(
-        JsonNumberHandling? numberHandling,
-        string label)
-    {
-        if (numberHandling is { } handling && handling != JsonNumberHandling.Strict)
-        {
-            throw Refuse(SR.FormatContractNumberHandling(label));
-        }
-    }
-
-    private bool IsConverted(Type type)
-    {
-        return type.GetCustomAttribute<JsonConverterAttribute>() is not null
-            || settings.Json.Converters.Any(converter => converter.CanConvert(type));
     }
 
     private TypeContract Build(
@@ -211,7 +99,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     {
         if (Nullable.GetUnderlyingType(type) is not null)
         {
-            throw Refuse(SR.FormatContractUnsupportedType(label, TypeNames.Display(type)));
+            throw ContractRefusal.Create(SR.FormatContractUnsupportedType(label, TypeNames.Display(type)));
         }
 
         if (type.IsEnum)
@@ -238,12 +126,12 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         if (IsTuple(type))
         {
-            throw Refuse(SR.FormatContractTupleType(label, TypeNames.Display(type)));
+            throw ContractRefusal.Create(SR.FormatContractTupleType(label, TypeNames.Display(type)));
         }
 
         if (typeInfo.PolymorphismOptions is not null)
         {
-            throw Refuse(SR.FormatContractPolymorphicType(label, TypeNames.Display(type)));
+            throw ContractRefusal.Create(SR.FormatContractPolymorphicType(label, TypeNames.Display(type)));
         }
 
         ThrowIfNumberHandlingIsLoose(typeInfo.NumberHandling, label);
@@ -253,10 +141,35 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             JsonTypeInfoKind.Enumerable => CreateList(type, typeInfo, label),
             JsonTypeInfoKind.Dictionary => CreateDictionary(type, typeInfo, label),
             JsonTypeInfoKind.Object when type.IsInterface || type.IsAbstract
-                => throw Refuse(SR.FormatContractAbstractType(label, TypeNames.Display(type))),
+                => throw ContractRefusal.Create(SR.FormatContractAbstractType(label, TypeNames.Display(type))),
             JsonTypeInfoKind.Object => CreateObject(type, typeInfo),
-            _ => throw Refuse(SR.FormatContractUnsupportedType(label, TypeNames.Display(type))),
+            _ => throw ContractRefusal.Create(SR.FormatContractUnsupportedType(label, TypeNames.Display(type))),
         };
+    }
+
+    private DictionaryContract CreateDictionary(
+        Type type,
+        JsonTypeInfo typeInfo,
+        string label)
+    {
+        var keyType = typeInfo.KeyType!;
+
+        // Reads an integer or string key with the reader of keys even under a converter of the settings, because
+        // System.Text.Json reads a key with its own converter when a custom one doesn't override ReadAsPropertyName.
+        var key = CreateScalar(keyType) is (StringContract or IntegerContract) and var scalar ? scalar
+            : keyType.IsEnum && !IsConverted(keyType) ? Build(keyType, label)
+            : CreateSerializerKey(keyType, label);
+
+        DictionaryContract contract = new(type, key);
+        _contracts[type] = contract;
+
+        // Lets a reference value take null, as System.Text.Json reads it, because only the member that reaches the
+        // dictionary has annotations. WithNullability narrows the copy of a member to the annotations of that member.
+        var valueType = typeInfo.ElementType!;
+        var underlying = Nullable.GetUnderlyingType(valueType);
+        contract.Complete(Build(underlying ?? valueType, label), valueIsNullable: underlying is not null || !valueType.IsValueType);
+
+        return contract;
     }
 
     private ListContract CreateList(
@@ -268,129 +181,13 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         ListContract contract = new(type);
         _contracts[type] = contract;
 
+        // Lets a reference item take null, as System.Text.Json reads it, because only the member that reaches the list
+        // has annotations. WithNullability narrows the copy of a member to the annotations of that member.
         var itemType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(itemType);
-        contract.Complete(Build(underlying ?? itemType, label), itemIsNullable: underlying is not null);
+        contract.Complete(Build(underlying ?? itemType, label), itemIsNullable: underlying is not null || !itemType.IsValueType);
 
         return contract;
-    }
-
-    private DictionaryContract CreateDictionary(
-        Type type,
-        JsonTypeInfo typeInfo,
-        string label)
-    {
-        var keyType = typeInfo.KeyType!;
-
-        // Reads a number or string key with the reader of keys even under a converter of the settings, because
-        // System.Text.Json reads a key with its own converter when a custom one doesn't override ReadAsPropertyName.
-        var key = CreateScalar(keyType) ?? Build(keyType, label);
-
-        if (key is not (StringContract or IntegerContract or ChoiceContract { Names.IsFlags: false }))
-        {
-            throw Refuse(SR.FormatContractDictionaryKeyType(label, TypeNames.Display(keyType)));
-        }
-
-        DictionaryContract contract = new(type, key);
-        _contracts[type] = contract;
-
-        var valueType = typeInfo.ElementType!;
-        var underlying = Nullable.GetUnderlyingType(valueType);
-        contract.Complete(Build(underlying ?? valueType, label), valueIsNullable: underlying is not null);
-
-        return contract;
-    }
-
-    private ObjectContract CreateObject(
-        Type type,
-        JsonTypeInfo typeInfo)
-    {
-        ObjectContract contract = new(type, typeInfo, settings.KeyComparer);
-        _contracts[type] = contract;
-
-        string label = TypeNames.Display(type);
-
-        // A new instance is read for the defaults and for the object a getter-only member returns.
-        object? instance = Run(() => typeInfo.CreateObject?.Invoke(), SR.FormatContractConstructorThrows, label);
-
-        List<MemberContract> members = [];
-        bool keepsUnknownKeys = false;
-
-        foreach (var property in typeInfo.Properties)
-        {
-            if (property.IsExtensionData)
-            {
-                keepsUnknownKeys = true;
-            }
-            else if (CreateMember(type, property, instance) is { } member)
-            {
-                members.Add(member);
-            }
-        }
-
-        foreach (var member in members)
-        {
-            member.RequiredWhen = CreateRequiredWhen(member, members, instance);
-        }
-
-        // Runs after the members are built, so a declaration the contract refuses, such as an empty enum name, gets
-        // the same message on every framework.
-        ThrowIfNotCreatable(typeInfo, label);
-
-        // Takes the handling of the type over the one of the options, as JsonTypeInfo.EffectiveUnmappedMemberHandling
-        // does. The extension data keeps the unknown keys either way.
-        var handling = typeInfo.UnmappedMemberHandling ?? settings.Json.UnmappedMemberHandling;
-
-        contract.Complete(
-            members,
-            CreateAnyOf(type, members),
-            type.GetCustomAttribute<DescriptionAttribute>()?.Description,
-            keepsUnknownKeys,
-            dropsUnknownKeys: !keepsUnknownKeys && handling == JsonUnmappedMemberHandling.Skip);
-
-        return contract;
-    }
-
-    // Binds an empty object once, so a type System.Text.Json can't create, such as one with only a private
-    // constructor or one whose constructor throws for a default argument, fails here instead of at the first read
-    // that sets it. A missing required member is a document error, which doesn't matter here.
-    private static void ThrowIfNotCreatable(
-        JsonTypeInfo typeInfo,
-        string label)
-    {
-        try
-        {
-            _ = JsonSerializer.Deserialize("{}"u8, typeInfo);
-        }
-        catch (JsonException)
-        {
-            // The empty object misses a required member, which only a document can set.
-        }
-        catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
-        {
-            throw Refuse(SR.FormatContractRefusedBySerializer(label, StjMessages.WithoutPosition(exception.Message)), exception);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            throw Refuse(SR.FormatContractConstructorThrows(label, exception.Message), exception);
-        }
-    }
-
-    // Runs code of the options type while the contract is built, such as a constructor or a getter, and refuses the
-    // type when that code throws.
-    private static T Run<T>(
-        Func<T> code,
-        Func<string, string, string> formatMessage,
-        string label)
-    {
-        try
-        {
-            return code();
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            throw Refuse(formatMessage(label, exception.Message), exception);
-        }
     }
 
     // Returns the member, or null when the property is no option: a getter-only member that the document can't fill.
@@ -410,25 +207,25 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         if (property.Name.Length == 0)
         {
-            throw Refuse(SR.FormatContractKeyEmpty(label));
+            throw ContractRefusal.Create(SR.FormatContractKeyEmpty(label));
         }
 
         if (property.Name.Contains(':', StringComparison.Ordinal))
         {
-            throw Refuse(SR.FormatContractKeyWithColon(label, property.Name));
+            throw ContractRefusal.Create(SR.FormatContractKeyWithColon(label, property.Name));
         }
 
         bool startsWithItems = false;
 
         if (isPopulated && instance is not null)
         {
-            object start = Run(() => property.Get!(instance), SR.FormatContractGetterThrows, label)
-                ?? throw Refuse(SR.FormatContractGetterReturnsNull(label));
+            object start = ContractRefusal.Guard(() => property.Get!(instance), SR.FormatContractGetterThrows, label)
+                ?? throw ContractRefusal.Create(SR.FormatContractGetterReturnsNull(label));
 
             // An array or a read-only collection can't take the items of a document.
             if (start is Array or IList { IsReadOnly: true } or IDictionary { IsReadOnly: true })
             {
-                throw Refuse(SR.FormatContractPopulatedReadOnly(label));
+                throw ContractRefusal.Create(SR.FormatContractPopulatedReadOnly(label));
             }
 
             startsWithItems = start is IEnumerable items and not string && HasItems(items);
@@ -442,10 +239,14 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             ? new LeafContract(property.PropertyType, GetConverterTypeInfo(property.PropertyType, converter, label), form: null)
             : Build(underlying ?? property.PropertyType, label);
 
-        type = WithOptionAliases(type, attributes.Get<ChoiceAliasAttribute>(), label);
+        type = WithOptionAliases(WithNullability(type, property), attributes.Get<ChoiceAliasAttribute>(), label);
 
+        // Reads the annotation of a reference member only under RespectNullableAnnotations, because System.Text.Json
+        // takes null for any reference member otherwise.
         bool isNullable = underlying is not null
-            || (!property.PropertyType.IsValueType && !isPopulated && (property.AssociatedParameter?.IsNullable ?? property.IsSetNullable));
+            || (!property.PropertyType.IsValueType
+                && !isPopulated
+                && (!settings.Json.RespectNullableAnnotations || (property.AssociatedParameter?.IsNullable ?? property.IsSetNullable)));
 
         // Requires a constructor parameter without a default only under RespectRequiredConstructorParameters, because
         // System.Text.Json passes the default of its type otherwise.
@@ -455,15 +256,147 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         MemberContract member = new(property.Name, memberName, label, property, type, isNullable, isRequired, isPopulated)
         {
             StartsWithItems = startsWithItems,
-            AttributeRules = [.. attributes.GetValidation().Where(IsOther).Select(static attribute => new AttributeRule(attribute))],
-            CountRules = [.. CreateCountRules(attributes, type, label)],
+            AttributeRules = [.. MemberRules.CreateAttributeRules(attributes)],
+            CountRules = [.. MemberRules.CreateCountRules(attributes, type, label)],
             Description = attributes.Find<DescriptionAttribute>()?.Description,
-            ItemRules = [.. CreateItemRules(attributes, type, label)],
+            ItemRules = [.. MemberRules.CreateItemRules(attributes, type, label, settings)],
             Required = attributes.Find<RequiredAttribute>() is { } required ? new RequiredRule(required) : null,
         };
 
-        ThrowIfLengthsContradict(member);
+        MemberRules.ThrowIfLengthsContradict(member);
         return member;
+    }
+
+    private ObjectContract CreateObject(
+        Type type,
+        JsonTypeInfo typeInfo)
+    {
+        ObjectContract contract = new(type, typeInfo, settings.KeyComparer);
+        _contracts[type] = contract;
+
+        string label = TypeNames.Display(type);
+
+        // A new instance is read for the defaults and for the object a getter-only member returns.
+        object? instance = ContractRefusal.Guard(() => typeInfo.CreateObject?.Invoke(), SR.FormatContractConstructorThrows, label);
+
+        List<MemberContract> members = [];
+        bool keepsUnknownKeys = false;
+
+        foreach (var property in typeInfo.Properties)
+        {
+            if (property.IsExtensionData)
+            {
+                keepsUnknownKeys = true;
+            }
+            else if (CreateMember(type, property, instance) is { } member)
+            {
+                members.Add(member);
+            }
+        }
+
+        foreach (var member in members)
+        {
+            member.RequiredWhen = PresenceRules.CreateRequiredWhen(member, members, instance);
+        }
+
+        // Runs after the members are built, so an invalid declaration, such as an empty enum name, gets
+        // the same message on every framework.
+        ThrowIfNotCreatable(typeInfo, label);
+
+        // Takes the handling of the type over the one of the options, as JsonTypeInfo.EffectiveUnmappedMemberHandling
+        // does. The extension data keeps the unknown keys either way.
+        var handling = typeInfo.UnmappedMemberHandling ?? settings.Json.UnmappedMemberHandling;
+
+        contract.Complete(
+            members,
+            PresenceRules.CreateAnyOfGroups(type, members),
+            [.. type.GetCustomAttributes<ValidationAttribute>(inherit: true)],
+            type.GetCustomAttribute<DescriptionAttribute>()?.Description,
+            keepsUnknownKeys,
+            dropsUnknownKeys: !keepsUnknownKeys && handling == JsonUnmappedMemberHandling.Skip);
+
+        return contract;
+    }
+
+    private static TypeContract? CreateScalar(Type type)
+    {
+        if (IntegerContract.Ranges.TryGetValue(type, out var range))
+        {
+            return new IntegerContract(type, range.Minimum, range.Maximum);
+        }
+
+        return Type.GetTypeCode(type) switch
+        {
+            TypeCode.Double => new FloatContract(type, isSingle: false),
+            TypeCode.Single => new FloatContract(type, isSingle: true),
+            TypeCode.Decimal => new DecimalContract(),
+            TypeCode.Boolean => new BoolContract(),
+            TypeCode.String => new StringContract(),
+            _ => null,
+        };
+    }
+
+    // Probes the key type with an empty key, because System.Text.Json only throws a NotSupportedException for a key type
+    // it doesn't read once it reads a key. The empty key fails to read for most types. That failure still means the type
+    // is supported, also when a converter throws an exception other than a JsonException for it, because
+    // System.Text.Json only calls the converter for a key of the document.
+    private SerializerKeyContract CreateSerializerKey(
+        Type keyType,
+        string label)
+    {
+        var dictionaryType = typeof(Dictionary<,>).MakeGenericType(keyType, typeof(int));
+        var dictionaryTypeInfo = GetTypeInfo(dictionaryType, label);
+
+        try
+        {
+            _ = JsonSerializer.Deserialize("""{"":0}""", dictionaryTypeInfo);
+        }
+        catch (NotSupportedException exception)
+        {
+            throw ContractRefusal.Create(SR.FormatContractDictionaryKeyType(label, TypeNames.Display(keyType)), exception);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+        }
+
+        // Writes a key without the DictionaryKeyPolicy, because System.Text.Json reads a key without it. A converter of
+        // an enum applies the policy to the keys it writes.
+        var writeTypeInfo = settings.BindOptions.DictionaryKeyPolicy is null
+            ? dictionaryTypeInfo
+            : GetTypeInfo(dictionaryType, label, _keyWriteOptions ??= new(settings.BindOptions) { DictionaryKeyPolicy = null });
+
+        // Leaves a key under a converter to the converter, which reads its own form, as Build does for a value.
+        var form = !IsConverted(keyType) && _leafForms.TryGetValue(keyType, out var leafForm) ? leafForm : null;
+
+        return new(keyType, dictionaryTypeInfo, writeTypeInfo, form);
+    }
+
+    // A converter declared on a member runs with options of its own, so the pass can read the value on its own.
+    private JsonTypeInfo GetConverterTypeInfo(
+        Type type,
+        JsonConverter converter,
+        string label)
+    {
+        JsonSerializerOptions options = new(settings.BindOptions);
+        options.Converters.Insert(0, converter);
+
+        return GetTypeInfo(type, label, options);
+    }
+
+    private JsonTypeInfo GetTypeInfo(
+        Type type,
+        string label,
+        JsonSerializerOptions? options = null)
+    {
+        try
+        {
+            return (options ?? settings.BindOptions).GetTypeInfo(type);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            ThrowIfAnEnumIsInvalid(type);
+            throw ContractRefusal.Create(SR.FormatContractRefusedBySerializer(label, exception.Message), exception);
+        }
     }
 
     private static bool HasItems(IEnumerable collection)
@@ -480,29 +413,107 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
     }
 
-    // The counts on a member's own value, and the lengths of a string member, all apply to one value, so a least count
-    // above a largest one fails for every document.
-    private static void ThrowIfLengthsContradict(MemberContract member)
+    private static bool IsAny(Type type)
     {
-        var lengths = member.Type is StringContract ? member.ItemRules.OfType<LengthRule>().Select(static rule => (rule.Minimum, rule.Maximum)) : [];
-        var bounds = member.CountRules.Select(static rule => (rule.Minimum, rule.Maximum)).Concat(lengths).ToList();
+        return type == typeof(object) || type == typeof(JsonElement) || typeof(JsonNode).IsAssignableFrom(type);
+    }
 
-        if (bounds.Count > 1 && bounds.Max(static bound => bound.Minimum) > bounds.Min(static bound => bound.Maximum))
+    private bool IsConverted(Type type)
+    {
+        return type.GetCustomAttribute<JsonConverterAttribute>() is not null
+            || settings.Json.Converters.Any(converter => converter.CanConvert(type));
+    }
+
+    // A tuple has fields, which System.Text.Json doesn't read, so it would be an object without options.
+    private static bool IsTuple(Type type)
+    {
+        return type.IsGenericType
+            && type.Namespace == "System"
+            && (type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal) || type.Name.StartsWith("Tuple`", StringComparison.Ordinal));
+    }
+
+    // System.Text.Json on .NET Framework throws for an empty enum name when it reads the metadata of a type with a member
+    // of that enum, so the names of the enums that the members reach are checked first, which keeps the message of
+    // the contract the same on every framework.
+    private void ThrowIfAnEnumIsInvalid(Type type)
+    {
+        var memberTypes = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(static property => property.PropertyType)
+            .Concat(type.GetFields(BindingFlags.Public | BindingFlags.Instance).Select(static field => field.FieldType));
+
+        foreach (var memberType in memberTypes)
         {
-            throw Refuse(SR.FormatContractLengthsContradict(member.Label));
+            var reached = memberType.IsGenericType ? memberType.GetGenericArguments() : [memberType.GetElementType() ?? memberType];
+
+            foreach (var candidate in reached.Append(memberType))
+            {
+                var enumType = Nullable.GetUnderlyingType(candidate) ?? candidate;
+
+                if (enumType.IsEnum)
+                {
+                    _ = ChoiceNames.Get(enumType, settings);
+                }
+            }
         }
     }
 
-    private static bool IsOther(ValidationAttribute attribute)
+    // Binds an empty object once, so a type System.Text.Json can't create, such as one with only a private
+    // constructor or one whose constructor throws for a default argument, fails here instead of at the first read
+    // that sets it. A missing required member is a document error, which doesn't matter here.
+    private static void ThrowIfNotCreatable(
+        JsonTypeInfo typeInfo,
+        string label)
     {
-        var type = attribute.GetType();
+        try
+        {
+            _ = JsonSerializer.Deserialize("{}"u8, typeInfo);
+        }
+        catch (JsonException)
+        {
+            // The empty object misses a required member, which only a document can set.
+        }
+        catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
+        {
+            throw ContractRefusal.Create(SR.FormatContractRefusedBySerializer(label, StjErrors.WithoutPosition(exception.Message)), exception);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            throw ContractRefusal.Create(SR.FormatContractConstructorThrows(label, exception.Message), exception);
+        }
+    }
 
-        return type != typeof(RequiredAttribute)
-            && type != typeof(RangeAttribute)
-            && type != typeof(StringLengthAttribute)
-            && type != typeof(MinLengthAttribute)
-            && type != typeof(MaxLengthAttribute)
-            && type != typeof(RegularExpressionAttribute);
+    private static void ThrowIfNumberHandlingIsLoose(
+        JsonNumberHandling? numberHandling,
+        string label)
+    {
+        if (numberHandling is { } handling && handling != JsonNumberHandling.Strict)
+        {
+            throw ContractRefusal.Create(SR.FormatContractNumberHandling(label));
+        }
+    }
+
+    // Copies a collection with the items that the annotations of the member allow to be null, because List<string> and
+    // List<string?> are 1 type with 1 contract. Without RespectNullableAnnotations the shared contract already takes
+    // null for every reference item.
+    private TypeContract WithNullability(
+        TypeContract type,
+        JsonPropertyInfo property)
+    {
+        if (!settings.Json.RespectNullableAnnotations || type is not CollectionContract)
+        {
+            return type;
+        }
+
+        // Reads the constructor parameter first, because System.Text.Json passes the value to it.
+        var nullability = (property.AssociatedParameter?.AttributeProvider ?? property.AttributeProvider) switch
+        {
+            ParameterInfo info => _nullability.Create(info),
+            PropertyInfo info => _nullability.Create(info),
+            FieldInfo info => _nullability.Create(info),
+            _ => null,
+        };
+
+        return nullability is null ? type : type.WithNullability(nullability);
     }
 
     private static TypeContract WithOptionAliases(
@@ -515,292 +526,6 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             return type;
         }
 
-        return type.WithOptionAliases(aliases, label) ?? throw Refuse(SR.FormatContractAliasOnNonChoice(label));
-    }
-
-    // Returns the contract of the values that [Range], [StringLength] and [RegularExpression] check. A recursive
-    // collection has no such values, so it returns the collection, and no rule fits a collection.
-    private static TypeContract Innermost(TypeContract type)
-    {
-        while (type is CollectionContract { IsRecursive: false } collection)
-        {
-            type = collection is ListContract list ? list.Item : ((DictionaryContract)collection).Value;
-        }
-
-        return type;
-    }
-
-    private IEnumerable<ValueRule> CreateItemRules(
-        MemberAttributes attributes,
-        TypeContract type,
-        string label)
-    {
-        var innermost = Innermost(type);
-
-        foreach (var range in attributes.Get<RangeAttribute>())
-        {
-            ThrowIfNotFitting(innermost is IntegerContract or FloatContract or DecimalContract, "Range", type, label);
-
-            var rule = RangeRule.Create(range) ?? throw Refuse(SR.FormatContractRangeBoundsInvalid(label));
-
-            // An infinite minimum above every number, or maximum below every number, admits nothing either.
-            bool isUpsideDown = rule.Minimum.IsInfinite || rule.Maximum.IsInfinite
-                ? rule.Minimum.Double > rule.Maximum.Double
-                    || double.IsPositiveInfinity(rule.Minimum.Double)
-                    || double.IsNegativeInfinity(rule.Maximum.Double)
-                : ExactNumber.Compare(rule.Minimum.Text, rule.Maximum.Text) > 0;
-
-            if (isUpsideDown)
-            {
-                throw Refuse(SR.FormatContractRangeMinimumAboveMaximum(label));
-            }
-
-            yield return rule;
-        }
-
-        foreach (var length in attributes.Get<StringLengthAttribute>())
-        {
-            ThrowIfNotFitting(innermost is StringContract, "StringLength", type, label);
-            ThrowIfLengthsInvalid(length.MinimumLength, length.MaximumLength, "StringLength", label);
-
-            yield return new LengthRule(length);
-        }
-
-        foreach (var pattern in attributes.Get<RegularExpressionAttribute>())
-        {
-            ThrowIfNotFitting(innermost is StringContract, "RegularExpression", type, label);
-
-            yield return new PatternRule(pattern, CreateRegex(pattern, label));
-        }
-    }
-
-    private static IEnumerable<CountRule> CreateCountRules(
-        MemberAttributes attributes,
-        TypeContract type,
-        string label)
-    {
-        bool fits = type is StringContract or ListContract or DictionaryContract;
-
-        foreach (var minimum in attributes.Get<MinLengthAttribute>())
-        {
-            ThrowIfNotFitting(fits, "MinLength", type, label);
-            ThrowIfLengthsInvalid(minimum.Length, int.MaxValue, "MinLength", label);
-
-            yield return new CountRule(minimum, minimum.Length, int.MaxValue);
-        }
-
-        foreach (var maximum in attributes.Get<MaxLengthAttribute>())
-        {
-            ThrowIfNotFitting(fits, "MaxLength", type, label);
-
-            // MaxLength without an argument has the length -1, which means the largest length allowed.
-            int length = maximum.Length == -1 ? int.MaxValue : maximum.Length;
-            ThrowIfLengthsInvalid(0, length, "MaxLength", label);
-
-            yield return new CountRule(maximum, 0, length);
-        }
-    }
-
-    private static void ThrowIfNotFitting(
-        bool fits,
-        string attributeName,
-        TypeContract type,
-        string label)
-    {
-        if (!fits)
-        {
-            string typeName = TypeNames.Display(type.Type);
-
-            throw Refuse(type is LeafContract { HasAuthorConverter: true }
-                ? SR.FormatContractRuleOnConvertedType(label, attributeName, typeName)
-                : SR.FormatContractRuleDoesNotFit(label, attributeName, typeName));
-        }
-    }
-
-    private static void ThrowIfLengthsInvalid(
-        int minimum,
-        int maximum,
-        string attributeName,
-        string label)
-    {
-        if (minimum < 0 || maximum < 0 || minimum > maximum)
-        {
-            throw Refuse(SR.FormatContractLengthsInvalid(label, attributeName));
-        }
-    }
-
-    // Anchors the pattern at both ends of the value with \z, which only matches at the very end, as `$` does in a
-    // JSON schema, and rewrites it to read as JavaScript reads it.
-    private Regex CreateRegex(
-        RegularExpressionAttribute attribute,
-        string label)
-    {
-        var timeout = attribute.MatchTimeoutInMilliseconds switch
-        {
-            > 0 => TimeSpan.FromMilliseconds(attribute.MatchTimeoutInMilliseconds),
-            -1 => Regex.InfiniteMatchTimeout,
-            _ => settings.RegexMatchTimeout,
-        };
-
-        const RegexOptions Options = RegexOptions.ECMAScript | RegexOptions.CultureInvariant;
-
-        if (attribute.Pattern.Length == 0)
-        {
-            throw Refuse(SR.FormatContractPatternEmpty(label));
-        }
-
-        if (JavaScriptPattern.FindDotNetOnly(attribute.Pattern) is { } construct)
-        {
-            throw Refuse(SR.FormatContractPatternDialect(label, attribute.Pattern, construct));
-        }
-
-        try
-        {
-            // Parses the pattern on its own first, so the reason of an invalid pattern points into the author's text.
-            _ = new Regex(attribute.Pattern, Options);
-            return new($"^(?:{JavaScriptPattern.ToDotNet(attribute.Pattern)})\\z", Options, timeout);
-        }
-        // Lets the ArgumentOutOfRangeException of Regex for an invalid RegexMatchTimeout through, because that's an
-        // error of the settings and not of the pattern.
-        catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException)
-        {
-            throw Refuse(SR.FormatContractPatternInvalid(label, attribute.Pattern, exception.Message), exception);
-        }
-    }
-
-    private static RequiredWhenRule? CreateRequiredWhen(
-        MemberContract member,
-        IReadOnlyList<MemberContract> members,
-        object? instance)
-    {
-        if (new MemberAttributes(member.Property).Find<RequiredWhenAttribute>() is not { } attribute)
-        {
-            return null;
-        }
-
-        string label = member.Label;
-
-        if (attribute.Option == member.MemberName)
-        {
-            throw Refuse(SR.FormatContractRequiredWhenSelf(label));
-        }
-
-        var decider = members.FirstOrDefault(sibling => sibling.MemberName == attribute.Option)
-            ?? throw Refuse(SR.FormatContractRequiredWhenUnknownMember(label, attribute.Option));
-
-        if (decider.Type is not (StringContract or BoolContract or ChoiceContract { Names.IsFlags: false }))
-        {
-            throw Refuse(SR.FormatContractRequiredWhenSiblingType(label, decider.Key));
-        }
-
-        if (attribute.Values.Count == 0)
-        {
-            throw Refuse(SR.FormatContractRequiredWhenNoValues(label));
-        }
-
-        // Without a parameterless constructor there's no new instance to read the sibling's default from.
-        if (instance is null && !decider.IsRequired && decider.Property.AssociatedParameter is not { HasDefaultValue: true })
-        {
-            throw Refuse(SR.FormatContractRequiredWhenDefaultUnknown(label, decider.Key));
-        }
-
-        List<object> values = [];
-
-        foreach (object? listed in attribute.Values)
-        {
-            object normalized = Normalize(decider, listed)
-                ?? throw Refuse(SR.FormatContractRequiredWhenValueType(label, listed ?? "null", decider.Key));
-
-            if (decider.Type is ChoiceContract choice && choice.Names.FindName((ulong)normalized) is null)
-            {
-                throw Refuse(SR.FormatContractRequiredWhenValueNotMember(label, listed!, TypeNames.Display(choice.Type)));
-            }
-
-            if (values.Contains(normalized))
-            {
-                throw Refuse(SR.FormatContractRequiredWhenRepeated(label, listed!));
-            }
-
-            values.Add(normalized);
-        }
-
-        object? defaultValue = DefaultOf(decider, instance) is { } value ? Normalize(decider, value) : null;
-        string texts = string.Join(" or ", attribute.Values.Select(value => DisplayValue(decider, value)));
-
-        return new(decider, values, defaultValue is not null && values.Contains(defaultValue), texts);
-    }
-
-    // Returns the value in the form the pass compares, or null when it doesn't have the decider's type.
-    private static object? Normalize(
-        MemberContract decider,
-        object? value)
-    {
-        return decider.Type switch
-        {
-            ChoiceContract choice when value?.GetType() == choice.Type => choice.Names.ToBits(value),
-            BoolContract when value is bool flag => flag,
-            StringContract when value is string text => text,
-            _ => null,
-        };
-    }
-
-    private static string DisplayValue(
-        MemberContract decider,
-        object value)
-    {
-        return decider.Type is ChoiceContract choice
-            ? $"\"{choice.Names.FindName(choice.Names.ToBits(value))}\""
-            : value is bool flag ? (flag ? "true" : "false") : $"\"{value}\"";
-    }
-
-    private static object? DefaultOf(
-        MemberContract member,
-        object? instance)
-    {
-        if (instance is not null && member.Property.Get is { } get)
-        {
-            return Run(() => get(instance), SR.FormatContractGetterThrows, member.Label);
-        }
-
-        if (member.Property.AssociatedParameter is { HasDefaultValue: true } parameter)
-        {
-            return parameter.DefaultValue;
-        }
-
-        return member.Property.PropertyType.IsValueType ? Activator.CreateInstance(member.Property.PropertyType) : null;
-    }
-
-    private static MemberContract[] CreateAnyOf(
-        Type type,
-        List<MemberContract> members)
-    {
-        if (type.GetCustomAttribute<RequiredAnyOfAttribute>(inherit: true) is not { } attribute)
-        {
-            return [];
-        }
-
-        string label = TypeNames.Display(type);
-
-        if (attribute.Members.Count < 2)
-        {
-            throw Refuse(SR.FormatContractRequiredAnyOfTooFew(label));
-        }
-
-        List<MemberContract> anyOf = [];
-
-        foreach (string memberName in attribute.Members)
-        {
-            var member = members.FirstOrDefault(member => member.MemberName == memberName)
-                ?? throw Refuse(SR.FormatContractRequiredAnyOfUnknownMember(label, memberName));
-
-            if (anyOf.Contains(member))
-            {
-                throw Refuse(SR.FormatContractRequiredAnyOfRepeated(label, member.Key));
-            }
-
-            anyOf.Add(member);
-        }
-
-        return [.. anyOf];
+        return type.WithOptionAliases(aliases, label) ?? throw ContractRefusal.Create(SR.FormatContractAliasOnNonChoice(label));
     }
 }

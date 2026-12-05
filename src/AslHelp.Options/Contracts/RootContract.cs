@@ -7,12 +7,11 @@ using System.Text.Json.Serialization.Metadata;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Represents the contract of what a read binds, which is 1 type or several types that share the root object. Each
-///     settings instance builds it once and caches it.
+///     Represents the contract for 1 options type, or for several types that share the root object.
 /// </summary>
 /// <remarks>
-///     Contracts are immutable once built. 2 threads may build the contract of the same types at the same time. Either
-///     result ends up in the cache and both are equal.
+///     Contracts are immutable once built. When 2 threads build the contract for the same types at once, the cache keeps
+///     either result, since both are equal.
 /// </remarks>
 internal sealed class RootContract
 {
@@ -31,12 +30,14 @@ internal sealed class RootContract
     }
 
     /// <summary>
-    ///     Whether the document may be <see langword="null"/>, which only a <see cref="Nullable{T}"/> root type allows.
+    ///     Whether the document can be <see langword="null"/>, which is true for a <see cref="Nullable{T}"/> root type
+    ///     and for a reference type when <see cref="OptionsReaderSettings.AllowNullDocument"/> is on.
     /// </summary>
     public bool IsNullable { get; }
 
     /// <summary>
-    ///     The contract of each type of a read of several types, in the order given, or none for a read of one type.
+    ///     The contract for each type in a read of several types, in the order given, or an empty list for a read of 1
+    ///     type.
     /// </summary>
     public IReadOnlyList<RootContract> Parts { get; }
 
@@ -45,13 +46,13 @@ internal sealed class RootContract
     public Type Type { get; }
 
     /// <summary>
-    ///     The metadata that binds the checked document, or <see langword="null"/> for several types, which each part
-    ///     binds.
+    ///     The metadata that binds the checked document, or <see langword="null"/> for several types because each part
+    ///     binds its own.
     /// </summary>
     public JsonTypeInfo? TypeInfo { get; }
 
     /// <summary>
-    ///     Returns the contract of the type under the settings, building it on first use.
+    ///     Returns the contract for the type under the settings, built on first use.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     ///     The type or a type it reaches has an invalid declaration.
@@ -68,18 +69,17 @@ internal sealed class RootContract
     }
 
     /// <summary>
-    ///     Returns the contract of several types that share the root object under the settings, building it on first
-    ///     use.
+    ///     Returns the contract for several types that share the root object under the settings, built on first use.
     /// </summary>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="types"/> is empty or has a <see langword="null"/>.
+    ///     <paramref name="types"/> is empty or contains <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="types"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     ///     A type has an invalid declaration, isn't an object, has a <c>[JsonExtensionData]</c> member, is listed twice,
-    ///     or has a root key another type has too.
+    ///     or declares a root key that another type also declares.
     /// </exception>
     public static RootContract Get(
         IReadOnlyList<Type> types,
@@ -105,13 +105,14 @@ internal sealed class RootContract
     }
 
     /// <summary>
-    ///     Returns the contract of the part an instance of the type binds to, or <see langword="null"/> when the read
-    ///     doesn't bind that type.
+    ///     Returns the part that binds instances of the type, or <see langword="null"/> when the read doesn't bind that
+    ///     type.
     /// </summary>
     public RootContract? FindPart(Type type)
     {
+        // Compares with the type inside Nullable<T>, because a boxed nullable struct is an instance of that type.
         return Parts.Count == 0
-            ? (type == Type ? this : null)
+            ? (type == (Nullable.GetUnderlyingType(Type) ?? Type) ? this : null)
             : Parts.FirstOrDefault(part => part.Type == type);
     }
 
@@ -121,8 +122,9 @@ internal sealed class RootContract
     {
         var underlying = Nullable.GetUnderlyingType(type);
         var root = new ContractBuilder(settings).Build(underlying ?? type);
+        bool isNullable = underlying is not null || (!type.IsValueType && settings.AllowNullDocument);
 
-        return new(type, root, isNullable: underlying is not null, settings.BindOptions.GetTypeInfo(type), []);
+        return new(type, root, isNullable, settings.BindOptions.GetTypeInfo(type), []);
     }
 
     private static RootContract CreateParts(
@@ -143,12 +145,12 @@ internal sealed class RootContract
 
             var part = Get(type, settings);
 
-            if (part.Root is not ObjectContract section || part.IsNullable)
+            if (part.Root is not ObjectContract section || Nullable.GetUnderlyingType(type) is not null)
             {
                 throw new InvalidOperationException(SR.FormatContractPartNotAnObject(label));
             }
 
-            // Refuses extension data because it would take the root keys of the other types.
+            // Throws for extension data because it would take the root keys of the other types.
             if (section.KeepsUnknownKeys)
             {
                 throw new InvalidOperationException(SR.FormatContractPartExtensionData(label));
@@ -173,11 +175,11 @@ internal sealed class RootContract
 }
 
 /// <summary>
-///     The types of a read of several types, which are equal to another list with the same types in the same order.
+///     The types in a read of several types, equal to another list with the same types in the same order.
 /// </summary>
 /// <remarks>
-///     The types are compared as objects, not by name, so two loads of one assembly, which have types with equal names,
-///     get a contract each.
+///     The types are compared by reference, not by name, so types with equal names from 2 loads of 1 assembly each get
+///     their own contract.
 /// </remarks>
 internal readonly struct TypeList(Type[] types) : IEquatable<TypeList>
 {

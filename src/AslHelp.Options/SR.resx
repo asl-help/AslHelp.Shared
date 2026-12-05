@@ -57,17 +57,14 @@
   <data name="ContractAliasEmpty" xml:space="preserve">
     <value>{0}: an alias can't be empty or white space.</value>
   </data>
-  <data name="ContractAliasMemberNotInEnum" xml:space="preserve">
-    <value>{0}: the alias names '{1}', which isn't a member of {2}.</value>
-  </data>
   <data name="ContractAliasNeedsMember" xml:space="preserve">
     <value>{0}: the alias '{1}' needs to name the enum member it stands for, because it's placed on an option.</value>
   </data>
+  <data name="ContractAliasOfAnotherType" xml:space="preserve">
+    <value>{0}: the alias stands for '{1}', which isn't a value of {2}.</value>
+  </data>
   <data name="ContractAliasOnNonChoice" xml:space="preserve">
     <value>{0}: [ChoiceAlias] needs an option of an enum type, or a list, set or dictionary of one.</value>
-  </data>
-  <data name="ContractAliasWithMemberOnEnum" xml:space="preserve">
-    <value>{0}: the alias '{1}' can't name a member, because it's placed on the member itself.</value>
   </data>
   <data name="ContractChoiceNameClash" xml:space="preserve">
     <value>{0}: the name '{1}' clashes with '{2}', because names match in any letter case.</value>
@@ -79,7 +76,7 @@
     <value>{0}: the constructor throws on a new instance. {1}</value>
   </data>
   <data name="ContractDictionaryKeyType" xml:space="preserve">
-    <value>{0}: a dictionary key has to be a string, an integer or a non-flags enum, not {1}.</value>
+    <value>{0}: System.Text.Json doesn't read dictionary keys of type {1}.</value>
   </data>
   <data name="ContractEnumWithoutMembers" xml:space="preserve">
     <value>{0}: an enum needs at least one member to be read as a choice.</value>
@@ -147,12 +144,6 @@
   <data name="ContractRefusedBySerializer" xml:space="preserve">
     <value>{0}: System.Text.Json can't read the type. {1}</value>
   </data>
-  <data name="ContractRequiredAnyOfRepeated" xml:space="preserve">
-    <value>{0}: [RequiredAnyOf] lists '{1}' more than once.</value>
-  </data>
-  <data name="ContractRequiredAnyOfTooFew" xml:space="preserve">
-    <value>{0}: [RequiredAnyOf] needs at least 2 members.</value>
-  </data>
   <data name="ContractRequiredAnyOfUnknownMember" xml:space="preserve">
     <value>{0}: [RequiredAnyOf] takes the C# names of options, but the type doesn't have '{1}'.</value>
   </data>
@@ -161,9 +152,6 @@
   </data>
   <data name="ContractRequiredWhenNoValues" xml:space="preserve">
     <value>{0}: [RequiredWhen] needs at least one value.</value>
-  </data>
-  <data name="ContractRequiredWhenRepeated" xml:space="preserve">
-    <value>{0}: [RequiredWhen] lists '{1}' more than once.</value>
   </data>
   <data name="ContractRequiredWhenSelf" xml:space="preserve">
     <value>{0}: [RequiredWhen] can't name the option it's placed on.</value>
@@ -210,6 +198,9 @@
   <data name="Empty" xml:space="preserve">
     <value>{0} can't be empty.</value>
   </data>
+  <data name="ErrorsEmpty" xml:space="preserve">
+    <value>The list of errors can't be empty.</value>
+  </data>
   <data name="ExpectBoolean" xml:space="preserve">
     <value>true or false</value>
   </data>
@@ -217,7 +208,7 @@
     <value>one of {0}</value>
   </data>
   <data name="ExpectFlags" xml:space="preserve">
-    <value>a list of names</value>
+    <value>a name, a list of names or names separated by commas</value>
   </data>
   <data name="ExpectScalar" xml:space="preserve">
     <value>a string, a number, true or false</value>
@@ -225,11 +216,17 @@
   <data name="ExpectWholeNumber" xml:space="preserve">
     <value>a whole number or a "0x" hex string</value>
   </data>
+  <data name="ExponentOutOfRange" xml:space="preserve">
+    <value>{0} has the number {1}, whose exponent is out of range.</value>
+  </data>
   <data name="InvalidHex" xml:space="preserve">
     <value>{0} has the text "{1}", which isn't a "0x" hex string.</value>
   </data>
   <data name="InvalidKey" xml:space="preserve">
     <value>{0} has the key "{1}", which must be a whole number or a "0x" hex string.</value>
+  </data>
+  <data name="InvalidKeyOfType" xml:space="preserve">
+    <value>{0} has the key "{1}", which isn't a valid {2}.</value>
   </data>
   <data name="InvalidLeaf" xml:space="preserve">
     <value>{0} must be {1}.</value>

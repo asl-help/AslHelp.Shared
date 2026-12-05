@@ -96,7 +96,7 @@ public class SchemaRoundTripTests
 
         // 5 needs a 32-bit process. 9 needs a reader on another framework than the exporter, because the frameworks
         // fold some letters outside ASCII differently. A test run doesn't have either.
-        Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10, 11]));
+        Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14]));
     }
 
     // JSON Schema core 4.2.1 leaves an object with a key twice undefined. JsonSchema.Net 8.0.5 reads the first occurrence
@@ -152,18 +152,20 @@ public class SchemaRoundTripTests
     }
 
     // The errors the schema can't state, by the list of 2.9: duplicate keys where the profile refuses repeated keys,
-    // depth, a hex string past its range, and a value only a leaf type, a converter or another validation attribute
-    // refuses.
+    // depth, a hex string past its range, a dictionary key of a type without a pattern, a value that only fails in a
+    // leaf type, a converter or another validation attribute, and an enum string or key that isn't a name of the enum.
     private static bool IsOnTheList(OptionsError error)
     {
         bool isHexOutOfRange = error.Kind == OptionsErrorKind.OutOfRange
-            && (error.Message.Contains(", not 0x", StringComparison.Ordinal) || error.Message.Contains(", not -0x", StringComparison.Ordinal));
+            && (error.Message.Contains(", not 0x", StringComparison.OrdinalIgnoreCase)
+                || error.Message.Contains(", not -0x", StringComparison.OrdinalIgnoreCase));
 
         return isHexOutOfRange
             || error.Kind is OptionsErrorKind.DuplicateKey
                 or OptionsErrorKind.TooDeep
                 or OptionsErrorKind.InvalidValue
-                or OptionsErrorKind.PatternTimeout;
+                or OptionsErrorKind.PatternTimeout
+                or OptionsErrorKind.UnknownChoice;
     }
 
     // Changes the document at every place. It swaps each value for another kind, removes each key or writes it in another

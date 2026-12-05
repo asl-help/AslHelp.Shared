@@ -25,7 +25,7 @@ public static class OptionsProfiles
     /// <summary>
     ///     Gets every profile, starting with <see cref="Default"/>.
     /// </summary>
-    public static IReadOnlyList<OptionsProfile> All => [Default, Stj, Strict, AnyCase, Snake];
+    public static IReadOnlyList<OptionsProfile> All => [Default, Stj, Strict, AnyCase, Snake, NoChoiceNumbers];
 
     /// <summary>
     ///     Gets the default settings with keys in any letter case.
@@ -36,6 +36,11 @@ public static class OptionsProfiles
     ///     Gets the profile of <see cref="OptionsReaderSettings.Default"/>, which the test cases are written for.
     /// </summary>
     public static OptionsProfile Default { get; } = new("default", OptionsReaderSettings.Default);
+
+    /// <summary>
+    ///     Gets the default settings without numbers for enum values.
+    /// </summary>
+    public static OptionsProfile NoChoiceNumbers { get; } = new("no-choice-numbers", new() { AllowChoiceNumbers = false });
 
     /// <summary>
     ///     Gets the default settings with keys in snake case.

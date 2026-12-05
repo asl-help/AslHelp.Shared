@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Numbers;
 
 /// <summary>
 ///     The reason a text didn't read as a whole number.
@@ -19,8 +19,8 @@ internal enum WholeNumberStatus
 /// </summary>
 /// <remarks>
 ///     A JSON number with a whole value is a whole number, as in JSON Schema, so <c>1.0</c>, <c>1e2</c> and
-///     <c>100.00e-2</c> read. The digits are read as they are written, with no <see cref="double"/> or
-///     <see cref="decimal"/> in between, so no rounding can turn a fraction into a whole number.
+///     <c>100.00e-2</c> read. The digits are read as they are written, without a <see cref="double"/> or
+///     <see cref="decimal"/> in between, so rounding can't turn a fraction into a whole number.
 /// </remarks>
 internal readonly record struct WholeNumber(
     bool IsNegative,
@@ -30,9 +30,6 @@ internal readonly record struct WholeNumber(
 
     // ulong.MaxValue has 20 digits, so a value with more digits than this before the point is out of range.
     private const int MaxDigits = 20;
-
-    // An exponent this large already puts any non-zero value out of range, so larger ones read as this one.
-    private const int ExponentLimit = 100_000;
 
     /// <summary>
     ///     Reads text in the JSON number grammar, such as <c>-12</c>, <c>1.0</c> or <c>1e2</c>.
@@ -72,7 +69,7 @@ internal readonly record struct WholeNumber(
             }
         }
 
-        int exponent = 0;
+        long exponent = 0;
 
         if (position < text.Length && text[position] is 'e' or 'E')
         {
@@ -91,10 +88,10 @@ internal readonly record struct WholeNumber(
     }
 
     /// <summary>
-    ///     Reads a <c>"0x"</c> hex text, such as <c>0x4D0</c> or <c>-0x10</c>. The prefix only matches in lowercase.
+    ///     Reads a <c>"0x"</c> hex text, such as <c>0x4D0</c>, <c>0X4D0</c> or <c>-0x10</c>.
     /// </summary>
     /// <remarks>
-    ///     The sign stays as written, also for <c>-0x0</c>, so a caller can refuse a sign on an unsigned type.
+    ///     The sign stays as written, even for <c>-0x0</c>, so a caller can treat a sign on an unsigned type as an error.
     /// </remarks>
     public static WholeNumberStatus TryReadHex(ReadOnlySpan<char> text, out WholeNumber number)
     {
@@ -103,7 +100,7 @@ internal readonly record struct WholeNumber(
         bool isNegative = !text.IsEmpty && text[0] == '-';
         var unsigned = isNegative ? text[1..] : text;
 
-        if (!unsigned.StartsWith(HexPrefix.AsSpan(), StringComparison.Ordinal) || unsigned.Length == HexPrefix.Length)
+        if (!unsigned.StartsWith(HexPrefix.AsSpan(), StringComparison.OrdinalIgnoreCase) || unsigned.Length == HexPrefix.Length)
         {
             return WholeNumberStatus.Invalid;
         }
@@ -134,7 +131,7 @@ internal readonly record struct WholeNumber(
     }
 
     /// <summary>
-    ///     Checks whether the number lies between the specified bounds, both included.
+    ///     Checks whether the number is between the specified bounds, both included.
     /// </summary>
     public bool IsBetween(
         long minimum,
@@ -181,7 +178,7 @@ internal readonly record struct WholeNumber(
     private static bool TryReadExponent(
         ReadOnlySpan<char> text,
         ref int position,
-        out int exponent)
+        out long exponent)
     {
         exponent = 0;
         position++;
@@ -197,7 +194,7 @@ internal readonly record struct WholeNumber(
 
         for (; position < text.Length && text[position] is >= '0' and <= '9'; position++)
         {
-            exponent = Math.Min((exponent * 10) + (text[position] - '0'), ExponentLimit);
+            exponent = Math.Min((exponent * 10) + (text[position] - '0'), ExactNumber.ExponentLimit);
         }
 
         if (isNegative)
@@ -212,7 +209,7 @@ internal readonly record struct WholeNumber(
         bool isNegative,
         ReadOnlySpan<char> integerDigits,
         ReadOnlySpan<char> fractionDigits,
-        int exponent,
+        long exponent,
         out WholeNumber number)
     {
         number = default;
@@ -237,9 +234,10 @@ internal readonly record struct WholeNumber(
             return WholeNumberStatus.OutOfRange;
         }
 
+        int length = digits.Length + (int)exponent;
         ulong magnitude = 0;
 
-        for (int i = 0; i < digits.Length + exponent; i++)
+        for (int i = 0; i < length; i++)
         {
             uint digit = i < digits.Length ? (uint)(digits[i] - '0') : 0;
 
@@ -299,7 +297,7 @@ file readonly ref struct DigitRow
     public char this[int index] => At(_start + index);
 
     // Drops the leading zeros and moves each trailing zero into the exponent.
-    public DigitRow TrimZeros(ref int exponent)
+    public DigitRow TrimZeros(ref long exponent)
     {
         int start = _start;
         int end = _end;

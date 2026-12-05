@@ -19,8 +19,12 @@
           ]
         },
         {
-          "type": "string",
-          "pattern": "^(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[dD][eE][bB][uU][gG]-[gG][aA][mM][eE]|[iI][nN][fF][oO])$"
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
         },
         {
           "type": "null"
@@ -37,7 +41,7 @@
         },
         {
           "type": "string",
-          "pattern": "^-?0x[0-9a-fA-F]+$"
+          "pattern": "^-?0[xX][0-9a-fA-F]+$"
         }
       ],
       "default": 0
@@ -67,8 +71,12 @@
           ]
         },
         {
-          "type": "string",
-          "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+          "type": "string"
+        },
+        {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
         }
       ],
       "default": "console"
@@ -176,8 +184,10 @@
             "if": {
               "patternProperties": {
                 "^[oO][uU][tT][pP][uU][tT]:[kK][iI][nN][dD]$": {
-                  "type": "string",
-                  "pattern": "^(?:[fF][iI][lL][eE])$"
+                  "enum": [
+                    "file",
+                    1
+                  ]
                 }
               },
               "not": {
@@ -222,8 +232,12 @@
               ]
             },
             {
-              "type": "string",
-              "pattern": "^(?:[cC][oO][nN][sS][oO][lL][eE]|[fF][iI][lL][eE])$"
+              "type": "string"
+            },
+            {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
             }
           ],
           "default": "console"
@@ -253,8 +267,10 @@
           "if": {
             "patternProperties": {
               "^[kK][iI][nN][dD]$": {
-                "type": "string",
-                "pattern": "^(?:[fF][iI][lL][eE])$"
+                "enum": [
+                  "file",
+                  1
+                ]
               }
             },
             "not": {
@@ -317,7 +333,7 @@
                     },
                     {
                       "type": "string",
-                      "pattern": "^-?0x[0-9a-fA-F]+$"
+                      "pattern": "^-?0[xX][0-9a-fA-F]+$"
                     }
                   ]
                 },

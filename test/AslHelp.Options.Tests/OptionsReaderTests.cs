@@ -141,7 +141,7 @@ public partial class OptionsReaderTests
     [TestCase("null", "The document can't be null.")]
     [TestCase("[]", "The document must be an object, not a list.")]
     [TestCase("""{"size":1.5}""", "'size' must be a whole number, not 1.5.")]
-    [TestCase("""{"size":"0X40"}""", "'size' has the text \"0X40\", which isn't a \"0x\" hex string.")]
+    [TestCase("""{"size":"0x4G"}""", "'size' has the text \"0x4G\", which isn't a \"0x\" hex string.")]
     [TestCase("""{"size":4294967296}""", "'size' must be between -2147483648 and 2147483647, not 4294967296.")]
     [TestCase("""{"size":true}""", "'size' must be a whole number or a \"0x\" hex string, not a boolean.")]
     [TestCase("""{"size":1,"level":"verbose"}""", "'level' must be one of trace, debug, information, debug-game, info, not \"verbose\".")]
@@ -154,14 +154,14 @@ public partial class OptionsReaderTests
         Assert.That(((OptionsErrors)Read<Widget>(json, "").UnwrapErr()).Errors[0].Message, Is.EqualTo(message));
     }
 
-    // A value in a message is cut at 40 characters, so a long value doesn't flood it.
+    // A message shows a long value whole.
     [Test]
-    public void LongValue_IsCut()
+    public void Message_LongValue_IsWhole()
     {
         string text = new('x', 200);
         string message = Read<Choices>($$"""{"level":"{{text}}"}""").UnwrapErr().Message;
 
-        Assert.That(message, Does.EndWith($"not \"{new string('x', 40)}…\"."));
+        Assert.That(message, Does.EndWith($"not \"{text}\"."));
     }
 
     // A pattern takes the characters a JSON Schema validator takes, which for \s and . are not those of .NET.
@@ -177,18 +177,9 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A cut never splits a surrogate pair, which would leave half a character in the message.
+    // A message shows a long key that isn't an option whole, as its path does.
     [Test]
-    public void LongValue_IsCutBeforeASurrogatePair()
-    {
-        string message = Read<Choices>($$"""{"level":"{{new string('x', 39)}}\ud83d\ude00zz"}""").UnwrapErr().Message;
-
-        Assert.That(message, Does.EndWith($"not \"{new string('x', 39)}…\"."));
-    }
-
-    // A long key that isn't an option is cut in the message too, while the path keeps it whole.
-    [Test]
-    public void LongUnknownKey_IsCutInTheMessage()
+    public void Message_LongUnknownKey_IsWhole()
     {
         string key = new('k', 300);
         var error = ((OptionsErrors)Read<Choices>($$"""{"{{key}}":1}""").UnwrapErr()).Errors.Single();
@@ -196,8 +187,36 @@ public partial class OptionsReaderTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(error.Path, Is.EqualTo(key));
-            Assert.That(error.Message, Does.StartWith($"'{new string('k', 40)}…' isn't an option."));
+            Assert.That(error.Message, Does.StartWith($"'{key}' isn't an option."));
         }
+    }
+
+    // A message shows a long dictionary key that doesn't convert whole.
+    [Test]
+    public void Message_LongInvalidKey_IsWhole()
+    {
+        string key = new('k', 300);
+        var errors = ((OptionsErrors)Read<Keys>($$$"""{"ports":{"{{{key}}}":"a"},"ids":{"{{{key}}}":"b"}}""").UnwrapErr()).Errors;
+
+        Assert.That(
+            errors.Select(static error => error.Message),
+            Is.EqualTo(
+            [
+                $"'ports' has the key \"{key}\", which must be a whole number or a \"0x\" hex string.",
+                $"'ids' has the key \"{key}\", which isn't a valid Guid.",
+            ]));
+    }
+
+    // A message shows a long text value of a whole number whole.
+    [Test]
+    public void Message_LongTextValue_IsWhole()
+    {
+        string text = new('x', 300);
+        var result = OptionsReader.Read<Widget>(OptionsSource.Text([new("size", text)], "command line"));
+
+        Assert.That(
+            ((OptionsErrors)result.UnwrapErr()).Errors.Single().Message,
+            Is.EqualTo($"'size' has the text \"{text}\", which isn't a whole number or a \"0x\" hex string."));
     }
 
     // The message of a rule's author replaces the message of the options layer.
@@ -499,7 +518,7 @@ public partial class OptionsReaderTests
     [Test]
     public void Errors_OfColonKeysAndCounts_AreInDocumentOrder()
     {
-        var colonKeys = ((OptionsErrors)Read<Widget>("{\"output:kind\":5,\n\"zz\":1,\n\"output:path\":5,\"size\":1}").UnwrapErr()).Errors;
+        var colonKeys = ((OptionsErrors)Read<Widget>("{\"output:kind\":true,\n\"zz\":1,\n\"output:path\":5,\"size\":1}").UnwrapErr()).Errors;
         var count = ((OptionsErrors)Read<Ruled>("{\"title\":\"t\",\"items\":[\"x\",\n2,3,4]}").UnwrapErr()).Errors;
 
         using (Assert.EnterMultipleScope())

@@ -1,17 +1,22 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
+using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     What a document may write for 1 .NET type, built once from the System.Text.Json metadata of the type.
+///     What a document can write for 1 .NET type, built once from the System.Text.Json metadata of the type.
 /// </summary>
 /// <remarks>
-///     A contract describes the type without <see langword="null"/>. Whether a value can be <see langword="null"/> is a
-///     property of the member, item or root that has the value.
+///     A contract describes the type without <see langword="null"/>. Whether a value can be <see langword="null"/>
+///     depends on the member, item or root that the value belongs to.
 /// </remarks>
 internal abstract class TypeContract
 {
@@ -23,8 +28,18 @@ internal abstract class TypeContract
     public Type Type { get; }
 
     /// <summary>
-    ///     Returns the contract with the aliases an option adds to the enum in its type, or <see langword="null"/> when
-    ///     its type has no enum.
+    ///     Returns the contract with the items that the nullable annotations of a member allow to be
+    ///     <see langword="null"/>, or this contract when the annotations don't change it.
+    /// </summary>
+    /// <param name="nullability">The annotations of the type, read from the member that reaches it.</param>
+    public virtual TypeContract WithNullability(NullabilityInfo nullability)
+    {
+        return this;
+    }
+
+    /// <summary>
+    ///     Returns the contract with the aliases that an option adds to the enum in its type, or <see langword="null"/>
+    ///     when its type doesn't contain an enum.
     /// </summary>
     public virtual TypeContract? WithOptionAliases(
         IReadOnlyList<ChoiceAliasAttribute> aliases,
@@ -54,33 +69,38 @@ internal sealed class ObjectContract : TypeContract
     }
 
     /// <summary>
-    ///     The members that a document has to set at least one of, from <see cref="RequiredAnyOfAttribute"/>.
-    /// </summary>
-    public IReadOnlyList<MemberContract> AnyOf { get; private set; } = [];
-
-    /// <summary>
-    ///     The groups of members that a document has to set at least one of: one per type, since the root of several
-    ///     types has the groups of each.
+    ///     The groups of members that a document has to set at least 1 of, with 1 group for each
+    ///     <see cref="RequiredAnyOfAttribute"/> of the type, or of each type for the root of several types.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<MemberContract>> AnyOfGroups { get; private set; } = [];
 
+    /// <summary>
+    ///     The text of the <see cref="System.ComponentModel.DescriptionAttribute"/> on the type, or
+    ///     <see langword="null"/> when the type doesn't have one.
+    /// </summary>
     public string? Description { get; private set; }
-
-    /// <summary>
-    ///     Whether an unknown key is no error: it goes into the extension data or is dropped.
-    /// </summary>
-    public bool IsOpen => KeepsUnknownKeys || DropsUnknownKeys;
-
-    /// <summary>
-    ///     Whether an unknown key goes into the <c>[JsonExtensionData]</c> member.
-    /// </summary>
-    public bool KeepsUnknownKeys { get; private set; }
 
     /// <summary>
     ///     Whether an unknown key is dropped, because the type has <c>[JsonUnmappedMemberHandling(Skip)]</c> or the
     ///     options skip unmapped members and the type doesn't have the attribute.
     /// </summary>
     public bool DropsUnknownKeys { get; private set; }
+
+    /// <summary>
+    ///     Whether an unknown key isn't an error, because it goes into the extension data or is dropped.
+    /// </summary>
+    public bool IsOpen => KeepsUnknownKeys || DropsUnknownKeys;
+
+    /// <summary>
+    ///     Whether a bound value of the type needs validation, from attributes on the class or from
+    ///     <see cref="IValidatableObject.Validate"/>.
+    /// </summary>
+    public bool IsValidated { get; private set; }
+
+    /// <summary>
+    ///     Whether an unknown key goes into the <c>[JsonExtensionData]</c> member.
+    /// </summary>
+    public bool KeepsUnknownKeys { get; private set; }
 
     /// <summary>
     ///     The keys of the members joined by commas, in declaration order, for the message of an unknown key.
@@ -98,8 +118,13 @@ internal sealed class ObjectContract : TypeContract
     public JsonTypeInfo? TypeInfo { get; }
 
     /// <summary>
-    ///     Returns the root object of several types, which has the members and the rules of each. It drops an unknown key
-    ///     only when every type drops it.
+    ///     The validation attributes on the class, which run on a bound value of the type.
+    /// </summary>
+    public IReadOnlyList<ValidationAttribute> ValidationAttributes { get; private set; } = [];
+
+    /// <summary>
+    ///     Returns the root object of several types, with the members and <see cref="AnyOfGroups"/> of each. It only
+    ///     drops an unknown key when every type drops it.
     /// </summary>
     public static ObjectContract Combine(
         IReadOnlyList<ObjectContract> parts,
@@ -108,13 +133,31 @@ internal sealed class ObjectContract : TypeContract
         ObjectContract combined = new(typeof(object), typeInfo: null, keyComparer);
         combined.Complete(
             [.. parts.SelectMany(static part => part.Members)],
-            [],
+            [.. parts.SelectMany(static part => part.AnyOfGroups)],
+            validationAttributes: [],
             description: null,
             keepsUnknownKeys: false,
             dropsUnknownKeys: parts.All(static part => part.DropsUnknownKeys));
-        combined.AnyOfGroups = [.. parts.SelectMany(static part => part.AnyOfGroups)];
 
         return combined;
+    }
+
+    /// <summary>
+    ///     Returns the first member that a result of <see cref="Validate"/> points at by its C# name, or
+    ///     <see langword="null"/> when the result doesn't point at a member of the type.
+    /// </summary>
+    /// <param name="result">The result of <see cref="Validate"/>.</param>
+    public MemberContract? FindMember(ValidationResult result)
+    {
+        foreach (string? name in result.MemberNames)
+        {
+            if (Members.FirstOrDefault(member => member.MemberName == name) is { } member)
+            {
+                return member;
+            }
+        }
+
+        return null;
     }
 
     public bool TryGetMember(
@@ -124,17 +167,48 @@ internal sealed class ObjectContract : TypeContract
         return _membersByKey.TryGetValue(key, out member!);
     }
 
+    /// <summary>
+    ///     Runs the validation attributes on the class, then <see cref="IValidatableObject.Validate"/>, on a bound
+    ///     value of the type and returns the results that fail.
+    /// </summary>
+    /// <param name="value">The bound value.</param>
+    /// <param name="displayName">The subject of the messages, such as <c>'output'</c>.</param>
+    public List<ValidationResult> Validate(
+        object value,
+        string displayName)
+    {
+        ValidationContext context = new(value) { DisplayName = displayName };
+        List<ValidationResult> failures = [];
+
+        foreach (var attribute in ValidationAttributes)
+        {
+            if (attribute.GetValidationResult(value, context) is { } result)
+            {
+                failures.Add(result);
+            }
+        }
+
+        if (value is IValidatableObject validatable)
+        {
+            failures.AddRange(validatable.Validate(context).Where(static result => result is not null));
+        }
+
+        return failures;
+    }
+
     // Fills the contract after its members were built, which may have needed this contract for a recursive type.
     internal void Complete(
         IReadOnlyList<MemberContract> members,
-        IReadOnlyList<MemberContract> anyOf,
+        IReadOnlyList<IReadOnlyList<MemberContract>> anyOfGroups,
+        IReadOnlyList<ValidationAttribute> validationAttributes,
         string? description,
         bool keepsUnknownKeys,
         bool dropsUnknownKeys)
     {
         Members = members;
-        AnyOf = anyOf;
-        AnyOfGroups = anyOf.Count > 0 ? [anyOf] : [];
+        AnyOfGroups = anyOfGroups;
+        ValidationAttributes = validationAttributes;
+        IsValidated = validationAttributes.Count > 0 || typeof(IValidatableObject).IsAssignableFrom(Type);
         Description = description;
         KeepsUnknownKeys = keepsUnknownKeys;
         DropsUnknownKeys = dropsUnknownKeys;
@@ -161,6 +235,66 @@ internal abstract class CollectionContract(Type type) : TypeContract(type)
     ///     Whether the contract of the items is set.
     /// </summary>
     public abstract bool IsComplete { get; }
+
+    /// <summary>
+    ///     Returns the annotations of the items, or <see langword="null"/> when the collection doesn't have any.
+    /// </summary>
+    /// <param name="nullability">The annotations of the collection.</param>
+    /// <param name="itemType">The type of the items, without <see cref="Nullable{T}"/>.</param>
+    /// <remarks>
+    ///     The items of an array have the annotations of its element. The items of a generic collection have those of
+    ///     the type argument that its definition enumerates, such as <c>T</c> in <c>List&lt;T&gt;</c> and
+    ///     <c>TValue</c> in <c>Dictionary&lt;TKey, TValue&gt;</c>. Any other collection, such as a class that derives
+    ///     from <c>List&lt;string&gt;</c>, doesn't have annotations for its items.
+    /// </remarks>
+    private protected NullabilityInfo? FindItem(
+        NullabilityInfo nullability,
+        Type itemType)
+    {
+        if (nullability.ElementType is { } element)
+        {
+            return element;
+        }
+
+        if (!Type.IsGenericType)
+        {
+            return null;
+        }
+
+        // Looks for the item type in the IEnumerable<T> of the definition, because only there it's still a type
+        // parameter whose annotation the type arguments of the member contain.
+        var definition = Type.GetGenericTypeDefinition();
+
+        foreach (var enumerable in definition.GetInterfaces().Prepend(definition))
+        {
+            if (!enumerable.IsGenericType || enumerable.GetGenericTypeDefinition() != typeof(IEnumerable<>))
+            {
+                continue;
+            }
+
+            var item = enumerable.GetGenericArguments()[0];
+
+            // Takes the value of KeyValuePair<TKey, TValue> as the item of a dictionary, because the contract checks the values.
+            if (this is DictionaryContract && item.IsGenericType && item.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+            {
+                item = item.GetGenericArguments()[1];
+            }
+
+            if (!item.IsGenericParameter)
+            {
+                continue;
+            }
+
+            var argument = Type.GenericTypeArguments[item.GenericParameterPosition];
+
+            if ((Nullable.GetUnderlyingType(argument) ?? argument) == itemType)
+            {
+                return nullability.GenericTypeArguments[item.GenericParameterPosition];
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>
@@ -173,9 +307,32 @@ internal sealed class ListContract(Type type) : CollectionContract(type)
     public TypeContract Item { get; private set; } = null!;
 
     /// <summary>
-    ///     Whether an item may be <see langword="null"/>, which only a <see cref="Nullable{T}"/> item type allows.
+    ///     Whether an item may be <see langword="null"/>: a <see cref="Nullable{T}"/> item, or a reference item that the
+    ///     annotations of the member allow to be <see langword="null"/>.
     /// </summary>
     public bool ItemIsNullable { get; private set; }
+
+    public override TypeContract WithNullability(NullabilityInfo nullability)
+    {
+        // Returns a recursive list unchanged, because a copy of it wouldn't reach itself again. Its items take null.
+        if (IsRecursive || FindItem(nullability, Item.Type) is not { } itemNullability)
+        {
+            return this;
+        }
+
+        var item = Item.WithNullability(itemNullability);
+        bool itemIsNullable = ItemIsNullable && itemNullability.ReadState != NullabilityState.NotNull;
+
+        if (ReferenceEquals(item, Item) && itemIsNullable == ItemIsNullable)
+        {
+            return this;
+        }
+
+        ListContract list = new(Type);
+        list.Complete(item, itemIsNullable);
+
+        return list;
+    }
 
     public override TypeContract? WithOptionAliases(
         IReadOnlyList<ChoiceAliasAttribute> aliases,
@@ -207,7 +364,8 @@ internal sealed class ListContract(Type type) : CollectionContract(type)
 /// </summary>
 /// <param name="type">The dictionary type.</param>
 /// <param name="key">
-///     The contract of the key: a <see cref="StringContract"/>, an <see cref="IntegerContract"/> or a <see cref="ChoiceContract"/>.
+///     The contract of the key, which is a <see cref="StringContract"/>, an <see cref="IntegerContract"/>, a
+///     <see cref="ChoiceContract"/> or a <see cref="SerializerKeyContract"/>.
 /// </param>
 internal sealed class DictionaryContract(
     Type type,
@@ -219,7 +377,33 @@ internal sealed class DictionaryContract(
 
     public TypeContract Value { get; private set; } = null!;
 
+    /// <summary>
+    ///     Whether a value may be <see langword="null"/>: a <see cref="Nullable{T}"/> value, or a reference value that
+    ///     the annotations of the member allow to be <see langword="null"/>.
+    /// </summary>
     public bool ValueIsNullable { get; private set; }
+
+    public override TypeContract WithNullability(NullabilityInfo nullability)
+    {
+        // Returns a recursive dictionary unchanged, because a copy of it wouldn't reach itself again. Its values take null.
+        if (IsRecursive || FindItem(nullability, Value.Type) is not { } valueNullability)
+        {
+            return this;
+        }
+
+        var value = Value.WithNullability(valueNullability);
+        bool valueIsNullable = ValueIsNullable && valueNullability.ReadState != NullabilityState.NotNull;
+
+        if (ReferenceEquals(value, Value) && valueIsNullable == ValueIsNullable)
+        {
+            return this;
+        }
+
+        DictionaryContract dictionary = new(Type, Key);
+        dictionary.Complete(value, valueIsNullable);
+
+        return dictionary;
+    }
 
     public override TypeContract? WithOptionAliases(
         IReadOnlyList<ChoiceAliasAttribute> aliases,
@@ -262,11 +446,36 @@ internal sealed class IntegerContract(
     long minimum,
     ulong maximum) : TypeContract(type)
 {
+    /// <summary>
+    ///     The smallest and largest value of each integer type, including the underlying type of an enum.
+    /// </summary>
+    public static readonly Dictionary<Type, (long Minimum, ulong Maximum)> Ranges = new()
+    {
+        [typeof(sbyte)] = (sbyte.MinValue, (ulong)sbyte.MaxValue),
+        [typeof(byte)] = (byte.MinValue, byte.MaxValue),
+        [typeof(short)] = (short.MinValue, (ulong)short.MaxValue),
+        [typeof(ushort)] = (ushort.MinValue, ushort.MaxValue),
+        [typeof(int)] = (int.MinValue, int.MaxValue),
+        [typeof(uint)] = (uint.MinValue, uint.MaxValue),
+        [typeof(long)] = (long.MinValue, long.MaxValue),
+        [typeof(ulong)] = (0, ulong.MaxValue),
+        [typeof(nint)] = ((long Minimum, ulong Maximum))(IntPtr.Size == 4 ? (int.MinValue, int.MaxValue) : (long.MinValue, long.MaxValue)),
+        [typeof(nuint)] = IntPtr.Size == 4 ? (0, uint.MaxValue) : (0, ulong.MaxValue),
+    };
+
     public bool IsSigned => Minimum < 0;
 
     public ulong Maximum { get; } = maximum;
 
     public long Minimum { get; } = minimum;
+
+    /// <summary>
+    ///     Returns the range of the integer type for a message, such as <c>between 0 and 255</c>.
+    /// </summary>
+    public string FormatBounds()
+    {
+        return SR.FormatBoundsBetween(Minimum.ToString(CultureInfo.InvariantCulture), Maximum.ToString(CultureInfo.InvariantCulture));
+    }
 }
 
 /// <summary>
@@ -303,7 +512,7 @@ internal sealed class ChoiceContract(
 }
 
 /// <summary>
-///     An untyped value: <see cref="object"/>, <see cref="System.Text.Json.JsonElement"/> or a <see cref="System.Text.Json.Nodes.JsonNode"/>.
+///     An untyped value: <see cref="object"/>, <see cref="JsonElement"/> or a <see cref="System.Text.Json.Nodes.JsonNode"/>.
 /// </summary>
 /// <param name="type">The type of the value.</param>
 /// <param name="kind">
@@ -345,10 +554,10 @@ internal enum AnyKind
 }
 
 /// <summary>
-///     A value that System.Text.Json reads itself, through a built-in converter or one the author declares.
+///     A value that System.Text.Json reads itself, through a built-in converter or a converter that the author declares.
 /// </summary>
 /// <param name="type">The type of the value.</param>
-/// <param name="valueTypeInfo">The metadata that reads the value, with the author's converter when there is one.</param>
+/// <param name="valueTypeInfo">The metadata that reads the value, with the converter of the author, if any.</param>
 /// <param name="form">What the value has to look like, or <see langword="null"/> for a converter of the author.</param>
 internal sealed class LeafContract(
     Type type,
@@ -363,6 +572,80 @@ internal sealed class LeafContract(
 }
 
 /// <summary>
+///     A dictionary key of a type that System.Text.Json reads itself, such as a <see cref="double"/> or a <see cref="Guid"/>.
+/// </summary>
+/// <param name="type">The type of the key.</param>
+/// <param name="dictionaryTypeInfo">
+///     The metadata of a <see cref="Dictionary{TKey, TValue}"/> with keys of the type and <see cref="int"/> values, which
+///     reads a key as System.Text.Json does.
+/// </param>
+/// <param name="writeTypeInfo">
+///     The metadata of the same dictionary under options without a
+///     <see cref="JsonSerializerOptions.DictionaryKeyPolicy"/>, which writes a key that reads back as the same key.
+/// </param>
+/// <param name="form">What the key has to look like, or <see langword="null"/> when only System.Text.Json checks it.</param>
+internal sealed class SerializerKeyContract(
+    Type type,
+    JsonTypeInfo dictionaryTypeInfo,
+    JsonTypeInfo writeTypeInfo,
+    LeafForm? form) : TypeContract(type)
+{
+    public LeafForm? Form { get; } = form;
+
+    /// <summary>
+    ///     Reads a key as System.Text.Json reads it into a dictionary, after matching it against the pattern of the form.
+    /// </summary>
+    /// <returns>
+    ///     The key, or <see langword="null"/> when the text doesn't read as a key of the type.
+    /// </returns>
+    public object? Read(string text)
+    {
+        if (Form is { Regex: { } regex } && !regex.IsMatch(text))
+        {
+            return null;
+        }
+
+        // Reads the key through a dictionary of 1 entry, because JsonConverter<T>.ReadAsPropertyName needs the key type
+        // at compile time. Reflection can't call it either, because it takes a Utf8JsonReader by reference.
+        try
+        {
+            var dictionary = (IDictionary)JsonSerializer.Deserialize("{" + JsonSerializer.Serialize(text) + ":0}", dictionaryTypeInfo)!;
+            var entry = dictionary.GetEnumerator();
+            entry.MoveNext();
+
+            return entry.Key;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Returns the text System.Text.Json writes for a key.
+    /// </summary>
+    /// <returns>
+    ///     The text, or <see langword="null"/> when System.Text.Json can't write the key, such as
+    ///     <see cref="double.PositiveInfinity"/>.
+    /// </returns>
+    public string? Write(object key)
+    {
+        var dictionary = (IDictionary)Activator.CreateInstance(writeTypeInfo.Type)!;
+        dictionary.Add(key, 0);
+
+        try
+        {
+            using var document = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(dictionary, writeTypeInfo));
+            return document.RootElement.EnumerateObject().Single().Name;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>
 ///     What the string of a type that System.Text.Json reads itself has to look like, in the reader and in the schema.
 /// </summary>
 /// <param name="Expected">What the value has to be in a message, such as <c>a date and time</c>.</param>
@@ -373,8 +656,9 @@ internal sealed class LeafContract(
 /// <param name="Format">The JSON Schema <c>format</c>, or <see langword="null"/>.</param>
 /// <param name="ContentEncoding">The JSON Schema <c>contentEncoding</c>, or <see langword="null"/>.</param>
 /// <remarks>
-///     The pattern is checked before System.Text.Json reads the value, so both the reader and the schema refuse a
-///     string that System.Text.Json reads differently on .NET and on .NET Framework, such as Base64 text with spaces.
+///     The pattern is checked before System.Text.Json reads the value. That way a string that System.Text.Json reads
+///     differently on .NET and on .NET Framework, such as Base64 text with spaces, fails in both the reader and the
+///     schema.
 /// </remarks>
 internal sealed record LeafForm(
     string Expected,
