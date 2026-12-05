@@ -118,7 +118,7 @@ Decimal_String | TypeMismatch | Money | 1,10 | 'Money' must be a number, not a s
 Float_Array | TypeMismatch | Single | 1,11 | 'Single' must be a number, not a list.
 String_Text | ok
 String_Number | TypeMismatch | Name | 1,9 | 'Name' must be a string, not a number.
-String_Null | NullNotAllowed | Name | 1,9 | 'Name' can't be null.
+String_Null | ok
 StringNullable_Null | ok
 String_Empty | ok
 String_Bool | TypeMismatch | Name | 1,9 | 'Name' must be a string, not a boolean.
@@ -165,9 +165,9 @@ CtorParameter_Missing | ok
 CtorParameter_DefaultUsed | ok
 SetsRequiredMembers_Missing | ok
 Null_IntoNonNullable_Int | NullNotAllowed | Size | 1,9 | 'Size' can't be null.
-Null_IntoNonNullable_Section | NullNotAllowed | Output | 1,20 | 'Output' can't be null.
-Null_IntoNonNullable_List | NullNotAllowed | Versions | 1,22 | 'Versions' can't be null.
-Null_IntoNonNullable_Dictionary | NullNotAllowed | Named | 1,19 | 'Named' can't be null.
+Null_IntoNonNullable_Section | ok
+Null_IntoNonNullable_List | ok
+Null_IntoNonNullable_Dictionary | ok
 Null_IntoNonNullable_Enum | NullNotAllowed | Level | 1,10 | 'Level' can't be null.
 Null_IntoNullable_Enum | ok
 Unknown_Root | ok
@@ -188,7 +188,7 @@ RepeatedKey_BothInvalid_ReportsBothInOrder | InvalidNumber | Size | 1,9 | 'Size'
 RepeatedKey_BothInvalid_ReportsBothInOrder | TypeMismatch | Size | 1,20 | 'Size' must be a whole number or a "0x" hex string, not a boolean.
 RepeatedSection_TakesTheLastWhole | ok
 RepeatedSection_FirstMissesARequiredMember_IsMissingRequired | MissingRequired | Output.Path | 1,20 | 'Output.Path' is required when 'Output.Kind' is "file".
-RepeatedSection_NullThenSet_IsNullNotAllowed | NullNotAllowed | Output | 1,20 | 'Output' can't be null.
+RepeatedSection_NullThenSet_IsNullNotAllowed | ok
 RepeatedDecider_LastRequiresTheMember | MissingRequired | Output.Path | 1,20 | 'Output.Path' is required when 'Output.Kind' is "file".
 GetterOnlyList_Twice_AddsBoth | ok
 GetterOnlySection_Twice_FillsFromTheLast | ok
@@ -216,7 +216,7 @@ Order_InAListItem | MissingRequired | Versions[0] | 1,23 | 'Versions[0]' require
 Untyped_Values | ok
 Untyped_Null | ok
 Untyped_NullIntoAnElement | NullNotAllowed | Element | 1,12 | 'Element' can't be null.
-Untyped_NullItem | NullNotAllowed | Items[0] | 1,11 | 'Items[0]' can't be null.
+Untyped_NullItem | ok
 Converter_Null | NullNotAllowed | Mode | 1,9 | 'Mode' can't be null.
 Node_Object_TakesAnObject | ok
 Node_Object_Number | TypeMismatch | Obj | 1,8 | 'Obj' must be an object, not a number.
@@ -255,7 +255,7 @@ Depth_SixtyFive | TooDeep | Value[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0
 List_Items | ok
 List_NotAnArray | TypeMismatch | Names | 1,10 | 'Names' must be a list, not an object.
 List_ItemWrongType | TypeMismatch | Names[1] | 1,15 | 'Names[1]' must be a string, not a number.
-List_NullItem_Reference | NullNotAllowed | Names[1] | 1,15 | 'Names[1]' can't be null.
+List_NullItem_Reference | ok
 List_NullItem_NullableValue | ok
 NestedLists_ItemError | InvalidNumber | Grid[1][0] | 1,15 | 'Grid[1][0]' has the text "x", which isn't a "0x" hex string.
 Array_Member | ok
@@ -293,6 +293,21 @@ Key_Int_UpperHexPrefix | InvalidNumber | Ports.0X10 | 1,11 | 'Ports' has the key
 Key_Int_NegativeHex | ok
 Key_ULong_Negative | InvalidNumber | Big.-0x1 | 1,9 | 'Big' has the key "-0x1", which must be a whole number or a "0x" hex string.
 NestedLists_InnerNotAList | TypeMismatch | Grid[1] | 1,14 | 'Grid[1]' must be a list, not a number.
+Null_ItemOfANullableStringList | ok
+Null_ItemOfANullableStringArray | ok
+Null_ItemOfAStringArray | ok
+Null_ValueOfANullableStringDictionary | ok
+Null_ValueOfAStringDictionary | ok
+Null_InnerItemOfNestedLists | ok
+Null_OuterItemOfNestedLists | ok
+Null_ItemOfAListInADictionary | ok
+Null_ListInADictionary | ok
+Null_ItemOfADerivedList_WithoutAnAnnotation | ok
+Null_NullableListMember | ok
+Null_ItemOfANullableListMember | ok
+Null_SameListTypeInTwoMembers_EachKeepsItsAnnotation | ok
+Null_ItemOfANullableListParameter | ok
+Null_ItemOfARootList_WithoutAnAnnotation | ok
 Choice_Name | ok
 Choice_KebabName | ok
 Choice_Alias | ok
@@ -481,3 +496,7 @@ Stj_CamelCaseKey_IsDropped | MissingRequired | Size | 1,1 | 'Size' is required.
 Stj_TypeMarkedDisallow_RefusesAnUnknownKey | UnknownKey | Closed.zz | 1,24 | 'Closed.zz' isn't an option. Options of 'Closed': B.
 Stj_RepeatedKey_TakesTheLast | ok
 Stj_ConstructorParameterMissing_TakesItsDefault | ok
+Stj_NullForAStringMember_Binds | ok
+Stj_NullForAStringParameter_Binds | ok
+Stj_NullItemOfAStringList_Binds | ok
+Stj_NullForAnIntMember_StaysRefused | NullNotAllowed | I32 | 1,8 | 'I32' can't be null.

@@ -66,6 +66,10 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
     private readonly Dictionary<Type, TypeContract> _contracts = [];
 
+    // Reads the annotations of the members with 1 context per build, because a context isn't thread-safe and 1 build
+    // runs on 1 thread.
+    private readonly NullabilityInfoContext _nullability = new();
+
     /// <summary>
     ///     Builds the contract of a type and of every type it reaches.
     /// </summary>
@@ -268,9 +272,11 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         ListContract contract = new(type);
         _contracts[type] = contract;
 
+        // Lets a reference item take null, as System.Text.Json reads it, because only the member that reaches the list
+        // has annotations. WithNullability narrows it to them.
         var itemType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(itemType);
-        contract.Complete(Build(underlying ?? itemType, label), itemIsNullable: underlying is not null);
+        contract.Complete(Build(underlying ?? itemType, label), itemIsNullable: underlying is not null || !itemType.IsValueType);
 
         return contract;
     }
@@ -294,9 +300,11 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         DictionaryContract contract = new(type, key);
         _contracts[type] = contract;
 
+        // Lets a reference value take null, as System.Text.Json reads it, because only the member that reaches the
+        // dictionary has annotations. WithNullability narrows it to them.
         var valueType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(valueType);
-        contract.Complete(Build(underlying ?? valueType, label), valueIsNullable: underlying is not null);
+        contract.Complete(Build(underlying ?? valueType, label), valueIsNullable: underlying is not null || !valueType.IsValueType);
 
         return contract;
     }
@@ -442,10 +450,14 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             ? new LeafContract(property.PropertyType, GetConverterTypeInfo(property.PropertyType, converter, label), form: null)
             : Build(underlying ?? property.PropertyType, label);
 
-        type = WithOptionAliases(type, attributes.Get<ChoiceAliasAttribute>(), label);
+        type = WithOptionAliases(WithNullability(type, property), attributes.Get<ChoiceAliasAttribute>(), label);
 
+        // Reads the annotation of a reference member only under RespectNullableAnnotations, because System.Text.Json
+        // takes null for any reference member otherwise.
         bool isNullable = underlying is not null
-            || (!property.PropertyType.IsValueType && !isPopulated && (property.AssociatedParameter?.IsNullable ?? property.IsSetNullable));
+            || (!property.PropertyType.IsValueType
+                && !isPopulated
+                && (!settings.Json.RespectNullableAnnotations || (property.AssociatedParameter?.IsNullable ?? property.IsSetNullable)));
 
         // Requires a constructor parameter without a default only under RespectRequiredConstructorParameters, because
         // System.Text.Json passes the default of its type otherwise.
@@ -503,6 +515,30 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             && type != typeof(MinLengthAttribute)
             && type != typeof(MaxLengthAttribute)
             && type != typeof(RegularExpressionAttribute);
+    }
+
+    // Copies a collection with the items that the annotations of the member allow to be null, because List<string> and
+    // List<string?> are 1 type with 1 contract. Without RespectNullableAnnotations the shared contract already takes
+    // null for every reference item.
+    private TypeContract WithNullability(
+        TypeContract type,
+        JsonPropertyInfo property)
+    {
+        if (!settings.Json.RespectNullableAnnotations || type is not CollectionContract)
+        {
+            return type;
+        }
+
+        // Reads the constructor parameter first, because System.Text.Json passes the value to it.
+        var nullability = (property.AssociatedParameter?.AttributeProvider ?? property.AttributeProvider) switch
+        {
+            ParameterInfo info => _nullability.Create(info),
+            PropertyInfo info => _nullability.Create(info),
+            FieldInfo info => _nullability.Create(info),
+            _ => null,
+        };
+
+        return nullability is null ? type : type.WithNullability(nullability);
     }
 
     private static TypeContract WithOptionAliases(

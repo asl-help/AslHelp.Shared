@@ -118,8 +118,10 @@ var schema = OptionsSchemaExporter.Export<Settings>("Settings", ReaderSettings);
 | `MaxDepth` | How deep a value can nest. 0 means 64. |
 | `ReadCommentHandling`, `AllowTrailingCommas` | Comments and trailing commas in a document. |
 | `IncludeFields` | Public fields are options too. |
+| `RespectNullableAnnotations` | A member, item or value takes `null` when its annotation allows it, such as `string?` or `List<string?>`. `false` takes `null` for every reference. |
 | `RespectRequiredConstructorParameters` | A constructor parameter without a default is required. |
 | `Converters`, `TypeInfoResolver` | A type with a converter is read as 1 value. A resolver changes the members. |
+| `OptionsReaderSettings.AllowNullDocument` | A `null` document reads as `null` for a reference type. |
 
 ### Layered sources
 

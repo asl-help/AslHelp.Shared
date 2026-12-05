@@ -298,6 +298,21 @@ Key_Int_UpperHexPrefix | InvalidNumber | ports.0X10 | 1,11 | 'ports' has the key
 Key_Int_NegativeHex | ok
 Key_ULong_Negative | InvalidNumber | big.-0x1 | 1,9 | 'big' has the key "-0x1", which must be a whole number or a "0x" hex string.
 NestedLists_InnerNotAList | TypeMismatch | grid[1] | 1,14 | 'grid[1]' must be a list, not a number.
+Null_ItemOfANullableStringList | ok
+Null_ItemOfANullableStringArray | ok
+Null_ItemOfAStringArray | NullNotAllowed | array[0] | 1,11 | 'array[0]' can't be null.
+Null_ValueOfANullableStringDictionary | ok
+Null_ValueOfAStringDictionary | NullNotAllowed | labels.a | 1,16 | 'labels.a' can't be null.
+Null_InnerItemOfNestedLists | ok
+Null_OuterItemOfNestedLists | NullNotAllowed | maybeGrid[0] | 1,15 | 'maybeGrid[0]' can't be null.
+Null_ItemOfAListInADictionary | ok
+Null_ListInADictionary | NullNotAllowed | maybeGroups.a | 1,21 | 'maybeGroups.a' can't be null.
+Null_ItemOfADerivedList_WithoutAnAnnotation | ok
+Null_NullableListMember | ok
+Null_ItemOfANullableListMember | NullNotAllowed | names[0] | 1,11 | 'names[0]' can't be null.
+Null_SameListTypeInTwoMembers_EachKeepsItsAnnotation | NullNotAllowed | names[0] | 1,31 | 'names[0]' can't be null.
+Null_ItemOfANullableListParameter | ok
+Null_ItemOfARootList_WithoutAnAnnotation | ok
 Choice_Name | ok
 Choice_KebabName | ok
 Choice_Alias | ok

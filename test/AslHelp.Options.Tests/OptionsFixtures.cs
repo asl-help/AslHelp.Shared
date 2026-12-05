@@ -301,6 +301,33 @@ internal sealed class Lists
 
 }
 
+internal sealed class Nulls
+{
+    public string[] Array { get; set; } = [];
+
+    public Dictionary<string, string> Labels { get; set; } = [];
+
+    public NameList Loose { get; set; } = [];
+
+    public string?[] MaybeArray { get; set; } = [];
+
+    public Dictionary<string, List<string?>> MaybeGroups { get; set; } = [];
+
+    public List<List<string?>> MaybeGrid { get; set; } = [];
+
+    public Dictionary<string, string?> MaybeLabels { get; set; } = [];
+
+    public List<string?> MaybeNames { get; set; } = [];
+
+    public List<string>? Names { get; set; }
+}
+
+// Derives from a list of strings, so a member of this type doesn't have an annotation for the items.
+internal sealed class NameList : List<string>;
+
+internal sealed record NullsRecord(
+    List<string?> Names);
+
 internal sealed class Leaves
 {
     public DateTime When { get; set; }

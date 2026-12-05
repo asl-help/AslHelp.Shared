@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 
@@ -21,6 +22,16 @@ internal abstract class TypeContract
     }
 
     public Type Type { get; }
+
+    /// <summary>
+    ///     Returns the contract with the items that the nullable annotations of a member allow to be
+    ///     <see langword="null"/>, or this contract when the annotations don't change it.
+    /// </summary>
+    /// <param name="nullability">The annotations of the type, read from the member that reaches it.</param>
+    public virtual TypeContract WithNullability(NullabilityInfo nullability)
+    {
+        return this;
+    }
 
     /// <summary>
     ///     Returns the contract with the aliases an option adds to the enum in its type, or <see langword="null"/> when
@@ -161,6 +172,66 @@ internal abstract class CollectionContract(Type type) : TypeContract(type)
     ///     Whether the contract of the items is set.
     /// </summary>
     public abstract bool IsComplete { get; }
+
+    /// <summary>
+    ///     Returns the annotations of the items, or <see langword="null"/> when the collection doesn't have any.
+    /// </summary>
+    /// <param name="nullability">The annotations of the collection.</param>
+    /// <param name="itemType">The type of the items, without <see cref="Nullable{T}"/>.</param>
+    /// <remarks>
+    ///     The items of an array have the annotations of its element. The items of a generic collection have those of
+    ///     the type argument that its definition enumerates, such as <c>T</c> in <c>List&lt;T&gt;</c> and
+    ///     <c>TValue</c> in <c>Dictionary&lt;TKey, TValue&gt;</c>. Any other collection, such as a class that derives
+    ///     from <c>List&lt;string&gt;</c>, doesn't have annotations for its items.
+    /// </remarks>
+    private protected NullabilityInfo? FindItem(
+        NullabilityInfo nullability,
+        Type itemType)
+    {
+        if (nullability.ElementType is { } element)
+        {
+            return element;
+        }
+
+        if (!Type.IsGenericType)
+        {
+            return null;
+        }
+
+        // Looks for the item type in the IEnumerable<T> of the definition, because only there it's still a type
+        // parameter whose annotation the type arguments of the member contain.
+        var definition = Type.GetGenericTypeDefinition();
+
+        foreach (var enumerable in definition.GetInterfaces().Prepend(definition))
+        {
+            if (!enumerable.IsGenericType || enumerable.GetGenericTypeDefinition() != typeof(IEnumerable<>))
+            {
+                continue;
+            }
+
+            var item = enumerable.GetGenericArguments()[0];
+
+            // Takes the value of KeyValuePair<TKey, TValue> as the item of a dictionary, because the contract checks the values.
+            if (this is DictionaryContract && item.IsGenericType && item.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+            {
+                item = item.GetGenericArguments()[1];
+            }
+
+            if (!item.IsGenericParameter)
+            {
+                continue;
+            }
+
+            var argument = Type.GenericTypeArguments[item.GenericParameterPosition];
+
+            if ((Nullable.GetUnderlyingType(argument) ?? argument) == itemType)
+            {
+                return nullability.GenericTypeArguments[item.GenericParameterPosition];
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>
@@ -173,9 +244,32 @@ internal sealed class ListContract(Type type) : CollectionContract(type)
     public TypeContract Item { get; private set; } = null!;
 
     /// <summary>
-    ///     Whether an item may be <see langword="null"/>, which only a <see cref="Nullable{T}"/> item type allows.
+    ///     Whether an item may be <see langword="null"/>: a <see cref="Nullable{T}"/> item, or a reference item that the
+    ///     annotations of the member allow to be <see langword="null"/>.
     /// </summary>
     public bool ItemIsNullable { get; private set; }
+
+    public override TypeContract WithNullability(NullabilityInfo nullability)
+    {
+        // Returns a recursive list unchanged, because a copy of it wouldn't reach itself again. Its items take null.
+        if (IsRecursive || FindItem(nullability, Item.Type) is not { } itemNullability)
+        {
+            return this;
+        }
+
+        var item = Item.WithNullability(itemNullability);
+        bool itemIsNullable = ItemIsNullable && itemNullability.ReadState != NullabilityState.NotNull;
+
+        if (ReferenceEquals(item, Item) && itemIsNullable == ItemIsNullable)
+        {
+            return this;
+        }
+
+        ListContract list = new(Type);
+        list.Complete(item, itemIsNullable);
+
+        return list;
+    }
 
     public override TypeContract? WithOptionAliases(
         IReadOnlyList<ChoiceAliasAttribute> aliases,
@@ -219,7 +313,33 @@ internal sealed class DictionaryContract(
 
     public TypeContract Value { get; private set; } = null!;
 
+    /// <summary>
+    ///     Whether a value may be <see langword="null"/>: a <see cref="Nullable{T}"/> value, or a reference value that
+    ///     the annotations of the member allow to be <see langword="null"/>.
+    /// </summary>
     public bool ValueIsNullable { get; private set; }
+
+    public override TypeContract WithNullability(NullabilityInfo nullability)
+    {
+        // Returns a recursive dictionary unchanged, because a copy of it wouldn't reach itself again. Its values take null.
+        if (IsRecursive || FindItem(nullability, Value.Type) is not { } valueNullability)
+        {
+            return this;
+        }
+
+        var value = Value.WithNullability(valueNullability);
+        bool valueIsNullable = ValueIsNullable && valueNullability.ReadState != NullabilityState.NotNull;
+
+        if (ReferenceEquals(value, Value) && valueIsNullable == ValueIsNullable)
+        {
+            return this;
+        }
+
+        DictionaryContract dictionary = new(Type, Key);
+        dictionary.Complete(value, valueIsNullable);
+
+        return dictionary;
+    }
 
     public override TypeContract? WithOptionAliases(
         IReadOnlyList<ChoiceAliasAttribute> aliases,

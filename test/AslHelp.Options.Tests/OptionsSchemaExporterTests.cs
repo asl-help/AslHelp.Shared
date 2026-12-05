@@ -385,7 +385,7 @@ public class OptionsSchemaExporterTests
             Is.EqualTo(["Section", "Section2"]));
     }
 
-    // A list or dictionary that contains itself gets an entry of its own, as a recursive section does.
+    // A list or dictionary that contains itself gets an entry of its own whose items take null.
     [Test]
     public void RecursiveCollection_UsesDefs()
     {
@@ -394,8 +394,12 @@ public class OptionsSchemaExporterTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Text(schema["properties"]!["items"]), Is.EqualTo("""{"anyOf":[{"$ref":"#/$defs/SelfItems"},{"type":"null"}]}"""));
-            Assert.That(Text(schema["$defs"]!["SelfItems"]), Is.EqualTo("""{"type":"array","items":{"$ref":"#/$defs/SelfItems"}}"""));
-            Assert.That(Text(schema["$defs"]!["SelfNodes"]), Is.EqualTo("""{"type":"object","additionalProperties":{"$ref":"#/$defs/SelfNodes"}}"""));
+            Assert.That(
+                Text(schema["$defs"]!["SelfItems"]),
+                Is.EqualTo("""{"type":"array","items":{"anyOf":[{"$ref":"#/$defs/SelfItems"},{"type":"null"}]}}"""));
+            Assert.That(
+                Text(schema["$defs"]!["SelfNodes"]),
+                Is.EqualTo("""{"type":"object","additionalProperties":{"anyOf":[{"$ref":"#/$defs/SelfNodes"},{"type":"null"}]}}"""));
         }
     }
 

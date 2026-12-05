@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added a `message` parameter to `ExceptionError.FromException`.
 - Added `OptionsReaderSettings`. It copies a `JsonSerializerOptions`, so a read and its schema use your converters, `PropertyNamingPolicy` and resolver. Its `RegexMatchTimeout` applies to a `[RegularExpression]` whose `MatchTimeoutInMilliseconds` is 0.
 - Added overloads of `OptionsReader.Read` and `OptionsSchemaExporter.Export` that take an `OptionsReaderSettings`.
+- Added `OptionsReaderSettings.AllowNullDocument`. When it's on, a `null` document reads as `null` for a reference type.
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
@@ -30,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Changed the reader to stop at the `MaxDepth` of the settings instead of 64. A value that nests deeper than the stack of the thread allows fails as nested too deep.
 - Changed the reader to read comments and trailing commas as `ReadCommentHandling` and `AllowTrailingCommas` set them.
 - Changed `OptionsReader.Read(types, source, overrides)` to take a type that drops unknown keys. It only refuses a type with a `[JsonExtensionData]` member.
+- Changed the reader and the schema to take `null` for an item or a value whose annotation allows it, such as in `List<string?>`.
+- Changed the reader and the schema to take `null` for every reference member, item and value when `RespectNullableAnnotations` is off.
+- Changed the reader and the schema to take `null` for the items of a collection that a member doesn't reach through its type arguments, such as the root or a class that derives from `List<string>`.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.
@@ -40,6 +44,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Removed
 - Removed the rule that `linesToErase` is at least a sixteenth of `maxLines`.
+
+### Fixed
+- Fixed `OptionsSource.Object`, which refused an instance of the struct when the options type was a nullable struct.
 
 ## [0.1.0-preview.1] - 2026-11-29
 

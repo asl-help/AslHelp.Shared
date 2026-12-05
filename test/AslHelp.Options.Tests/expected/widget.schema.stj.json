@@ -43,19 +43,54 @@
       "default": 0
     },
     "Output": {
-      "$ref": "#/$defs/Output"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Output"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "Versions": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/Entry"
-      }
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Entry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "Named": {
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Entry"
-      }
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Entry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "Any": {},
     "Output:Kind": {
@@ -87,7 +122,14 @@
   "patternProperties": {
     "^Output:(?!(?:Kind|Path)(?::|$))[\\s\\S]": true,
     "^Named:[\\s\\S]+$": {
-      "$ref": "#/$defs/Entry"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Entry"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -302,7 +344,14 @@
           ]
         },
         "Version": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

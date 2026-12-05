@@ -46,6 +46,7 @@ public sealed class OptionsReaderSettings
     ///         The reader and the exporter use <see cref="JsonSerializerOptions.Converters"/>,
     ///         <see cref="JsonSerializerOptions.TypeInfoResolver"/>, <see cref="JsonSerializerOptions.PropertyNamingPolicy"/>,
     ///         <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>, <see cref="JsonSerializerOptions.IncludeFields"/>,
+    ///         <see cref="JsonSerializerOptions.RespectNullableAnnotations"/>,
     ///         <see cref="JsonSerializerOptions.RespectRequiredConstructorParameters"/>,
     ///         <see cref="JsonSerializerOptions.UnmappedMemberHandling"/>, <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>,
     ///         <see cref="JsonSerializerOptions.MaxDepth"/>, <see cref="JsonSerializerOptions.ReadCommentHandling"/> and
@@ -71,10 +72,18 @@ public sealed class OptionsReaderSettings
     ///         <see cref="JsonCommentHandling.Allow"/>. The reader either skips comments or refuses them.
     ///     </para>
     ///     <para>
-    ///         The reader ignores <see cref="JsonSerializerOptions.RespectNullableAnnotations"/> and
-    ///         <see cref="JsonSerializerOptions.PreferredObjectCreationHandling"/>. It always refuses null for a member
-    ///         that isn't nullable. It replaces the value of a member with a setter, unless a
-    ///         <see cref="JsonObjectCreationHandlingAttribute"/> on the member or its type populates it.
+    ///         A member, item or value of a reference type takes null when
+    ///         <see cref="JsonSerializerOptions.RespectNullableAnnotations"/> is off, as System.Text.Json reads it. When
+    ///         it's on, a reference only takes null where the nullable annotation of its member allows it, also for the
+    ///         items of a collection, such as the <c>?</c> in <c>List&lt;string?&gt;</c>. System.Text.Json doesn't
+    ///         check the items. A collection that a member doesn't reach through its type arguments, such as the root
+    ///         or a class that derives from <c>List&lt;string&gt;</c>, takes null for its items, because it doesn't have
+    ///         annotations for them.
+    ///     </para>
+    ///     <para>
+    ///         The reader ignores <see cref="JsonSerializerOptions.PreferredObjectCreationHandling"/>. It replaces the
+    ///         value of a member with a setter, unless a <see cref="JsonObjectCreationHandlingAttribute"/> on the member
+    ///         or its type populates it.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
@@ -146,10 +155,27 @@ public sealed class OptionsReaderSettings
     ///     Gets the settings that the overloads without settings use.
     /// </summary>
     /// <value>
-    ///     Keys in camel case that match exactly, unknown keys refused, the last value of a repeated key taken, comments
-    ///     and trailing commas allowed, and a match timeout of 2 seconds.
+    ///     Keys in camel case that match exactly, an error for an unknown key, the last value of a repeated key, null
+    ///     only where a nullable annotation allows it, an error for a null document, comments and trailing commas, and a
+    ///     match timeout of 2 seconds.
     /// </value>
     public static OptionsReaderSettings Default { get; } = new();
+
+    /// <summary>
+    ///     Gets or sets whether a <see langword="null"/> document reads as <see langword="null"/> for an options type
+    ///     that's a reference type.
+    /// </summary>
+    /// <value>
+    ///     <see langword="true"/> to read a <see langword="null"/> document as <see langword="null"/>, as
+    ///     System.Text.Json reads it. The default is <see langword="false"/>, because the <c>?</c> of a type argument
+    ///     isn't in the metadata. <c>Read&lt;Options?&gt;</c> and <c>Read&lt;Options&gt;</c> pass the same type.
+    /// </value>
+    /// <remarks>
+    ///     A <see cref="Nullable{T}"/> options type takes a <see langword="null"/> document whatever the setting. A
+    ///     struct never takes it. A read of several types fails for a <see langword="null"/> document whatever the
+    ///     setting.
+    /// </remarks>
+    public bool AllowNullDocument { get; init; }
 
     /// <summary>
     ///     Gets the serializer options that the contract of a type is built from.

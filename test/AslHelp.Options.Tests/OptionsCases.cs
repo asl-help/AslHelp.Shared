@@ -12,7 +12,8 @@ namespace AslHelp.Options.Tests;
 /// </summary>
 public static class OptionsCases
 {
-    public static IEnumerable<OptionsCase> All => Scalars.Concat(Members).Concat(Collections).Concat(Choices).Concat(ColonKeys).Concat(Rules);
+    public static IEnumerable<OptionsCase> All
+    => Scalars.Concat(Members).Concat(Collections).Concat(Nulls).Concat(Choices).Concat(ColonKeys).Concat(Rules);
 
     /// <summary>
     ///     Gets every case with a declared expectation.
@@ -80,6 +81,11 @@ public static class OptionsCases
             .In(OptionsProfiles.Stj),
         Ok<Widget>("Stj_RepeatedKey_TakesTheLast", """{"Size":1,"Size":2}""", static w => w.Size == 2).In(OptionsProfiles.Stj),
         Ok<Rec>("Stj_ConstructorParameterMissing_TakesItsDefault", """{"B":"x"}""", static r => r is { A: 0, B: "x" }).In(OptionsProfiles.Stj),
+        Ok<Scalars>("Stj_NullForAStringMember_Binds", """{"Name":null}""", static s => s.Name is null).In(OptionsProfiles.Stj),
+        Ok<Rec>("Stj_NullForAStringParameter_Binds", """{"A":1,"B":null}""", static r => r.B is null).In(OptionsProfiles.Stj),
+        Ok<Nulls>("Stj_NullItemOfAStringList_Binds", """{"Names":[null],"Array":[null]}""", static n => n.Names![0] is null && n.Array[0] is null)
+            .In(OptionsProfiles.Stj),
+        Fail<Scalars>("Stj_NullForAnIntMember_StaysRefused", """{"I32":null}""", (NullNotAllowed, "I32")).In(OptionsProfiles.Stj),
         Fail<Scalars>("Strict_Comment_IsSyntax", "// c\n{\"I32\":1}", (Syntax, "")).In(OptionsProfiles.Strict),
         Fail<Scalars>("Strict_UnknownKey_IsRefused", """{"I32":1,"zz":1}""", (UnknownKey, "zz")).In(OptionsProfiles.Strict),
         Fail<Scalars>("Strict_CamelCaseKey_IsUnknown", """{"i32":1}""", (UnknownKey, "i32")).In(OptionsProfiles.Strict),
@@ -407,6 +413,28 @@ public static class OptionsCases
         Ok<Keys>("Key_Int_NegativeHex", """{"ports":{"-0x10":"x"}}""", static k => k.Ports[-16] == "x"),
         Fail<Keys>("Key_ULong_Negative", """{"big":{"-0x1":"x"}}""", (InvalidNumber, "big.-0x1")),
         Fail<Lists>("NestedLists_InnerNotAList", """{"grid":[[1],2]}""", (TypeMismatch, "grid[1]")),
+    ];
+
+    public static IEnumerable<OptionsCase> Nulls
+    => [
+        Ok<Nulls>("Null_ItemOfANullableStringList", """{"maybeNames":["a",null]}""", static n => n.MaybeNames[1] is null),
+        Ok<Nulls>("Null_ItemOfANullableStringArray", """{"maybeArray":[null]}""", static n => n.MaybeArray[0] is null),
+        Fail<Nulls>("Null_ItemOfAStringArray", """{"array":[null]}""", (NullNotAllowed, "array[0]")),
+        Ok<Nulls>("Null_ValueOfANullableStringDictionary", """{"maybeLabels":{"a":null}}""", static n => n.MaybeLabels["a"] is null),
+        Fail<Nulls>("Null_ValueOfAStringDictionary", """{"labels":{"a":null}}""", (NullNotAllowed, "labels.a")),
+        Ok<Nulls>("Null_InnerItemOfNestedLists", """{"maybeGrid":[["a",null]]}""", static n => n.MaybeGrid[0][1] is null),
+        Fail<Nulls>("Null_OuterItemOfNestedLists", """{"maybeGrid":[null]}""", (NullNotAllowed, "maybeGrid[0]")),
+        Ok<Nulls>("Null_ItemOfAListInADictionary", """{"maybeGroups":{"a":[null]}}""", static n => n.MaybeGroups["a"][0] is null),
+        Fail<Nulls>("Null_ListInADictionary", """{"maybeGroups":{"a":null}}""", (NullNotAllowed, "maybeGroups.a")),
+        Ok<Nulls>("Null_ItemOfADerivedList_WithoutAnAnnotation", """{"loose":[null]}""", static n => n.Loose[0] is null),
+        Ok<Nulls>("Null_NullableListMember", """{"names":null}""", static n => n.Names is null),
+        Fail<Nulls>("Null_ItemOfANullableListMember", """{"names":[null]}""", (NullNotAllowed, "names[0]")),
+        Fail<Nulls>(
+            "Null_SameListTypeInTwoMembers_EachKeepsItsAnnotation",
+            """{"maybeNames":[null],"names":[null]}""",
+            (NullNotAllowed, "names[0]")),
+        Ok<NullsRecord>("Null_ItemOfANullableListParameter", """{"names":[null]}""", static r => r.Names[0] is null),
+        Ok<List<string>>("Null_ItemOfARootList_WithoutAnAnnotation", "[null]", static l => l[0] is null),
     ];
 
     public static IEnumerable<OptionsCase> Choices

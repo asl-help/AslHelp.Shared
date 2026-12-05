@@ -297,17 +297,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.MissingRequired, "right")));
     }
 
-    // The reader refuses null for a string member whatever RespectNullableAnnotations is set to, as the constructor documents.
-    [Test]
-    public void Read_RespectNullableAnnotationsOff_ReturnsNullNotAllowed()
-    {
-        OptionsReaderSettings settings = new(new JsonSerializerOptions(OptionsReaderSettings.Default.Json) { RespectNullableAnnotations = false });
-
-        var error = ((OptionsErrors)OptionsReader.Read<Named>("""{"name":null}""", "a.jsonc", settings).UnwrapErr()).Errors.Single();
-
-        Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.NullNotAllowed, "name")));
-    }
-
     // A public field is a member when the options include fields and an unknown key otherwise.
     [Test]
     public void Read_IncludeFields_BindsAPublicField()
@@ -679,11 +668,6 @@ file sealed class Frame
 file sealed class Mover
 {
     public Speed Speed { get; set; }
-}
-
-file sealed class Named
-{
-    public string Name { get; set; } = "";
 }
 
 file sealed class Fielded

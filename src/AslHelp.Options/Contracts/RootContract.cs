@@ -31,7 +31,8 @@ internal sealed class RootContract
     }
 
     /// <summary>
-    ///     Whether the document may be <see langword="null"/>, which only a <see cref="Nullable{T}"/> root type allows.
+    ///     Whether the document may be <see langword="null"/>, which a <see cref="Nullable{T}"/> root type allows, and a
+    ///     reference type when <see cref="OptionsReaderSettings.AllowNullDocument"/> is on.
     /// </summary>
     public bool IsNullable { get; }
 
@@ -110,8 +111,9 @@ internal sealed class RootContract
     /// </summary>
     public RootContract? FindPart(Type type)
     {
+        // Compares with the type inside Nullable<T>, because a boxed nullable struct is an instance of that type.
         return Parts.Count == 0
-            ? (type == Type ? this : null)
+            ? (type == (Nullable.GetUnderlyingType(Type) ?? Type) ? this : null)
             : Parts.FirstOrDefault(part => part.Type == type);
     }
 
@@ -121,8 +123,9 @@ internal sealed class RootContract
     {
         var underlying = Nullable.GetUnderlyingType(type);
         var root = new ContractBuilder(settings).Build(underlying ?? type);
+        bool isNullable = underlying is not null || (!type.IsValueType && settings.AllowNullDocument);
 
-        return new(type, root, isNullable: underlying is not null, settings.BindOptions.GetTypeInfo(type), []);
+        return new(type, root, isNullable, settings.BindOptions.GetTypeInfo(type), []);
     }
 
     private static RootContract CreateParts(
@@ -143,7 +146,7 @@ internal sealed class RootContract
 
             var part = Get(type, settings);
 
-            if (part.Root is not ObjectContract section || part.IsNullable)
+            if (part.Root is not ObjectContract section || Nullable.GetUnderlyingType(type) is not null)
             {
                 throw new InvalidOperationException(SR.FormatContractPartNotAnObject(label));
             }
