@@ -56,6 +56,28 @@ internal sealed class OptionsPath
         return relative._key is null ? parent.Append(relative._index) : parent.Append(relative._key);
     }
 
+    /// <summary>
+    ///     Returns the path of the value at <paramref name="relative"/> inside the list at this path, when the first index
+    ///     of <paramref name="relative"/> counts from <paramref name="firstIndex"/> of the list.
+    /// </summary>
+    public OptionsPath Append(
+        OptionsPath relative,
+        int firstIndex)
+    {
+        if (relative.Parent is null)
+        {
+            return this;
+        }
+
+        if (relative.Parent.Parent is null)
+        {
+            return Append(firstIndex + relative._index);
+        }
+
+        var parent = Append(relative.Parent, firstIndex);
+        return relative._key is null ? parent.Append(relative._index) : parent.Append(relative._key);
+    }
+
     public override string ToString()
     {
         return _text ??= Build();

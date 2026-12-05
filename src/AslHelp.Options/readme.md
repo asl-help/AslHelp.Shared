@@ -145,7 +145,9 @@ var result = OptionsReader.Read<Settings>(
 - Each error names the source its value is in: `command line: 'size' has the text "big", which isn't a whole number or a "0x" hex string.`
 - `OptionsSource.Json` takes the text, the UTF-8 bytes or a `JsonElement` of a document.
 - `OptionsSource.Text` takes colon keys from the root with text values, as a command line gives them. Each text is converted by the member its key reaches.
-- `OptionsSource.Object` takes the members of an instance that are set, which are the ones that aren't `null` and aren't an empty list or dictionary.
+- `OptionsSource.Text` adds an item to a list of single values for each pair of its key. A text that is a JSON array, such as `["a", "b"]`, adds each of its items.
+- `OptionsSource.Text` takes `true` or `false` in any ASCII letter case for a `bool`.
+- `OptionsSource.Object` takes the members of an instance that aren't `null`. An empty list counts as set and replaces the list of an earlier source.
 
 ### Several types in one document
 

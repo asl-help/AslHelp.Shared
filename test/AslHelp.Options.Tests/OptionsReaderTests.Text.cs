@@ -49,17 +49,25 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A bool takes true or false, exactly.
-    [Test]
-    public void Text_Bool()
+    // A bool takes true or false in any ASCII letter case.
+    [TestCase("true", true)]
+    [TestCase("True", true)]
+    [TestCase("TRUE", true)]
+    [TestCase("false", false)]
+    [TestCase("fALSE", false)]
+    public void Text_Bool_AnyAsciiCase_Reads(string text, bool expected)
     {
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(FromText<Tool>(("output", "x"), ("enabled", "true")).Unwrap().Enabled, Is.True);
-            Assert.That(FromText<Tool>(("output", "x"), ("enabled", "false")).Unwrap().Enabled, Is.False);
-            Assert.That(TextErrors<Tool>(("output", "x"), ("enabled", "yes")), Is.EqualTo([(OptionsErrorKind.TypeMismatch, "enabled")]));
-            Assert.That(TextErrors<Tool>(("output", "x"), ("enabled", "True")), Is.EqualTo([(OptionsErrorKind.TypeMismatch, "enabled")]));
-        }
+        Assert.That(FromText<Tool>(("output", "x"), ("enabled", text)).Unwrap().Enabled, Is.EqualTo(expected));
+    }
+
+    // A bool fails for any other word, also for a letter outside ASCII that OrdinalIgnoreCase folds to a letter of false.
+    [TestCase("yes")]
+    [TestCase("tru")]
+    [TestCase(" true")]
+    [TestCase("fal\u017Fe")]
+    public void Text_Bool_OtherText_IsTypeMismatch(string text)
+    {
+        Assert.That(TextErrors<Tool>(("output", "x"), ("enabled", text)), Is.EqualTo([(OptionsErrorKind.TypeMismatch, "enabled")]));
     }
 
     // An enum takes a name or an alias in any letter case.
@@ -99,6 +107,132 @@ public partial class OptionsReaderTests
             Assert.That(
                 TextErrors<Tool>(("output", "x"), ("sinks", "file"), ("sinks", "disk")),
                 Is.EqualTo([(OptionsErrorKind.UnknownChoice, "sinks[1]")]));
+        }
+    }
+
+    // A text that is a JSON array adds its items to the list, between the items of the texts around it.
+    [Test]
+    public void Text_List_JsonArrayText_AddsItsItems()
+    {
+        var tool = OptionsReader.Read<Tool>(
+            OptionsSource.Json("""{"output":"x","profiles":["base"]}""", "settings.jsonc"),
+            OptionsSource.Text([new("profiles", "a"), new("profiles", """["b", "c"]"""), new("profiles", "d")], "command line")).Unwrap();
+
+        Assert.That(tool.Profiles, Is.EqualTo(["a", "b", "c", "d"]));
+    }
+
+    // A text that isn't a JSON array is 1 item as it is, also text that is other JSON or starts like an array.
+    [TestCase("[a")]
+    [TestCase("[\"a\"] [\"b\"]")]
+    [TestCase("\"a\"")]
+    [TestCase("{}")]
+    [TestCase("1")]
+    public void Text_List_OtherText_IsOneItem(string text)
+    {
+        Assert.That(FromText<Tool>(("output", "x"), ("profiles", text)).Unwrap().Profiles, Is.EqualTo([text]));
+    }
+
+    // An empty JSON array empties the list, because it doesn't add any items.
+    [Test]
+    public void Text_List_EmptyJsonArray_AddsNoItems()
+    {
+        var tool = OptionsReader.Read<Tool>(
+            OptionsSource.Json("""{"output":"x","profiles":["base"]}""", "settings.jsonc"),
+            OptionsSource.Text([new("profiles", "[]")], "command line")).Unwrap();
+
+        Assert.That(tool.Profiles, Is.Empty);
+    }
+
+    // The items of a JSON array are JSON values, so numbers and nulls read as they do in a document.
+    [Test]
+    public void Text_List_JsonArrayItems_ReadAsJson()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(OptionsReader.Read<Bounded>(OptionsSource.Text([new("sizes", "[1, 2]")], "x")).Unwrap().Sizes, Is.EqualTo([1, 2]));
+            Assert.That(
+                OptionsReader.Read<Lists>(OptionsSource.Text([new("maybe", "[1, null]")], "x")).Unwrap().Maybe,
+                Is.EqualTo(new int?[] { 1, null }));
+        }
+    }
+
+    // An item of a JSON array has the kind, path and message the same item has in a document, with its index in the whole list.
+    [TestCase("[1, 11]")]
+    [TestCase("[1, 1.5]")]
+    [TestCase("[null]")]
+    public void Text_List_JsonArrayItemErrors_EqualTheJsonOnes(string text)
+    {
+        var fromJson = ((OptionsErrors)OptionsReader.Read<Bounded>($$"""{"sizes":{{text}}}""", "x").UnwrapErr()).Errors.Single();
+        var fromText = ((OptionsErrors)OptionsReader.Read<Bounded>(OptionsSource.Text([new("sizes", text)], "x")).UnwrapErr()).Errors.Single();
+
+        Assert.That((fromText.Kind, fromText.Path, fromText.Message), Is.EqualTo((fromJson.Kind, fromJson.Path, fromJson.Message)));
+    }
+
+    // The index of an item in a JSON array counts the items of the texts before it.
+    [Test]
+    public void Text_List_JsonArrayAfterOtherTexts_ErrorHasTheIndexInTheList()
+    {
+        var errors = ((OptionsErrors)OptionsReader.Read<Bounded>(OptionsSource.Text([new("sizes", "1"), new("sizes", "[2, 11]")], "x")).UnwrapErr()).Errors;
+
+        Assert.That(errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.OutOfRange, "sizes[2]")]));
+    }
+
+    // An item of a JSON array that escapes half a surrogate pair is a Syntax error at the item.
+    [Test]
+    public void Text_List_JsonArrayItemWithAnUnpairedSurrogate_IsSyntaxAtTheItem()
+    {
+        Assert.That(
+            TextErrors<Tool>(("output", "x"), ("profiles", "a"), ("profiles", """["b", "\ud800"]""")),
+            Is.EqualTo([(OptionsErrorKind.Syntax, "profiles[2]")]));
+    }
+
+    // An item that escapes half a surrogate pair drops the list, so the items after it don't get errors at wrong indices.
+    [Test]
+    public void Text_List_JsonArrayWithAnUnpairedSurrogateBeforeABadItem_IsOnlySyntax()
+    {
+        var errors = ((OptionsErrors)OptionsReader.Read<Bounded>(
+            OptionsSource.Text([new("sizes", """["\ud800", 11]"""), new("sizes", "12")], "x")).UnwrapErr()).Errors;
+
+        Assert.That(errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.Syntax, "sizes[0]")]));
+    }
+
+    // A JSON array that nests too deep is TooDeep, as the JSON text of any other member is, for a list of any item type.
+    [Test]
+    public void Text_List_JsonArrayTooDeep_IsTooDeep()
+    {
+        string deep = new string('[', 300) + new string(']', 300);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(TextErrors<Tool>(("output", "x"), ("profiles", deep)).Select(static error => error.Kind), Is.EqualTo([OptionsErrorKind.TooDeep]));
+            Assert.That(
+                ((OptionsErrors)OptionsReader.Read<Bounded>(OptionsSource.Text([new("sizes", deep)], "x")).UnwrapErr()).Errors.Single().Kind,
+                Is.EqualTo(OptionsErrorKind.TooDeep));
+        }
+    }
+
+    // The path of a JSON array that nests too deep counts the items of the texts before it.
+    [Test]
+    public void Text_List_JsonArrayTooDeepAfterOtherTexts_PathHasTheIndexInTheList()
+    {
+        string deep = "[1, " + new string('[', 300) + new string(']', 300) + "]";
+
+        var errors = TextErrors<Tool>(("output", "x"), ("profiles", "a"), ("profiles", deep));
+
+        Assert.That(errors.Single(), Is.EqualTo((OptionsErrorKind.TooDeep, "profiles[2]" + string.Concat(Enumerable.Repeat("[0]", 63)))));
+    }
+
+    // A JSON array follows the comment setting of the settings, so a comment under Disallow makes the text 1 item.
+    [Test]
+    public void Text_List_JsonArrayWithAComment_FollowsTheSettings()
+    {
+        JsonSerializerOptions json = new(OptionsReaderSettings.Default.Json) { ReadCommentHandling = JsonCommentHandling.Disallow };
+        string text = """["a" /* c */]""";
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(FromText<Tool>(("output", "x"), ("profiles", text)).Unwrap().Profiles, Is.EqualTo(["a"]));
+            Assert.That(FromText<Tool>(new OptionsReaderSettings(json), ("output", "x"), ("profiles", text)).Unwrap().Profiles, Is.EqualTo([text]));
         }
     }
 

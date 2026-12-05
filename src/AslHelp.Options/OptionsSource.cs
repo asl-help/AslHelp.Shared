@@ -161,6 +161,11 @@ public sealed class OptionsSource
     /// <exception cref="ArgumentException">
     ///     A key of <paramref name="values"/> is <see langword="null"/>.
     /// </exception>
+    /// <remarks>
+    ///     For a list of single values, such as numbers or strings, a text that is a JSON array such as <c>["a", "b"]</c>
+    ///     adds its items. Any other text is 1 item. A <see cref="bool"/> takes <c>true</c> or <c>false</c> in any ASCII
+    ///     letter case.
+    /// </remarks>
     public static OptionsSource Text(
         IEnumerable<KeyValuePair<string, string?>> values,
         string origin)
@@ -183,7 +188,7 @@ public sealed class OptionsSource
     /// </summary>
     /// <param name="instance">
     ///     The instance, of the options type a read binds or one of the types of a read of several types. A member is set
-    ///     when it isn't <see langword="null"/> and isn't an empty list or dictionary.
+    ///     when it isn't <see langword="null"/>, also when it's an empty list or dictionary.
     /// </param>
     /// <param name="origin">The name of the source in errors, such as <c>command line</c>.</param>
     /// <returns>
@@ -197,7 +202,9 @@ public sealed class OptionsSource
     ///     from its default, so the read throws an <see cref="InvalidOperationException"/> for a type with such a
     ///     member. It does the same for a getter-only list or dictionary that has items on a new instance, because
     ///     those can't be told from set items. A value without a JSON form, such as <see cref="double.NaN"/>, is an
-    ///     error of the source.
+    ///     error of the source. An empty list replaces the list of an earlier source. Declare a list member as
+    ///     <c>List&lt;T&gt;?</c> to leave it unset with <see langword="null"/>. A struct collection at its default, such as
+    ///     <c>default(ImmutableArray&lt;T&gt;)</c>, doesn't have items to enumerate, so it isn't set either.
     /// </remarks>
     [SuppressMessage(
         "Naming",

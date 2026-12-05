@@ -51,7 +51,7 @@ internal static class ContractWriter
     ///     Writes the members of an instance that are set, as the document of an object source.
     /// </summary>
     /// <remarks>
-    ///     A member is set when it isn't <see langword="null"/> and isn't an empty list or dictionary. A section is
+    ///     A member is set when it isn't <see langword="null"/> or a struct collection at its default. A section is
     ///     written with its own set members. A value that has no JSON form is an error of the source, and the document
     ///     is <see langword="null"/> then: a number such as <see cref="double.NaN"/>, a string with half of a surrogate
     ///     pair, a value that nests deeper than <see cref="OptionsReaderSettings.MaxDepth"/> levels or contains itself,
@@ -107,7 +107,7 @@ internal static class ContractWriter
 
             object? value = member.Property.Get?.Invoke(instance);
 
-            if (value is null || (member.Type is CollectionContract && IsEmpty(value)))
+            if (value is null || (member.Type is CollectionContract && IsDefaultStruct(value)))
             {
                 continue;
             }
@@ -119,24 +119,13 @@ internal static class ContractWriter
         writer.WriteEndObject();
     }
 
-    // A collection that is a struct, such as an ImmutableArray<T>, can be its default, which has no items to count.
-    private static bool IsEmpty(object collection)
+    // A collection that is a struct, such as an ImmutableArray<T>, can be its default, which doesn't have items to
+    // enumerate, so it counts as not set like null.
+    private static bool IsDefaultStruct(object collection)
     {
-        if (collection.GetType().IsValueType && collection.Equals(Activator.CreateInstance(collection.GetType())))
-        {
-            return true;
-        }
+        var type = collection.GetType();
 
-        var items = ((IEnumerable)collection).GetEnumerator();
-
-        try
-        {
-            return !items.MoveNext();
-        }
-        finally
-        {
-            (items as IDisposable)?.Dispose();
-        }
+        return type.IsValueType && collection.Equals(Activator.CreateInstance(type));
     }
 
     // Writes a value at the depth of the object or list it's in. A section, list or dictionary past the depth limit or
