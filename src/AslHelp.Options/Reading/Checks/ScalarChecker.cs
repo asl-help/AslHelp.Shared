@@ -106,7 +106,7 @@ internal static class ScalarChecker
 
         // Digits past the precision of decimal round, but a value past decimal.MaxValue doesn't fit, even when it
         // would round down to it.
-        if (ExactNumber.CompareMagnitude(parsed, _decimalLimit) > 0
+        if (ExactNumber.CompareMagnitude(in parsed, in _decimalLimit) > 0
             || !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
             context.Report(OptionsError.OutOfRange(path.ToString(), SR.BoundsDecimal, text), place, PlaceToken.Value);
@@ -145,7 +145,7 @@ internal static class ScalarChecker
         // double on every framework.
         bool fits = number.IsSingle
             ? double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double single) && Math.Abs(single) < SingleLimit
-            : ExactNumber.CompareMagnitude(parsed, _doubleLimit) <= 0;
+            : ExactNumber.CompareMagnitude(in parsed, in _doubleLimit) <= 0;
 
         if (!fits)
         {
@@ -184,7 +184,7 @@ internal static class ScalarChecker
 
                 if (status == WholeNumberStatus.OutOfRange)
                 {
-                    context.Report(OptionsError.OutOfRange(path.ToString(), IntegerBounds(integer), text), place, PlaceToken.Value);
+                    context.Report(OptionsError.OutOfRange(path.ToString(), integer.FormatBounds(), text), place, PlaceToken.Value);
                     return;
                 }
 
@@ -207,7 +207,7 @@ internal static class ScalarChecker
 
                 if (status == WholeNumberStatus.OutOfRange)
                 {
-                    context.Report(OptionsError.OutOfRange(path.ToString(), IntegerBounds(integer), text), place, PlaceToken.Value);
+                    context.Report(OptionsError.OutOfRange(path.ToString(), integer.FormatBounds(), text), place, PlaceToken.Value);
                     return;
                 }
 
@@ -223,7 +223,7 @@ internal static class ScalarChecker
 
         if (!number.IsBetween(integer.Minimum, integer.Maximum))
         {
-            context.Report(OptionsError.OutOfRange(path.ToString(), IntegerBounds(integer), text), place, PlaceToken.Value);
+            context.Report(OptionsError.OutOfRange(path.ToString(), integer.FormatBounds(), text), place, PlaceToken.Value);
             return;
         }
 
@@ -252,14 +252,6 @@ internal static class ScalarChecker
             ValueRuleChecker.CheckStringRules(context, text, rules, path, place);
             context.Writer.WriteStringValue(text);
         }
-    }
-
-    /// <summary>
-    ///     Returns the range of an integer type for a message, such as <c>between 0 and 255</c>.
-    /// </summary>
-    public static string IntegerBounds(IntegerContract integer)
-    {
-        return SR.FormatBoundsBetween(integer.Minimum.ToString(CultureInfo.InvariantCulture), integer.Maximum.ToString(CultureInfo.InvariantCulture));
     }
 
     // Names the kind of a value that has the wrong kind, or the text itself for a text source.

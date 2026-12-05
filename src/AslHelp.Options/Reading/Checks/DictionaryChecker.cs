@@ -112,7 +112,7 @@ internal sealed class DictionaryChecker(
 
                 if (status == WholeNumberStatus.OutOfRange || !number.IsBetween(integer.Minimum, integer.Maximum))
                 {
-                    var error = OptionsError.OutOfRange(entryPath.ToString(), ScalarChecker.IntegerBounds(integer), entry.Key);
+                    var error = OptionsError.OutOfRange(entryPath.ToString(), integer.FormatBounds(), entry.Key);
                     context.Report(error, entry.Place, PlaceToken.Key);
                     return null;
                 }

@@ -309,9 +309,10 @@ internal static class TextValue
         writer.WriteEndArray();
     }
 
-    // Returns the items of a text that is a JSON array, with the comments and trailing commas the settings allow, or
-    // null for any other text, which is then 1 item. An array that nests too deep or escapes half a surrogate pair
-    // adds the error a document gets for it, at the index of the item in the whole list, and returns null.
+    // Returns the items of a text that is a JSON array, with the comments and trailing commas the settings allow.
+    // Returns null for any other text, because the caller reads that text as 1 item. Adds the error that a document
+    // reports at the index of the item in the whole list and returns null when the array nests too deep or escapes half
+    // a surrogate pair.
     private static List<ReadOnlyMemory<byte>>? ReadArrayItems(
         string text,
         OptionsPath listPath,

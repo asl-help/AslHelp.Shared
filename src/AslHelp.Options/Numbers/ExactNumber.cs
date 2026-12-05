@@ -39,7 +39,7 @@ internal static class ExactNumber
             return a.Sign.CompareTo(b.Sign);
         }
 
-        int magnitude = CompareMagnitude(a, b);
+        int magnitude = CompareMagnitude(in a, in b);
         return a.Sign < 0 ? -magnitude : magnitude;
     }
 
@@ -47,22 +47,22 @@ internal static class ExactNumber
     ///     Compares the absolute values of 2 numbers.
     /// </summary>
     public static int CompareMagnitude(
-        Parsed a,
-        Parsed b)
+        in Parsed left,
+        in Parsed right)
     {
-        if (a.Sign == 0 || b.Sign == 0)
+        if (left.Sign == 0 || right.Sign == 0)
         {
-            return Math.Abs(a.Sign).CompareTo(Math.Abs(b.Sign));
+            return Math.Abs(left.Sign).CompareTo(Math.Abs(right.Sign));
         }
 
-        if (a.Exponent != b.Exponent)
+        if (left.Exponent != right.Exponent)
         {
-            return a.Exponent.CompareTo(b.Exponent);
+            return left.Exponent.CompareTo(right.Exponent);
         }
 
-        for (int i = 0; i < Math.Max(a.DigitCount, b.DigitCount); i++)
+        for (int i = 0; i < Math.Max(left.DigitCount, right.DigitCount); i++)
         {
-            int difference = a.DigitAt(i) - b.DigitAt(i);
+            int difference = left.DigitAt(i) - right.DigitAt(i);
 
             if (difference != 0)
             {

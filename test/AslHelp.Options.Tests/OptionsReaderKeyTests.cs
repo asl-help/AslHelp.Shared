@@ -35,7 +35,7 @@ public class OptionsReaderKeyTests
         (typeof(ushort), ["65535", "65536"]),
         (typeof(long), ["-9223372036854775808", "9223372036854775808"]),
         (typeof(ulong), ["18446744073709551615", "18446744073709551616"]),
-        (typeof(double), ["1", "1.5", "-0", "1e3", "1E+3", ".5", "5.", "NaN", "Infinity", "-Infinity", "1e400", " 1", "0x10", "", "1,5", "x"]),
+        (typeof(double), ["1", "1.5", "-0", "1e3", "1E+3", ".5", "5.", "NaN", "Infinity", "-Infinity", "1e400", " 1", "1 ", "0x10", "", "1,5", "x"]),
         (typeof(float), ["1.5", "3.4e38", "1e39", "NaN"]),
         (typeof(decimal), ["1.5", "1e2", "79228162514264337593543950335", "79228162514264337593543950336", "NaN", "x"]),
         (typeof(bool), ["true", "false", "True", "FALSE", " true", "1", "", "x"]),

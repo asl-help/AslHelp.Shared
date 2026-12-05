@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -463,6 +464,14 @@ internal sealed class IntegerContract(
     public ulong Maximum { get; } = maximum;
 
     public long Minimum { get; } = minimum;
+
+    /// <summary>
+    ///     Returns the range of the integer type for a message, such as <c>between 0 and 255</c>.
+    /// </summary>
+    public string FormatBounds()
+    {
+        return SR.FormatBoundsBetween(Minimum.ToString(CultureInfo.InvariantCulture), Maximum.ToString(CultureInfo.InvariantCulture));
+    }
 }
 
 /// <summary>

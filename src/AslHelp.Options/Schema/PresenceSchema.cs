@@ -19,7 +19,7 @@ internal sealed class PresenceSchema(SchemaKeys keys)
     /// <param name="section">The contract of the object.</param>
     /// <param name="prefix">The start of every key, empty for the object itself or a colon key prefix for a section in it.</param>
     /// <param name="entered">The types on the path of the colon keys, which a colon key can't enter again.</param>
-    /// <param name="required">The list to add the keys that are always required to.</param>
+    /// <param name="required">The list that takes the keys that are always required.</param>
     /// <param name="rules">The list to add every other rule to.</param>
     /// <remarks>
     ///     The rules of a section that colon keys reach are lifted into the object, so they apply when a key starts with

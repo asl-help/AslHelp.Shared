@@ -29,8 +29,8 @@ namespace AslHelp.Options.Reading.Checks;
 internal sealed class DocumentChecker
 {
     private readonly CheckContext _context;
-    private readonly DictionaryChecker _dictionaries;
-    private readonly SectionChecker _sections;
+    private readonly DictionaryChecker _dictionaryChecker;
+    private readonly SectionChecker _sectionChecker;
 
     /// <param name="writer">The writer of the normalized document.</param>
     /// <param name="settings">
@@ -52,8 +52,8 @@ internal sealed class DocumentChecker
         Dictionary<string, Anchor>? places)
     {
         _context = new(writer, settings, sourceCount, textSources, places);
-        _dictionaries = new(_context, this);
-        _sections = new(_context, this);
+        _dictionaryChecker = new(_context, this);
+        _sectionChecker = new(_context, this);
     }
 
     /// <summary>
@@ -305,12 +305,12 @@ internal sealed class DocumentChecker
         {
             case ObjectContract section:
             {
-                _sections.CheckSection(entries, section, path, at, depth + 1, isRoot, start);
+                _sectionChecker.CheckSection(entries, section, path, at, depth + 1, isRoot, start);
                 break;
             }
             case DictionaryContract dictionary:
             {
-                _dictionaries.CheckDictionary(entries, dictionary, rules, path, at, depth + 1);
+                _dictionaryChecker.CheckDictionary(entries, dictionary, rules, path, at, depth + 1);
                 break;
             }
         }
@@ -376,21 +376,24 @@ internal sealed class DocumentChecker
         _context.ChecksPresence &= firstSource == result[^1].Source;
 
         // Checks the values that a null of a populated member clears too, because System.Text.Json converts them first.
-        using (_context.Discard())
+        if (replaced.Count > 0 || start > 0)
         {
-            foreach (var value in replaced)
+            using (_context.Discard())
             {
-                if (value.Source >= firstSource)
+                foreach (var value in replaced)
                 {
-                    CheckSingle(value, type, isNullable, rules, member, path, depth);
+                    if (value.Source >= firstSource)
+                    {
+                        CheckSingle(value, type, isNullable, rules, member, path, depth);
+                    }
                 }
-            }
 
-            for (int i = 0; i < start; i++)
-            {
-                if (kept[i].Source >= firstSource)
+                for (int i = 0; i < start; i++)
                 {
-                    CheckSingle(kept[i], type, isNullable, rules, member, path, depth);
+                    if (kept[i].Source >= firstSource)
+                    {
+                        CheckSingle(kept[i], type, isNullable, rules, member, path, depth);
+                    }
                 }
             }
         }
@@ -524,8 +527,8 @@ internal sealed class DocumentChecker
         return !value.IsColon && value.Value.ValueKind == JsonValueKind.Null;
     }
 
-    // The other validation attributes run on the bound value, also on null, so the value of the member is checked into a
-    // buffer first. STJ binds it for each attribute when the check didn't find an error. Then it goes into the document.
+    // Binds the buffered value for the validation attributes of its member when its check didn't find an error, then
+    // writes it into the document.
     private void WriteValidated(
         byte[] normalized,
         int errorCount,
