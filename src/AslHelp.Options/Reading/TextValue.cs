@@ -1,5 +1,6 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using AslHelp.Options.Json;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -246,7 +247,7 @@ internal static class TextValue
         {
             errors.Add(TextChecks.FindTooDeep(utf8, settings, maxDepth) is var (_, inner)
                 ? OptionsError.TooDeep(path.Append(inner).ToString(), settings.MaxDepth)
-                : OptionsError.Syntax(path.ToString(), StjMessages.WithoutPosition(exception.Message)));
+                : OptionsError.Syntax(path.ToString(), StjErrors.WithoutPosition(exception.Message)));
 
             return null;
         }

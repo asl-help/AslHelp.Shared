@@ -1,4 +1,4 @@
-using AslHelp.Options.Reading.Numbers;
+using AslHelp.Options.Numbers;
 using NUnit.Framework;
 using System;
 

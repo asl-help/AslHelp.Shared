@@ -11,7 +11,7 @@ namespace AslHelp.Options.Schema;
 ///     Creates the schemas of values that don't refer to <c>$defs</c>: numbers, enums, leaves, untyped values and the
 ///     parts that state the rules of the validation attributes.
 /// </summary>
-internal static class ValueSchemaFactory
+internal static class ValueSchemas
 {
     // A number of an enum, with the white space around it that the reader trims.
     private const string NumberText = WhiteSpace + "[+-]?[0-9]+" + WhiteSpace;
@@ -25,7 +25,7 @@ internal static class ValueSchemaFactory
     // only takes ASCII under RegexOptions.ECMAScript, which .NET validators use.
     private const string WhiteSpace = @"[\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*";
 
-    public static JsonNode AnySchema(AnyKind kind)
+    public static JsonNode Any(AnyKind kind)
     {
         return kind switch
         {
@@ -40,7 +40,7 @@ internal static class ValueSchemaFactory
     // takes them and the C# names in any ASCII letter case, joined by commas with white space around them, as the reader
     // takes them. When the settings take numbers, it also takes a string of a whole number with white space around it
     // and a JSON number of the underlying type.
-    public static JsonObject ChoiceSchema(ChoiceNames names)
+    public static JsonObject Choice(ChoiceNames names)
     {
         JsonArray parts =
         [
@@ -60,7 +60,7 @@ internal static class ValueSchemaFactory
     // Returns the schemas of the spellings the reader reads as 1 value of an enum. The first takes names joined by commas
     // whose bits together are the value, with a lookahead for each bit of the value, because a pattern can't combine the
     // bits of the names. The others take the number of the value when the settings take numbers.
-    public static IEnumerable<JsonNode> ChoiceValueSchemas(
+    public static IEnumerable<JsonNode> ChoiceValues(
         ChoiceNames names,
         ulong bits)
     {
@@ -126,7 +126,7 @@ internal static class ValueSchemaFactory
         };
     }
 
-    public static JsonObject DecimalSchema()
+    public static JsonObject Decimal()
     {
         return new()
         {
@@ -138,7 +138,7 @@ internal static class ValueSchemaFactory
 
     // A float takes every number that reads as a double below the midpoint between float.MaxValue and 2^128, as the
     // reader does, and that midpoint is a double.
-    public static JsonObject FloatSchema(FloatContract number)
+    public static JsonObject Float(FloatContract number)
     {
         return number.IsSingle
             ? new()
@@ -155,7 +155,7 @@ internal static class ValueSchemaFactory
             };
     }
 
-    public static JsonObject IntegerSchema(IntegerContract integer)
+    public static JsonObject Integer(IntegerContract integer)
     {
         // A pointer-sized integer is described with the 64-bit range, whatever process exports the schema.
         JsonNode minimum = integer.Type == typeof(nint) ? long.MinValue : integer.Type == typeof(nuint) ? 0 : integer.Minimum;
@@ -185,7 +185,7 @@ internal static class ValueSchemaFactory
     // A converter of the author reads whatever it reads, so the schema takes any value. Every other leaf is a string
     // of the form the reader checks, written here instead of taken from JsonSchemaExporter, whose output differs
     // between the versions of System.Text.Json.
-    public static JsonNode LeafSchema(LeafContract leaf)
+    public static JsonNode Leaf(LeafContract leaf)
     {
         if (leaf.Form is not { } form)
         {

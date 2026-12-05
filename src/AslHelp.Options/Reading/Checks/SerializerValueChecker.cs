@@ -1,5 +1,6 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using AslHelp.Options.Json;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -7,9 +8,9 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     Checks the values that the pass doesn't read itself: untyped members, JSON nodes and values of a converter.
+///     Checks the values that System.Text.Json reads itself: untyped members, JSON nodes and values of a converter.
 /// </summary>
-internal static class UntypedChecker
+internal static class SerializerValueChecker
 {
     // An untyped value takes anything, so only its depth is checked. Its keys are checked too when the settings refuse
     // repeated keys. It keeps a repeated key as written, as System.Text.Json keeps it. Returns whether the value stays
@@ -85,7 +86,7 @@ internal static class UntypedChecker
         {
             var error = leaf.Form is { } form
                 ? OptionsError.InvalidLeaf(path.ToString(), form.Expected)
-                : OptionsError.InvalidValue(path.ToString(), StjMessages.IsStjText(exception.Message) ? null : exception.Message);
+                : OptionsError.InvalidValue(path.ToString(), StjErrors.IsFromSerializer(exception.Message) ? null : exception.Message);
 
             context.Report(error, place, PlaceToken.Value);
         }

@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace AslHelp.Options.Reading.Numbers;
+namespace AslHelp.Options.Numbers;
 
 /// <summary>
 ///     Compares numbers written as decimal text, exactly as written, and writes .NET numbers as such text.

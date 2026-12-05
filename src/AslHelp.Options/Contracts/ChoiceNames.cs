@@ -1,4 +1,4 @@
-using AslHelp.Options.Reading.Numbers;
+using AslHelp.Options.Numbers;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -48,7 +48,7 @@ internal sealed class ChoiceNames
         Entries = entries;
         AllowsNumbers = allowsNumbers;
         IsFlags = enumType.IsDefined(typeof(FlagsAttribute), inherit: false);
-        (Minimum, Maximum) = ContractBuilder.IntegerRanges[Enum.GetUnderlyingType(enumType)];
+        (Minimum, Maximum) = IntegerContract.Ranges[Enum.GetUnderlyingType(enumType)];
         Names = [.. entries.Select(static entry => entry.Name)];
         DisplayList = string.Join(", ", Names);
 
@@ -329,7 +329,7 @@ internal sealed class ChoiceNames
             throw new InvalidOperationException(SR.FormatContractEnumWithoutMembers(TypeNames.Display(enumType)));
         }
 
-        bool isSigned = ContractBuilder.IntegerRanges[Enum.GetUnderlyingType(enumType)].Minimum < 0;
+        bool isSigned = IntegerContract.Ranges[Enum.GetUnderlyingType(enumType)].Minimum < 0;
         List<ChoiceName> names = [];
         List<ChoiceName> aliases = [];
         List<ChoiceName> memberNames = [];

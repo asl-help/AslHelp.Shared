@@ -8,7 +8,7 @@ namespace AslHelp.Options.Contracts;
 /// <summary>
 ///     Builds the rules of <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/> on the members of an object.
 /// </summary>
-internal static class PresenceRuleBuilder
+internal static class PresenceRules
 {
     // Returns 1 group per [RequiredAnyOf]. A group without members is left out, because it doesn't require anything.
     public static List<IReadOnlyList<MemberContract>> CreateAnyOfGroups(
@@ -24,7 +24,7 @@ internal static class PresenceRuleBuilder
             foreach (string memberName in attribute.Members)
             {
                 var member = members.FirstOrDefault(member => member.MemberName == memberName)
-                    ?? throw ContractBuilder.Refuse(SR.FormatContractRequiredAnyOfUnknownMember(TypeNames.Display(type), memberName));
+                    ?? throw ContractRefusal.Create(SR.FormatContractRequiredAnyOfUnknownMember(TypeNames.Display(type), memberName));
 
                 if (!group.Contains(member))
                 {
@@ -55,26 +55,26 @@ internal static class PresenceRuleBuilder
 
         if (attribute.Option == member.MemberName)
         {
-            throw ContractBuilder.Refuse(SR.FormatContractRequiredWhenSelf(label));
+            throw ContractRefusal.Create(SR.FormatContractRequiredWhenSelf(label));
         }
 
         var decider = members.FirstOrDefault(sibling => sibling.MemberName == attribute.Option)
-            ?? throw ContractBuilder.Refuse(SR.FormatContractRequiredWhenUnknownMember(label, attribute.Option));
+            ?? throw ContractRefusal.Create(SR.FormatContractRequiredWhenUnknownMember(label, attribute.Option));
 
         if (decider.Type is not (StringContract or BoolContract or ChoiceContract { Names.IsFlags: false }))
         {
-            throw ContractBuilder.Refuse(SR.FormatContractRequiredWhenSiblingType(label, decider.Key));
+            throw ContractRefusal.Create(SR.FormatContractRequiredWhenSiblingType(label, decider.Key));
         }
 
         if (attribute.Values.Count == 0)
         {
-            throw ContractBuilder.Refuse(SR.FormatContractRequiredWhenNoValues(label));
+            throw ContractRefusal.Create(SR.FormatContractRequiredWhenNoValues(label));
         }
 
         // Without a parameterless constructor there's no new instance to read the sibling's default from.
         if (instance is null && !decider.IsRequired && decider.Property.AssociatedParameter is not { HasDefaultValue: true })
         {
-            throw ContractBuilder.Refuse(SR.FormatContractRequiredWhenDefaultUnknown(label, decider.Key));
+            throw ContractRefusal.Create(SR.FormatContractRequiredWhenDefaultUnknown(label, decider.Key));
         }
 
         List<object> values = [];
@@ -83,11 +83,11 @@ internal static class PresenceRuleBuilder
         foreach (object? listed in attribute.Values)
         {
             object normalized = Normalize(decider, listed)
-                ?? throw ContractBuilder.Refuse(SR.FormatContractRequiredWhenValueType(label, listed ?? "null", decider.Key));
+                ?? throw ContractRefusal.Create(SR.FormatContractRequiredWhenValueType(label, listed ?? "null", decider.Key));
 
             if (decider.Type is ChoiceContract choice && choice.Names.FindName((ulong)normalized) is null)
             {
-                throw ContractBuilder.Refuse(SR.FormatContractRequiredWhenValueNotMember(label, listed!, TypeNames.Display(choice.Type)));
+                throw ContractRefusal.Create(SR.FormatContractRequiredWhenValueNotMember(label, listed!, TypeNames.Display(choice.Type)));
             }
 
             if (!values.Contains(normalized))
@@ -108,7 +108,7 @@ internal static class PresenceRuleBuilder
     {
         if (instance is not null && member.Property.Get is { } get)
         {
-            return ContractBuilder.Run(() => get(instance), SR.FormatContractGetterThrows, member.Label);
+            return ContractRefusal.Guard(() => get(instance), SR.FormatContractGetterThrows, member.Label);
         }
 
         if (member.Property.AssociatedParameter is { HasDefaultValue: true } parameter)

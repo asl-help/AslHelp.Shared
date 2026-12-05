@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace AslHelp.Options.Reading.Numbers;
+namespace AslHelp.Options.Numbers;
 
 /// <summary>
 ///     The reason a text didn't read as a whole number.

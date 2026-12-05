@@ -1,7 +1,6 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace AslHelp.Options.Reading.Checks;
@@ -43,9 +42,9 @@ internal static class ValueRuleChecker
         OptionsPath path,
         SourcePlace place)
     {
-        foreach (var rule in rules.Items.OfType<RangeRule>())
+        for (int i = 0; i < rules.Items.Count; i++)
         {
-            if (rule.Admits(number))
+            if (rules.Items[i] is not RangeRule rule || rule.Admits(number))
             {
                 continue;
             }
@@ -176,7 +175,15 @@ internal static class ValueRuleChecker
     // White space for [Required] is U+0020 and U+0009 to U+000D, as the schema pattern states it.
     private static bool IsBlank(string text)
     {
-        return text.All(static c => c is ' ' or (>= '\t' and <= '\r'));
+        foreach (char c in text)
+        {
+            if (c is not (' ' or (>= '\t' and <= '\r')))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // An infinite bound leaves its side open, so the text names only the other side.

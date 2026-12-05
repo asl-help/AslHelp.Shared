@@ -1,4 +1,4 @@
-using AslHelp.Options.Reading.Numbers;
+using AslHelp.Options.Numbers;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
@@ -10,7 +10,7 @@ namespace AslHelp.Options.Contracts;
 /// <summary>
 ///     Builds the rules of a member from its validation attributes and refuses an attribute that doesn't fit the member.
 /// </summary>
-internal static class MemberRuleBuilder
+internal static class MemberRules
 {
     /// <summary>
     ///     Creates the rules of the validation attributes that the pass runs on the bound value.
@@ -59,7 +59,7 @@ internal static class MemberRuleBuilder
         {
             ThrowIfNotFitting(innermost is IntegerContract or FloatContract or DecimalContract, "Range", type, label);
 
-            var rule = RangeRule.Create(range) ?? throw ContractBuilder.Refuse(SR.FormatContractRangeBoundsInvalid(label));
+            var rule = RangeRule.Create(range) ?? throw ContractRefusal.Create(SR.FormatContractRangeBoundsInvalid(label));
 
             // An infinite minimum above every number, or maximum below every number, admits nothing either.
             bool isUpsideDown = rule.Minimum.IsInfinite || rule.Maximum.IsInfinite
@@ -70,7 +70,7 @@ internal static class MemberRuleBuilder
 
             if (isUpsideDown)
             {
-                throw ContractBuilder.Refuse(SR.FormatContractRangeMinimumAboveMaximum(label));
+                throw ContractRefusal.Create(SR.FormatContractRangeMinimumAboveMaximum(label));
             }
 
             yield return rule;
@@ -99,7 +99,7 @@ internal static class MemberRuleBuilder
 
         if (bounds.Count > 1 && bounds.Max(static bound => bound.Minimum) > bounds.Min(static bound => bound.Maximum))
         {
-            throw ContractBuilder.Refuse(SR.FormatContractLengthsContradict(member.Label));
+            throw ContractRefusal.Create(SR.FormatContractLengthsContradict(member.Label));
         }
     }
 
@@ -121,12 +121,12 @@ internal static class MemberRuleBuilder
 
         if (attribute.Pattern.Length == 0)
         {
-            throw ContractBuilder.Refuse(SR.FormatContractPatternEmpty(label));
+            throw ContractRefusal.Create(SR.FormatContractPatternEmpty(label));
         }
 
         if (JavaScriptPattern.FindDotNetOnly(attribute.Pattern) is { } construct)
         {
-            throw ContractBuilder.Refuse(SR.FormatContractPatternDialect(label, attribute.Pattern, construct));
+            throw ContractRefusal.Create(SR.FormatContractPatternDialect(label, attribute.Pattern, construct));
         }
 
         try
@@ -139,7 +139,7 @@ internal static class MemberRuleBuilder
         // error of the settings and not of the pattern.
         catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException)
         {
-            throw ContractBuilder.Refuse(SR.FormatContractPatternInvalid(label, attribute.Pattern, exception.Message), exception);
+            throw ContractRefusal.Create(SR.FormatContractPatternInvalid(label, attribute.Pattern, exception.Message), exception);
         }
     }
 
@@ -178,7 +178,7 @@ internal static class MemberRuleBuilder
     {
         if (minimum < 0 || maximum < 0 || minimum > maximum)
         {
-            throw ContractBuilder.Refuse(SR.FormatContractLengthsInvalid(label, attributeName));
+            throw ContractRefusal.Create(SR.FormatContractLengthsInvalid(label, attributeName));
         }
     }
 
@@ -192,7 +192,7 @@ internal static class MemberRuleBuilder
         {
             string typeName = TypeNames.Display(type.Type);
 
-            throw ContractBuilder.Refuse(type is LeafContract { HasAuthorConverter: true }
+            throw ContractRefusal.Create(type is LeafContract { HasAuthorConverter: true }
                 ? SR.FormatContractRuleOnConvertedType(label, attributeName, typeName)
                 : SR.FormatContractRuleDoesNotFit(label, attributeName, typeName));
         }

@@ -1,5 +1,6 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using AslHelp.Options.Json;
 using AslHelp.Options.Reading;
 using AslHelp.Options.Reading.Checks;
 using System;
@@ -337,7 +338,7 @@ public static class OptionsReader
         Dictionary<string, Anchor> places = [];
         _ = Check(contract, sources, settings, places, out _);
 
-        return OptionsErrors.Create(PlaceChecked(checkErrors, places, sources, settings));
+        return OptionsErrors.Create(ErrorPlacer.PlaceChecked(checkErrors, places, sources, settings));
     }
 
     /// <summary>
@@ -457,7 +458,7 @@ public static class OptionsReader
 
             using (Utf8JsonWriter writer = new(normalized, new JsonWriterOptions { SkipValidation = true }))
             {
-                checker = new(writer, settings, sources.Length, textSources) { Places = places };
+                checker = new(writer, settings, sources.Length, textSources, places);
                 checker.CheckDocument(
                     [.. parsed.Select(static source => source.IsParsed ? source.Root : (JsonElement?)null)],
                     contract.Root,
@@ -470,7 +471,7 @@ public static class OptionsReader
                 return normalized.ToArray();
             }
 
-            errors = Place(checker.Errors, sourceErrors, sources, parsed, settings);
+            errors = ErrorPlacer.Place(checker.Errors, sourceErrors, sources, parsed, settings);
             return null;
         }
         finally
@@ -570,7 +571,7 @@ public static class OptionsReader
             }
 
             var (line, column) = SourcePositions.FromException(utf8, exception.LineNumber ?? 0, exception.BytePositionInLine ?? 0);
-            errors.Add((index, OptionsError.Syntax("", StjMessages.WithoutPosition(exception.Message)).At(source.Origin, line, column)));
+            errors.Add((index, OptionsError.Syntax("", StjErrors.WithoutPosition(exception.Message)).At(source.Origin, line, column)));
 
             return default;
         }
@@ -626,125 +627,6 @@ public static class OptionsReader
         }
     }
 
-    // Gives each error its origin and position. The errors come in source order, each source in document order, and
-    // the errors about members that no source sets come last.
-    private static List<OptionsError> Place(
-        IReadOnlyList<PlacedError> errors,
-        List<(int Source, OptionsError Error)> sourceErrors,
-        OptionsSource[] sources,
-        ParsedSource[] parsed,
-        OptionsReaderSettings settings)
-    {
-        var positions = SourcePositions.FindEach(
-            errors.Where(static error => !error.IsAbsence).Select(static error => (error.Source, error.Place, error.Token)),
-            [.. parsed.Select(static source => source.Utf8)],
-            settings.ReaderOptions);
-        string allOrigins = JoinOrigins(sources);
-
-        OptionsError placeOne(PlacedError error)
-        {
-            if (error.IsAbsence)
-            {
-                return error.Error.At(allOrigins, null, null);
-            }
-
-            string origin = sources[error.Source].Origin;
-
-            return positions[error.Source].TryGetValue((error.Place, error.Token), out var position)
-                ? error.Error.At(origin, position.Line, position.Column)
-                : error.Error.At(origin, null, null);
-        }
-
-        // The pass reports the values of a member together, such as the colon keys of a section or the items of a list
-        // before the count of the list, so the errors of the pass are sorted by where they are in their source. The
-        // errors a source has before the pass, such as a syntax error, come first.
-        var fromSources = sourceErrors.Select(static pair => (Order: pair.Source, Place: (int[])[], pair.Error));
-        var fromCheck = errors.Select(error => error.IsAbsence
-            ? (Order: sources.Length, Place: [], Error: placeOne(error))
-            : (Order: error.Source, Place: error.Place.DocumentOrder(error.Token), Error: placeOne(error)));
-
-        return
-        [
-            .. fromSources.Concat(fromCheck)
-                .OrderBy(static entry => entry.Order)
-                .ThenBy(static entry => entry.Place, DocumentOrderComparer.Instance)
-                .Select(static entry => entry.Error),
-        ];
-    }
-
-    // Sets the origin and position of each check error without an origin or a line to those of the value at its path.
-    private static OptionsError[] PlaceChecked(
-        List<OptionsError> errors,
-        Dictionary<string, Anchor> places,
-        OptionsSource[] sources,
-        OptionsReaderSettings settings)
-    {
-        var anchors = errors
-            .Select(error => error.Origin.Length == 0 && error.Line is null ? FindAnchor(error.Path, places, sources.Length) : null)
-            .ToArray();
-        var positions = SourcePositions.FindEach(
-            anchors.OfType<Anchor>().Select(static anchor => (anchor.Source, anchor.Place, anchor.Token)),
-            [.. sources.Select(static source => source.Utf8)],
-            settings.ReaderOptions);
-
-        var placed = new OptionsError[errors.Count];
-        string? allOrigins = null;
-
-        for (int i = 0; i < placed.Length; i++)
-        {
-            var error = errors[i];
-
-            if (error.Origin.Length > 0 || error.Line is not null)
-            {
-                placed[i] = error;
-            }
-            else if (anchors[i] is not { } anchor)
-            {
-                placed[i] = error.At(allOrigins ??= JoinOrigins(sources), null, null);
-            }
-            else
-            {
-                string origin = sources[anchor.Source].Origin;
-
-                placed[i] = positions[anchor.Source].TryGetValue((anchor.Place, anchor.Token), out var position)
-                    ? error.At(origin, position.Line, position.Column)
-                    : error.At(origin, null, null);
-            }
-        }
-
-        return placed;
-    }
-
-    // Returns the place of the value at a path. A path that no source sets is placed like a missing option. It gets the
-    // place of the nearest object around it when there's 1 source and null for every source otherwise.
-    private static Anchor? FindAnchor(
-        string path,
-        Dictionary<string, Anchor> places,
-        int sourceCount)
-    {
-        if (places.TryGetValue(path, out var anchor))
-        {
-            return anchor;
-        }
-
-        if (sourceCount > 1)
-        {
-            return null;
-        }
-
-        // Cuts the path before each dot or bracket from the end. A cut inside a quoted key doesn't match any path the pass
-        // writes, because its quote isn't closed.
-        for (int i = path.Length - 1; i > 0; i--)
-        {
-            if ((path[i] is '.' or '[') && places.TryGetValue(path[..i], out anchor))
-            {
-                return anchor;
-            }
-        }
-
-        return places.TryGetValue("", out anchor) ? anchor : null;
-    }
-
     // Nothing is left for STJ to refuse, except what a converter or a callback decides differently the second time.
     private static Result<T> Bind<T>(
         RootContract contract,
@@ -757,7 +639,7 @@ public static class OptionsReader
         }
         catch (JsonException exception)
         {
-            return OptionsErrors.Create([BindError(exception, JoinOrigins(sources))]);
+            return OptionsErrors.Create([BindError(exception, ErrorPlacer.JoinOrigins(sources))]);
         }
     }
 
@@ -803,7 +685,7 @@ public static class OptionsReader
             catch (JsonException exception)
             {
                 errors ??= [];
-                errors.Add(BindError(exception, origin ??= JoinOrigins(sources)));
+                errors.Add(BindError(exception, origin ??= ErrorPlacer.JoinOrigins(sources)));
 
                 return OptionsErrors.Create(errors);
             }
@@ -814,7 +696,7 @@ public static class OptionsReader
                 {
                     string path = section.FindMember(result)?.Key ?? "";
                     errors ??= [];
-                    errors.Add(OptionsError.InvalidValue(path, result.ErrorMessage).At(origin ??= JoinOrigins(sources), null, null));
+                    errors.Add(OptionsError.InvalidValue(path, result.ErrorMessage).At(origin ??= ErrorPlacer.JoinOrigins(sources), null, null));
                 }
             }
         }
@@ -826,54 +708,6 @@ public static class OptionsReader
         JsonException exception,
         string origin)
     {
-        return AttributeRunner.BindError(exception, OptionsPath.Document).At(origin, null, null);
+        return StjErrors.ToError(exception, OptionsPath.Document).At(origin, null, null);
     }
-
-    // Returns the origins of every source, for an error that belongs to all of them.
-    private static string JoinOrigins(OptionsSource[] sources)
-    {
-        return string.Join(", ", sources.Select(static source => source.Origin));
-    }
-}
-
-/// <summary>
-///     Compares the numbers of <see cref="SourcePlace.DocumentOrder"/> one by one, where a shorter list that starts
-///     the other comes first.
-/// </summary>
-file sealed class DocumentOrderComparer : IComparer<int[]>
-{
-    public static readonly DocumentOrderComparer Instance = new();
-
-    public int Compare(
-        int[]? x,
-        int[]? y)
-    {
-        int length = Math.Min(x!.Length, y!.Length);
-
-        for (int i = 0; i < length; i++)
-        {
-            if (x[i] != y[i])
-            {
-                return x[i].CompareTo(y[i]);
-            }
-        }
-
-        return x.Length.CompareTo(y.Length);
-    }
-}
-
-/// <summary>
-///     A source parsed for the check: its document or the caller's element, and its bytes when it has positions.
-/// </summary>
-internal readonly record struct ParsedSource(
-    JsonDocument? Document,
-    JsonElement Element,
-    byte[]? Utf8)
-{
-    /// <summary>
-    ///     Whether the source is JSON, which a source with a syntax error isn't.
-    /// </summary>
-    public bool IsParsed => Document is not null || Element.ValueKind != JsonValueKind.Undefined;
-
-    public JsonElement Root => Document?.RootElement ?? Element;
 }

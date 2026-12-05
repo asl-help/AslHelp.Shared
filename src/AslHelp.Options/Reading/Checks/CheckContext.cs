@@ -1,8 +1,8 @@
 using AslHelp.Options.Errors;
+using AslHelp.Options.Json;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 
 namespace AslHelp.Options.Reading.Checks;
@@ -21,12 +21,16 @@ namespace AslHelp.Options.Reading.Checks;
 /// </param>
 /// <param name="sourceCount">The number of sources of the read.</param>
 /// <param name="textSources">The indexes of the text sources, whose errors talk about text instead of JSON.</param>
+/// <param name="places">The map to fill with the place of the value at each checked path, or <see langword="null"/> to skip it.</param>
 internal sealed class CheckContext(
     Utf8JsonWriter writer,
     OptionsReaderSettings settings,
     int sourceCount,
-    IReadOnlyCollection<int> textSources)
+    HashSet<int> textSources,
+    Dictionary<string, Anchor>? places)
 {
+    private readonly List<PlacedError> _errors = [];
+
     private Utf8JsonWriter? _discard;
     private bool _tooDeepReported;
 
@@ -41,9 +45,14 @@ internal sealed class CheckContext(
     public bool ChecksPresence { get; set; } = true;
 
     /// <summary>
+    ///     The number of errors the check found so far.
+    /// </summary>
+    public int ErrorCount => _errors.Count;
+
+    /// <summary>
     ///     The errors the check found so far.
     /// </summary>
-    public List<PlacedError> Errors { get; } = [];
+    public IReadOnlyList<PlacedError> Errors => _errors;
 
     /// <summary>
     ///     Whether the current source is a text source.
@@ -53,7 +62,7 @@ internal sealed class CheckContext(
     /// <summary>
     ///     The map of the place of the value of each checked path, or <see langword="null"/> to skip it.
     /// </summary>
-    public Dictionary<string, Anchor>? Places { get; set; }
+    public Dictionary<string, Anchor>? Places { get; private set; } = places;
 
     /// <summary>
     ///     The settings of the read.
@@ -68,22 +77,31 @@ internal sealed class CheckContext(
     /// <summary>
     ///     The writer of the normalized document, or of a buffer while a value is checked on its own.
     /// </summary>
-    public Utf8JsonWriter Writer { get; set; } = writer;
+    public Utf8JsonWriter Writer { get; private set; } = writer;
 
-    // Checks a value and discards what it writes. Its errors are still reported. Its places aren't, because the bind
-    // doesn't take the value.
-    public void CheckDiscarded(Action check)
+    /// <summary>
+    ///     Sends what the check writes into a buffer until the scope is disposed.
+    /// </summary>
+    /// <returns>
+    ///     The scope, whose <see cref="BufferScope.ToArray"/> returns what the check wrote. Disposing it restores the
+    ///     writer, also when the check throws.
+    /// </returns>
+    public BufferScope Buffer()
     {
-        var writer = Writer;
-        var places = Places;
-        Writer = _discard ??= new(Stream.Null, new JsonWriterOptions { SkipValidation = true });
-        Places = null;
+        MemoryStream stream = new();
+        return new(this, stream, new(stream, new JsonWriterOptions { SkipValidation = true }));
+    }
 
-        check();
-
-        _discard.Flush();
-        Writer = writer;
-        Places = places;
+    /// <summary>
+    ///     Discards what the check writes until the scope is disposed. The errors are still reported. The places aren't,
+    ///     because the bind doesn't take the value.
+    /// </summary>
+    /// <returns>
+    ///     The scope. Disposing it restores the writer and the places, also when the check throws.
+    /// </returns>
+    public DiscardScope Discard()
+    {
+        return new(this);
     }
 
     public bool ExpectKind(
@@ -140,7 +158,7 @@ internal sealed class CheckContext(
         SourcePlace place,
         PlaceToken token)
     {
-        Errors.Add(new(error, Source, place, token, IsAbsence: false));
+        _errors.Add(new(error, Source, place, token, IsAbsence: false));
     }
 
     public void Report(
@@ -149,7 +167,7 @@ internal sealed class CheckContext(
         SourcePlace place,
         PlaceToken token)
     {
-        Errors.Add(new(error, source, place, token, IsAbsence: false));
+        _errors.Add(new(error, source, place, token, IsAbsence: false));
     }
 
     // An error about a member that no source sets belongs to every source, so it only has a position when there's 1.
@@ -157,22 +175,90 @@ internal sealed class CheckContext(
         OptionsError error,
         Anchor anchor)
     {
-        Errors.Add(new(error, anchor.Source, anchor.Place, anchor.Token, IsAbsence: sourceCount > 1));
+        _errors.Add(new(error, anchor.Source, anchor.Place, anchor.Token, IsAbsence: sourceCount > 1));
     }
 
-    // Runs the write into a buffer instead of the document and returns what it wrote.
-    public byte[] WriteToBuffer(Action write)
+    /// <summary>
+    ///     Sends the writes of a check into a buffer while it's alive.
+    /// </summary>
+    /// <remarks>
+    ///     It's a struct with <see cref="IDisposable"/>, because a <see langword="using"/> statement disposes a struct
+    ///     without boxing it. The <see langword="finally"/> block of that statement restores the writer when the check
+    ///     throws.
+    /// </remarks>
+    public readonly struct BufferScope : IDisposable
     {
-        using MemoryStream buffer = new();
-        var writer = Writer;
+        private readonly CheckContext _context;
+        private readonly Utf8JsonWriter _previousWriter;
+        private readonly MemoryStream _stream;
+        private readonly Utf8JsonWriter _writer;
 
-        using (Utf8JsonWriter bufferWriter = new(buffer, new JsonWriterOptions { SkipValidation = true }))
+        /// <param name="context">The context whose writer the scope replaces.</param>
+        /// <param name="stream">The buffer, which the scope disposes.</param>
+        /// <param name="writer">The writer into <paramref name="stream"/>, which the scope disposes.</param>
+        public BufferScope(
+            CheckContext context,
+            MemoryStream stream,
+            Utf8JsonWriter writer)
         {
-            Writer = bufferWriter;
-            write();
-            Writer = writer;
+            _context = context;
+            _previousWriter = context.Writer;
+            _stream = stream;
+            _writer = writer;
+            context.Writer = writer;
         }
 
-        return buffer.ToArray();
+        /// <summary>
+        ///     Restores the writer of the context and frees the buffer.
+        /// </summary>
+        public void Dispose()
+        {
+            _context.Writer = _previousWriter;
+            _writer.Dispose();
+            _stream.Dispose();
+        }
+
+        /// <summary>
+        ///     Returns what the check wrote so far.
+        /// </summary>
+        public byte[] ToArray()
+        {
+            _writer.Flush();
+            return _stream.ToArray();
+        }
+    }
+
+    /// <summary>
+    ///     Discards the writes and the places of a check while it's alive.
+    /// </summary>
+    /// <remarks>
+    ///     It's a struct for the same reason as <see cref="BufferScope"/>. It shares 1 writer per context, which writes
+    ///     into <see cref="Stream.Null"/>.
+    /// </remarks>
+    public readonly struct DiscardScope : IDisposable
+    {
+        private readonly CheckContext _context;
+        private readonly Dictionary<string, Anchor>? _previousPlaces;
+        private readonly Utf8JsonWriter _previousWriter;
+
+        /// <param name="context">The context whose writer and places the scope replaces.</param>
+        public DiscardScope(CheckContext context)
+        {
+            _context = context;
+            _previousPlaces = context.Places;
+            _previousWriter = context.Writer;
+            context.Writer = context._discard ??= new(Stream.Null, new JsonWriterOptions { SkipValidation = true });
+            context.Places = null;
+        }
+
+        /// <summary>
+        ///     Restores the writer and the places of the context.
+        /// </summary>
+        public void Dispose()
+        {
+            _context._discard!.Flush();
+            _context.Writer = _previousWriter;
+            _context.Places = _previousPlaces;
+        }
     }
 }

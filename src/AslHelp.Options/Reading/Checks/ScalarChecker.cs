@@ -1,15 +1,15 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
-using AslHelp.Options.Reading.Numbers;
+using AslHelp.Options.Json;
+using AslHelp.Options.Numbers;
 using System;
 using System.Globalization;
-using System.Linq;
 using System.Text.Json;
 
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     Checks and writes numbers, booleans, strings, enum values and dictionary keys.
+///     Checks and writes numbers, booleans, strings and enum values.
 /// </summary>
 internal static class ScalarChecker
 {
@@ -254,68 +254,12 @@ internal static class ScalarChecker
         }
     }
 
-    // Returns the key as the dictionary compares it: an integer as decimal text, an enum as the text of its underlying
-    // number and a key of another type as the value System.Text.Json reads from it.
-    public static object? NormalizeKey(
-        CheckContext context,
-        Entry entry,
-        TypeContract keyType,
-        OptionsPath dictionaryPath,
-        OptionsPath entryPath)
+    /// <summary>
+    ///     Returns the range of an integer type for a message, such as <c>between 0 and 255</c>.
+    /// </summary>
+    public static string IntegerBounds(IntegerContract integer)
     {
-        switch (keyType)
-        {
-            case IntegerContract integer:
-            {
-                bool isHex = entry.Key.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                    || entry.Key.StartsWith("-0x", StringComparison.OrdinalIgnoreCase);
-                var status = isHex
-                    ? WholeNumber.TryReadHex(entry.Key.AsSpan(), out var number)
-                    : ReadDecimalKey(entry.Key, integer.IsSigned, out number);
-
-                if (status is WholeNumberStatus.Invalid or WholeNumberStatus.NotWhole || (number.IsNegative && !integer.IsSigned && isHex))
-                {
-                    context.Report(OptionsError.InvalidKey(entryPath.ToString(), dictionaryPath.ToString(), entry.Key), entry.Place, PlaceToken.Key);
-                    return null;
-                }
-
-                if (status == WholeNumberStatus.OutOfRange || !number.IsBetween(integer.Minimum, integer.Maximum))
-                {
-                    context.Report(OptionsError.OutOfRange(entryPath.ToString(), IntegerBounds(integer), entry.Key), entry.Place, PlaceToken.Key);
-                    return null;
-                }
-
-                return number.ToString();
-            }
-            case ChoiceContract choice:
-            {
-                if (choice.Names.TryParse(entry.Key, out ulong bits))
-                {
-                    return choice.Names.IsSigned
-                        ? unchecked((long)bits).ToString(CultureInfo.InvariantCulture)
-                        : bits.ToString(CultureInfo.InvariantCulture);
-                }
-
-                context.Report(OptionsError.UnknownChoice(entryPath.ToString(), choice.Names.DisplayList, entry.Key), entry.Place, PlaceToken.Key);
-                return null;
-            }
-            case SerializerKeyContract serializerKey:
-            {
-                if (serializerKey.Read(entry.Key) is { } key)
-                {
-                    return key;
-                }
-
-                string keyTypeName = TypeNames.Display(serializerKey.Type);
-                var error = OptionsError.InvalidKeyOfType(entryPath.ToString(), dictionaryPath.ToString(), entry.Key, keyTypeName);
-                context.Report(error, entry.Place, PlaceToken.Key);
-                return null;
-            }
-            default:
-            {
-                return entry.Key;
-            }
-        }
+        return SR.FormatBoundsBetween(integer.Minimum.ToString(CultureInfo.InvariantCulture), integer.Maximum.ToString(CultureInfo.InvariantCulture));
     }
 
     // Names the kind of a value that has the wrong kind, or the text itself for a text source.
@@ -347,33 +291,6 @@ internal static class ScalarChecker
         }
 
         return context.ExpectKind(value, JsonValueKind.Number, SR.KindNumber, path, place);
-    }
-
-    private static string IntegerBounds(IntegerContract integer)
-    {
-        return SR.FormatBoundsBetween(integer.Minimum.ToString(CultureInfo.InvariantCulture), integer.Maximum.ToString(CultureInfo.InvariantCulture));
-    }
-
-    // A decimal key is digits, also with leading zeros, as System.Text.Json reads an integer key. A key of a signed type
-    // can start with a plus or a minus, which System.Text.Json refuses for an unsigned type. The digits go to
-    // TryReadNumber without the zeros, because a JSON number can't start with them.
-    private static WholeNumberStatus ReadDecimalKey(
-        string key,
-        bool isSigned,
-        out WholeNumber number)
-    {
-        number = default;
-        bool isNegative = isSigned && key.StartsWith('-', StringComparison.Ordinal);
-        var digits = isNegative || (isSigned && key.StartsWith('+', StringComparison.Ordinal)) ? key[1..] : key;
-
-        if (digits.Length == 0 || !digits.All(static c => c is >= '0' and <= '9'))
-        {
-            return WholeNumberStatus.Invalid;
-        }
-
-        string significant = digits.TrimStart('0') is { Length: > 0 } trimmed ? trimmed : "0";
-
-        return WholeNumber.TryReadNumber((isNegative ? "-" + significant : significant).AsSpan(), out number);
     }
 
     // Reads 1 string or number of an enum, or reports why it doesn't read. The message for a value of another kind also

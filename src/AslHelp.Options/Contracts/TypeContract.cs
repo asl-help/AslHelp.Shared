@@ -441,6 +441,23 @@ internal sealed class IntegerContract(
     long minimum,
     ulong maximum) : TypeContract(type)
 {
+    /// <summary>
+    ///     The smallest and the largest value of each integer type, also the underlying type of an enum.
+    /// </summary>
+    public static readonly Dictionary<Type, (long Minimum, ulong Maximum)> Ranges = new()
+    {
+        [typeof(sbyte)] = (sbyte.MinValue, (ulong)sbyte.MaxValue),
+        [typeof(byte)] = (byte.MinValue, byte.MaxValue),
+        [typeof(short)] = (short.MinValue, (ulong)short.MaxValue),
+        [typeof(ushort)] = (ushort.MinValue, ushort.MaxValue),
+        [typeof(int)] = (int.MinValue, int.MaxValue),
+        [typeof(uint)] = (uint.MinValue, uint.MaxValue),
+        [typeof(long)] = (long.MinValue, long.MaxValue),
+        [typeof(ulong)] = (0, ulong.MaxValue),
+        [typeof(nint)] = ((long Minimum, ulong Maximum))(IntPtr.Size == 4 ? (int.MinValue, int.MaxValue) : (long.MinValue, long.MaxValue)),
+        [typeof(nuint)] = IntPtr.Size == 4 ? (0, uint.MaxValue) : (0, ulong.MaxValue),
+    };
+
     public bool IsSigned => Minimum < 0;
 
     public ulong Maximum { get; } = maximum;

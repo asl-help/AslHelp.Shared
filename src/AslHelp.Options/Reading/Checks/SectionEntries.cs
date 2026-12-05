@@ -1,11 +1,11 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
-using AslHelp.Options.Reading.Checks;
+using AslHelp.Options.Json;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
 ///     One thing the pass checks in an object, in the order of the keys: a member, an unknown key or a key error.

@@ -2,6 +2,7 @@ using AslHelp.Options.Errors;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -179,6 +180,39 @@ public class OptionsReaderCheckTests
         Assert.That((error.Line, error.Column), Is.EqualTo(((int?)1, (int?)55)));
     }
 
+    // A value that a later key replaces doesn't stop the read from placing the keys after it.
+    [Test]
+    public void Read_PathAfterAReplacedValue_PlacesTheErrorAtItsValue()
+    {
+        var error = SingleError(Checked.Read(OptionsSource.Json("""{"output":{"path":"/a"},"output":{"path":"/b"},"size":3}""", "a.jsonc")));
+
+        Assert.That((error.Path, error.Line, error.Column), Is.EqualTo(("size", (int?)1, (int?)55)));
+    }
+
+    // A dropped unknown key doesn't stop the read from placing the keys after it.
+    [Test]
+    public void Read_PathAfterADroppedKey_PlacesTheErrorAtItsValue()
+    {
+        var error = SingleError(OptionsReader.Read<Skipping>(
+            OptionsReaderSettings.Default,
+            static value => value.Size % 2 != 0 ? [OptionsError.Create("size", "'size' must be even.")] : [],
+            OptionsSource.Json("""{"extra":{"a":[1,{"b":2}]},"size":3}""", "a.jsonc")));
+
+        Assert.That((error.Path, error.Line, error.Column), Is.EqualTo(("size", (int?)1, (int?)35)));
+    }
+
+    // A replaced value inside a bound section doesn't stop the read from placing the keys after the section.
+    [Test]
+    public void Read_PathAfterAReplacedValueInAValidatedSection_PlacesTheErrorAtItsValue()
+    {
+        var error = SingleError(OptionsReader.Read<WithValidated>(
+            OptionsReaderSettings.Default,
+            static value => value.Size % 2 != 0 ? [OptionsError.Create("size", "'size' must be even.")] : [],
+            OptionsSource.Json("""{"inner":{"name":"a","name":"b"},"size":3}""", "a.jsonc")));
+
+        Assert.That((error.Path, error.Line, error.Column), Is.EqualTo(("size", (int?)1, (int?)41)));
+    }
+
     // A path that the only source doesn't set points at the nearest object around it, as a missing option does.
     [Test]
     public void Read_PathNotInTheOnlySource_PlacesTheErrorAtTheObjectAroundIt()
@@ -313,6 +347,39 @@ file sealed class CheckedOutput
 file sealed class CheckedTarget
 {
     public int Size { get; set; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+file sealed class Skipping
+{
+    public int? Size { get; set; }
+}
+
+file sealed class WithValidated
+{
+    public ValidatedInner? Inner { get; set; }
+
+    public int? Size { get; set; }
+}
+
+file sealed class ValidatedInner : IValidatableObject
+{
+    [AnyText]
+    public string? Name { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        return [];
+    }
+}
+
+// Takes every value, because the tests only need a member that the read binds for its attributes.
+file sealed class AnyTextAttribute : ValidationAttribute
+{
+    public override bool IsValid(object? value)
+    {
+        return true;
+    }
 }
 
 file sealed class Populated

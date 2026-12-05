@@ -1,4 +1,4 @@
-using AslHelp.Options.Reading;
+using AslHelp.Options.Json;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -28,23 +28,6 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     // then optionally an offset of hours with or without minutes. The hour stops at 23, because .NET reads 24:00 as
     // the next day and .NET Framework refuses it.
     private const string DateTimePattern = @"\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::\d{2})?)?)?";
-
-    /// <summary>
-    ///     The smallest and the largest value of each integer type, also the underlying type of an enum.
-    /// </summary>
-    internal static readonly Dictionary<Type, (long Minimum, ulong Maximum)> IntegerRanges = new()
-    {
-        [typeof(sbyte)] = (sbyte.MinValue, (ulong)sbyte.MaxValue),
-        [typeof(byte)] = (byte.MinValue, byte.MaxValue),
-        [typeof(short)] = (short.MinValue, (ulong)short.MaxValue),
-        [typeof(ushort)] = (ushort.MinValue, ushort.MaxValue),
-        [typeof(int)] = (int.MinValue, int.MaxValue),
-        [typeof(uint)] = (uint.MinValue, uint.MaxValue),
-        [typeof(long)] = (long.MinValue, long.MaxValue),
-        [typeof(ulong)] = (0, ulong.MaxValue),
-        [typeof(nint)] = ((long Minimum, ulong Maximum))(IntPtr.Size == 4 ? (int.MinValue, int.MaxValue) : (long.MinValue, long.MaxValue)),
-        [typeof(nuint)] = IntPtr.Size == 4 ? (0, uint.MaxValue) : (0, ulong.MaxValue),
-    };
 
     private readonly Dictionary<Type, TypeContract> _contracts = [];
 
@@ -84,28 +67,6 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         return Build(type, TypeNames.Display(type));
     }
 
-    public static InvalidOperationException Refuse(string message, Exception? inner = null)
-    {
-        return new(message, inner);
-    }
-
-    // Runs code of the options type while the contract is built, such as a constructor or a getter, and refuses the
-    // type when that code throws.
-    public static T Run<T>(
-        Func<T> code,
-        Func<string, string, string> formatMessage,
-        string label)
-    {
-        try
-        {
-            return code();
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            throw Refuse(formatMessage(label, exception.Message), exception);
-        }
-    }
-
     private TypeContract Build(
         Type type,
         string label)
@@ -138,7 +99,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     {
         if (Nullable.GetUnderlyingType(type) is not null)
         {
-            throw Refuse(SR.FormatContractUnsupportedType(label, TypeNames.Display(type)));
+            throw ContractRefusal.Create(SR.FormatContractUnsupportedType(label, TypeNames.Display(type)));
         }
 
         if (type.IsEnum)
@@ -165,12 +126,12 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         if (IsTuple(type))
         {
-            throw Refuse(SR.FormatContractTupleType(label, TypeNames.Display(type)));
+            throw ContractRefusal.Create(SR.FormatContractTupleType(label, TypeNames.Display(type)));
         }
 
         if (typeInfo.PolymorphismOptions is not null)
         {
-            throw Refuse(SR.FormatContractPolymorphicType(label, TypeNames.Display(type)));
+            throw ContractRefusal.Create(SR.FormatContractPolymorphicType(label, TypeNames.Display(type)));
         }
 
         ThrowIfNumberHandlingIsLoose(typeInfo.NumberHandling, label);
@@ -180,9 +141,9 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             JsonTypeInfoKind.Enumerable => CreateList(type, typeInfo, label),
             JsonTypeInfoKind.Dictionary => CreateDictionary(type, typeInfo, label),
             JsonTypeInfoKind.Object when type.IsInterface || type.IsAbstract
-                => throw Refuse(SR.FormatContractAbstractType(label, TypeNames.Display(type))),
+                => throw ContractRefusal.Create(SR.FormatContractAbstractType(label, TypeNames.Display(type))),
             JsonTypeInfoKind.Object => CreateObject(type, typeInfo),
-            _ => throw Refuse(SR.FormatContractUnsupportedType(label, TypeNames.Display(type))),
+            _ => throw ContractRefusal.Create(SR.FormatContractUnsupportedType(label, TypeNames.Display(type))),
         };
     }
 
@@ -246,25 +207,25 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         if (property.Name.Length == 0)
         {
-            throw Refuse(SR.FormatContractKeyEmpty(label));
+            throw ContractRefusal.Create(SR.FormatContractKeyEmpty(label));
         }
 
         if (property.Name.Contains(':', StringComparison.Ordinal))
         {
-            throw Refuse(SR.FormatContractKeyWithColon(label, property.Name));
+            throw ContractRefusal.Create(SR.FormatContractKeyWithColon(label, property.Name));
         }
 
         bool startsWithItems = false;
 
         if (isPopulated && instance is not null)
         {
-            object start = Run(() => property.Get!(instance), SR.FormatContractGetterThrows, label)
-                ?? throw Refuse(SR.FormatContractGetterReturnsNull(label));
+            object start = ContractRefusal.Guard(() => property.Get!(instance), SR.FormatContractGetterThrows, label)
+                ?? throw ContractRefusal.Create(SR.FormatContractGetterReturnsNull(label));
 
             // An array or a read-only collection can't take the items of a document.
             if (start is Array or IList { IsReadOnly: true } or IDictionary { IsReadOnly: true })
             {
-                throw Refuse(SR.FormatContractPopulatedReadOnly(label));
+                throw ContractRefusal.Create(SR.FormatContractPopulatedReadOnly(label));
             }
 
             startsWithItems = start is IEnumerable items and not string && HasItems(items);
@@ -295,14 +256,14 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         MemberContract member = new(property.Name, memberName, label, property, type, isNullable, isRequired, isPopulated)
         {
             StartsWithItems = startsWithItems,
-            AttributeRules = [.. MemberRuleBuilder.CreateAttributeRules(attributes)],
-            CountRules = [.. MemberRuleBuilder.CreateCountRules(attributes, type, label)],
+            AttributeRules = [.. MemberRules.CreateAttributeRules(attributes)],
+            CountRules = [.. MemberRules.CreateCountRules(attributes, type, label)],
             Description = attributes.Find<DescriptionAttribute>()?.Description,
-            ItemRules = [.. MemberRuleBuilder.CreateItemRules(attributes, type, label, settings)],
+            ItemRules = [.. MemberRules.CreateItemRules(attributes, type, label, settings)],
             Required = attributes.Find<RequiredAttribute>() is { } required ? new RequiredRule(required) : null,
         };
 
-        MemberRuleBuilder.ThrowIfLengthsContradict(member);
+        MemberRules.ThrowIfLengthsContradict(member);
         return member;
     }
 
@@ -316,7 +277,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         string label = TypeNames.Display(type);
 
         // A new instance is read for the defaults and for the object a getter-only member returns.
-        object? instance = Run(() => typeInfo.CreateObject?.Invoke(), SR.FormatContractConstructorThrows, label);
+        object? instance = ContractRefusal.Guard(() => typeInfo.CreateObject?.Invoke(), SR.FormatContractConstructorThrows, label);
 
         List<MemberContract> members = [];
         bool keepsUnknownKeys = false;
@@ -335,7 +296,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         foreach (var member in members)
         {
-            member.RequiredWhen = PresenceRuleBuilder.CreateRequiredWhen(member, members, instance);
+            member.RequiredWhen = PresenceRules.CreateRequiredWhen(member, members, instance);
         }
 
         // Runs after the members are built, so a declaration the contract refuses, such as an empty enum name, gets
@@ -348,7 +309,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         contract.Complete(
             members,
-            PresenceRuleBuilder.CreateAnyOfGroups(type, members),
+            PresenceRules.CreateAnyOfGroups(type, members),
             [.. type.GetCustomAttributes<ValidationAttribute>(inherit: true)],
             type.GetCustomAttribute<DescriptionAttribute>()?.Description,
             keepsUnknownKeys,
@@ -359,7 +320,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
     private static TypeContract? CreateScalar(Type type)
     {
-        if (IntegerRanges.TryGetValue(type, out var range))
+        if (IntegerContract.Ranges.TryGetValue(type, out var range))
         {
             return new IntegerContract(type, range.Minimum, range.Maximum);
         }
@@ -392,7 +353,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
         catch (NotSupportedException exception)
         {
-            throw Refuse(SR.FormatContractDictionaryKeyType(label, TypeNames.Display(keyType)), exception);
+            throw ContractRefusal.Create(SR.FormatContractDictionaryKeyType(label, TypeNames.Display(keyType)), exception);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -434,7 +395,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException)
         {
             ThrowIfAnEnumIsInvalid(type);
-            throw Refuse(SR.FormatContractRefusedBySerializer(label, exception.Message), exception);
+            throw ContractRefusal.Create(SR.FormatContractRefusedBySerializer(label, exception.Message), exception);
         }
     }
 
@@ -513,11 +474,11 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
         catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
         {
-            throw Refuse(SR.FormatContractRefusedBySerializer(label, StjMessages.WithoutPosition(exception.Message)), exception);
+            throw ContractRefusal.Create(SR.FormatContractRefusedBySerializer(label, StjErrors.WithoutPosition(exception.Message)), exception);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            throw Refuse(SR.FormatContractConstructorThrows(label, exception.Message), exception);
+            throw ContractRefusal.Create(SR.FormatContractConstructorThrows(label, exception.Message), exception);
         }
     }
 
@@ -527,7 +488,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     {
         if (numberHandling is { } handling && handling != JsonNumberHandling.Strict)
         {
-            throw Refuse(SR.FormatContractNumberHandling(label));
+            throw ContractRefusal.Create(SR.FormatContractNumberHandling(label));
         }
     }
 
@@ -565,6 +526,6 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             return type;
         }
 
-        return type.WithOptionAliases(aliases, label) ?? throw Refuse(SR.FormatContractAliasOnNonChoice(label));
+        return type.WithOptionAliases(aliases, label) ?? throw ContractRefusal.Create(SR.FormatContractAliasOnNonChoice(label));
     }
 }

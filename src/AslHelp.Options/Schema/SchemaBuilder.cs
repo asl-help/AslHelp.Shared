@@ -10,7 +10,7 @@ namespace AslHelp.Options.Schema;
 /// <summary>
 ///     Builds the schema of one export, with the <c>$defs</c> of the object types it reaches.
 /// </summary>
-internal sealed class SchemaBuilder(OptionsReaderSettings settings)
+internal sealed class SchemaBuilder
 {
     private const string DraftUri = "https://json-schema.org/draft/2020-12/schema";
 
@@ -19,7 +19,15 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
 
     private readonly Dictionary<Type, string> _defNames = [];
     private readonly JsonObject _defs = [];
-    private readonly SchemaKeys _keys = SchemaKeys.Create(settings);
+    private readonly SchemaKeys _keys;
+    private readonly PresenceSchema _presence;
+
+    /// <param name="settings">The settings of the read the schema describes.</param>
+    public SchemaBuilder(OptionsReaderSettings settings)
+    {
+        _keys = SchemaKeys.Create(settings);
+        _presence = new(_keys);
+    }
 
     public JsonObject Build(
         string title,
@@ -35,19 +43,12 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
         var body = contract.Parts.Count > 0
             ? PartsSchema(contract)
             : contract.Root is ObjectContract section
-                ? ValueSchemaFactory.WithNull(
+                ? ValueSchemas.WithNull(
                     ObjectSchema(section, isRoot: true, contract.IsNullable ? "#/anyOf/0/properties/" : RootProperties),
                     contract.IsNullable)
                 : Typed(contract.Root, [], contract.IsNullable);
 
-        if (body is JsonObject bodyObject)
-        {
-            foreach (var (key, value) in bodyObject.ToList())
-            {
-                _ = bodyObject.Remove(key);
-                schema[key] = value;
-            }
-        }
+        MoveInto(body, schema);
 
         if (_defs.Count > 0)
         {
@@ -98,112 +99,12 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
                 }
                 case DictionaryContract dictionary:
                 {
-                    string pattern = "^" + _keys.Pattern(key) + ":" + ValueSchemaFactory.KeyBody(dictionary.Key) + "$";
+                    string pattern = "^" + _keys.Pattern(key) + ":" + ValueSchemas.KeyBody(dictionary.Key) + "$";
                     patternProperties[pattern] = Typed(dictionary.Value, member.ItemRules, dictionary.ValueIsNullable);
                     break;
                 }
             }
         }
-    }
-
-    // Adds the rules of an object whose keys start with the prefix: required members, a section set only one way,
-    // [RequiredWhen] and [RequiredAnyOf]. The rules of a section that colon keys reach are lifted into the object, so
-    // they apply when a key starts with the section's name and a colon.
-    private void AddObjectRules(
-        ObjectContract section,
-        string prefix,
-        HashSet<Type> entered,
-        List<string> required,
-        List<JsonNode> rules)
-    {
-        foreach (var member in section.Members)
-        {
-            string key = prefix + member.Key;
-
-            if (member.IsRequired || member.Required is not null)
-            {
-                if (TakesColonKeys(member, entered))
-                {
-                    rules.Add(Presence(key, member, notNull: false, entered));
-                }
-                else
-                {
-                    _keys.AddRequired(key, required, rules);
-                }
-            }
-
-            if (TakesColonKeys(member, entered))
-            {
-                rules.Add(new JsonObject
-                {
-                    ["if"] = _keys.HasKey(key),
-                    ["then"] = NoKeyStartingWith(key + ":"),
-                });
-            }
-        }
-
-        foreach (var member in section.Members)
-        {
-            if (member.RequiredWhen is not { } rule)
-            {
-                continue;
-            }
-
-            // A decider the document leaves out has its default, so the member is required then too when the default
-            // is one of the values.
-            var condition = _keys.Condition(prefix + rule.Decider.Key, DeciderMatch(rule), mustBePresent: !rule.DefaultMatches);
-
-            rules.Add(new JsonObject { ["if"] = condition, ["then"] = Presence(prefix + member.Key, member, notNull: true, entered) });
-        }
-
-        foreach (var group in section.AnyOfGroups)
-        {
-            JsonArray anyOf = [.. group.Select(member => (JsonNode)Presence(prefix + member.Key, member, notNull: true, entered))];
-            rules.Add(new JsonObject { ["anyOf"] = anyOf });
-        }
-
-        foreach (var member in section.Members)
-        {
-            if (member.Type is not ObjectContract target || entered.Contains(target.Type))
-            {
-                continue;
-            }
-
-            string targetPrefix = prefix + member.Key + ":";
-            List<string> liftedRequired = [];
-            List<JsonNode> lifted = [];
-            AddObjectRules(target, targetPrefix, [.. entered, target.Type], liftedRequired, lifted);
-
-            if (liftedRequired.Count > 0)
-            {
-                lifted.Insert(0, new JsonObject { ["required"] = new JsonArray([.. liftedRequired.Select(static key => (JsonNode)key)]) });
-            }
-
-            if (lifted.Count > 0)
-            {
-                rules.Add(new JsonObject
-                {
-                    ["if"] = HasKeyStartingWith(targetPrefix),
-                    ["then"] = new JsonObject { ["allOf"] = new JsonArray([.. lifted]) },
-                });
-            }
-        }
-    }
-
-    // The value of the decider that makes a [RequiredWhen] member required.
-    private static JsonObject DeciderMatch(RequiredWhenRule rule)
-    {
-        return rule.Decider.Type switch
-        {
-            ChoiceContract choice => new()
-            {
-                ["anyOf"] = new JsonArray([.. rule.Values.SelectMany(value => ValueSchemaFactory.ChoiceValueSchemas(choice.Names, (ulong)value))]),
-            },
-            _ => new()
-            {
-                ["enum"] = new JsonArray([.. rule.Values.Select(static value => value is bool flag ? (JsonNode)flag : (JsonNode)(string)value)]),
-            },
-        };
     }
 
     // The default of a bool, number, string or plain enum member, as a new instance has it.
@@ -233,7 +134,7 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
         {
             case IntegerContract or SerializerKeyContract { Form.Pattern: not null }:
             {
-                schema["propertyNames"] = new JsonObject { ["pattern"] = "^" + ValueSchemaFactory.KeyBody(dictionary.Key) + "$" };
+                schema["propertyNames"] = new JsonObject { ["pattern"] = "^" + ValueSchemas.KeyBody(dictionary.Key) + "$" };
                 break;
             }
             case ChoiceContract choice:
@@ -243,19 +144,13 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
                 {
                     ["anyOf"] = new JsonArray(
                         new JsonObject { ["enum"] = new JsonArray([.. choice.Names.Names.Select(static name => (JsonNode)name)]) },
-                        new JsonObject { ["type"] = "string", ["pattern"] = "^" + ValueSchemaFactory.KeyBody(choice) + "$" }),
+                        new JsonObject { ["type"] = "string", ["pattern"] = "^" + ValueSchemas.KeyBody(choice) + "$" }),
                 };
                 break;
             }
         }
 
         return schema;
-    }
-
-    // Matches a document that has a key starting with the prefix, which a colon key into a section or a dictionary has.
-    private JsonObject HasKeyStartingWith(string prefix)
-    {
-        return new() { ["not"] = NoKeyStartingWith(prefix) };
     }
 
     private JsonObject ListSchema(
@@ -279,7 +174,7 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
 
         foreach (var rule in member.CountRules)
         {
-            parts.Add(ValueSchemaFactory.CountPart(rule, member.Type));
+            parts.Add(ValueSchemas.CountPart(rule, member.Type));
         }
 
         if (member.Required is { } required)
@@ -293,7 +188,7 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
             }
         }
 
-        var schema = ValueSchemaFactory.Combine(parts);
+        var schema = ValueSchemas.Combine(parts);
 
         if (member.Description is { } description)
         {
@@ -338,12 +233,6 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
         }
     }
 
-    // Matches a document without a key that starts with the prefix.
-    private JsonObject NoKeyStartingWith(string prefix)
-    {
-        return new() { ["propertyNames"] = new JsonObject { ["not"] = new JsonObject { ["pattern"] = "^" + _keys.Pattern(prefix) } } };
-    }
-
     // Builds the schema of a section. The patterns of any-case keys refer to its properties through the pointer.
     private JsonObject ObjectSchema(
         ObjectContract section,
@@ -383,7 +272,7 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
 
         List<string> required = [];
         List<JsonNode> rules = [];
-        AddObjectRules(section, "", [], required, rules);
+        _presence.AddObjectRules(section, "", [], required, rules);
 
         if (required.Count > 0)
         {
@@ -481,20 +370,6 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
         return union;
     }
 
-    // Matches a document that sets the member: its key, or a colon key into it.
-    private JsonObject Presence(
-        string key,
-        MemberContract member,
-        bool notNull,
-        HashSet<Type> entered)
-    {
-        var direct = _keys.Presence(key, notNull);
-
-        return TakesColonKeys(member, entered)
-            ? new() { ["anyOf"] = new JsonArray(direct, HasKeyStartingWith(key + ":")) }
-            : direct;
-    }
-
     // Refers to the entry of a section or a recursive collection in $defs, which is built on first use.
     private JsonObject Ref(TypeContract contract)
     {
@@ -522,13 +397,6 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
         return new() { ["$ref"] = "#/$defs/" + name };
     }
 
-    private static bool TakesColonKeys(
-        MemberContract member,
-        HashSet<Type> entered)
-    {
-        return member.Type is DictionaryContract || (member.Type is ObjectContract section && !entered.Contains(section.Type));
-    }
-
     // The schema of a value of the type, with the item rules on its innermost values.
     private JsonNode Typed(
         TypeContract type,
@@ -540,20 +408,20 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
             ObjectContract or CollectionContract { IsRecursive: true } => Ref(type),
             ListContract list => ListSchema(list, itemRules),
             DictionaryContract dictionary => DictionarySchema(dictionary, itemRules),
-            IntegerContract integer => ValueSchemaFactory.IntegerSchema(integer),
-            FloatContract number => ValueSchemaFactory.FloatSchema(number),
-            DecimalContract => ValueSchemaFactory.DecimalSchema(),
+            IntegerContract integer => ValueSchemas.Integer(integer),
+            FloatContract number => ValueSchemas.Float(number),
+            DecimalContract => ValueSchemas.Decimal(),
             BoolContract => new JsonObject { ["type"] = "boolean" },
             StringContract => new JsonObject { ["type"] = "string" },
             ChoiceContract { Names.IsFlags: true } choice => new JsonObject
             {
                 ["anyOf"] = new JsonArray(
-                    new JsonObject { ["type"] = "array", ["items"] = ValueSchemaFactory.ChoiceSchema(choice.Names) },
-                    ValueSchemaFactory.ChoiceSchema(choice.Names)),
+                    new JsonObject { ["type"] = "array", ["items"] = ValueSchemas.Choice(choice.Names) },
+                    ValueSchemas.Choice(choice.Names)),
             },
-            ChoiceContract choice => ValueSchemaFactory.ChoiceSchema(choice.Names),
-            LeafContract leaf => ValueSchemaFactory.LeafSchema(leaf),
-            AnyContract any => ValueSchemaFactory.AnySchema(any.Kind),
+            ChoiceContract choice => ValueSchemas.Choice(choice.Names),
+            LeafContract leaf => ValueSchemas.Leaf(leaf),
+            AnyContract any => ValueSchemas.Any(any.Kind),
             _ => true,
         };
 
@@ -565,9 +433,9 @@ internal sealed class SchemaBuilder(OptionsReaderSettings settings)
 
         if (type is not (ListContract or DictionaryContract) && itemRules.Count > 0)
         {
-            schema = ValueSchemaFactory.Combine([schema, .. ValueSchemaFactory.RuleParts(itemRules)]);
+            schema = ValueSchemas.Combine([schema, .. ValueSchemas.RuleParts(itemRules)]);
         }
 
-        return ValueSchemaFactory.WithNull(schema, isNullable);
+        return ValueSchemas.WithNull(schema, isNullable);
     }
 }

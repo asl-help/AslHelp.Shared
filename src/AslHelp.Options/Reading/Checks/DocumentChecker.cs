@@ -1,6 +1,5 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,56 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace AslHelp.Options.Reading.Checks;
-
-/// <summary>
-///     One key of an object during the pass: its value and its place in the source.
-/// </summary>
-/// <param name="Key">The key, or the rest of a colon key after the names the pass has followed already.</param>
-/// <param name="RawKey">The key as the source writes it, for the messages of colon keys.</param>
-/// <param name="KeyPath">The path of the key as the source writes it, for the errors of colon keys.</param>
-/// <param name="Value">The value.</param>
-/// <param name="Place">Where the property sits in the source.</param>
-/// <param name="Source">The index of the source the key is in.</param>
-internal readonly record struct Entry(
-    string Key,
-    string RawKey,
-    OptionsPath KeyPath,
-    JsonElement Value,
-    SourcePlace Place,
-    int Source)
-{
-    /// <summary>
-    ///     The types a colon key has entered on its way to this entry, which it can't enter again.
-    /// </summary>
-    public HashSet<Type>? ColonEntered { get; init; }
-
-    /// <summary>
-    ///     Whether the entry is the rest of a colon key, which sets a member of the section instead of the section itself.
-    /// </summary>
-    public bool IsColon { get; init; }
-}
-
-/// <summary>
-///     An error with the source and the token it points at.
-/// </summary>
-/// <remarks>
-///     <see cref="IsAbsence"/> marks an error about a member that no source sets, so there's no single source to point
-///     at.
-/// </remarks>
-internal readonly record struct PlacedError(
-    OptionsError Error,
-    int Source,
-    SourcePlace Place,
-    PlaceToken Token,
-    bool IsAbsence);
-
-/// <summary>
-///     The place an error points at. For an object, that's the object's opening token or the colon key that made it.
-/// </summary>
-internal readonly record struct Anchor(
-    int Source,
-    SourcePlace Place,
-    PlaceToken Token);
 
 /// <summary>
 ///     Checks a document against a contract, collects every error and writes the document that STJ binds.
@@ -72,9 +21,17 @@ internal readonly record struct Anchor(
 ///     <para>
 ///         What the pass writes only matters when it found no error, so the writer skips its own validation.
 ///     </para>
+///     <para>
+///         The checker creates 1 <see cref="SectionChecker"/> and 1 <see cref="DictionaryChecker"/>, which share its
+///         <see cref="CheckContext"/> and send the value of each member and entry back to <see cref="CheckSlot"/>.
+///     </para>
 /// </remarks>
 internal sealed class DocumentChecker
 {
+    private readonly CheckContext _context;
+    private readonly DictionaryChecker _dictionaries;
+    private readonly SectionChecker _sections;
+
     /// <param name="writer">The writer of the normalized document.</param>
     /// <param name="settings">
     ///     The settings with the depth limit, the handling of repeated keys and the bind options that bind a value for its
@@ -82,35 +39,27 @@ internal sealed class DocumentChecker
     /// </param>
     /// <param name="sourceCount">The number of sources of the read.</param>
     /// <param name="textSources">The indexes of the text sources, whose errors talk about text instead of JSON.</param>
+    /// <param name="places">
+    ///     The map to fill with the place of the value at each checked path, or <see langword="null"/> to skip it. The
+    ///     pass checks the values of a path in source order, so each path maps to the value that the bind takes. The
+    ///     index of an item of a populated list counts the items that the list starts with.
+    /// </param>
     public DocumentChecker(
         Utf8JsonWriter writer,
         OptionsReaderSettings settings,
         int sourceCount,
-        IReadOnlyCollection<int> textSources)
+        HashSet<int> textSources,
+        Dictionary<string, Anchor>? places)
     {
-        Context = new(writer, settings, sourceCount, textSources);
+        _context = new(writer, settings, sourceCount, textSources, places);
+        _dictionaries = new(_context, this);
+        _sections = new(_context, this);
     }
 
     /// <summary>
-    ///     The state of the check, which the checkers of sections and values share.
+    ///     The errors the check found, in the order it found them.
     /// </summary>
-    public CheckContext Context { get; }
-
-    public IReadOnlyList<PlacedError> Errors => Context.Errors;
-
-    /// <summary>
-    ///     Gets or sets the map that the pass fills with the place of the value of each path it checks, or
-    ///     <see langword="null"/> to skip it.
-    /// </summary>
-    /// <remarks>
-    ///     The pass checks the values of a path in source order, so each path maps to the value that the bind takes. The
-    ///     index of an item of a populated list counts the items that the list starts with.
-    /// </remarks>
-    public Dictionary<string, Anchor>? Places
-    {
-        get => Context.Places;
-        init => Context.Places = value;
-    }
+    public IReadOnlyList<PlacedError> Errors => _context.Errors;
 
     /// <summary>
     ///     Checks the documents of every source as one merged document and writes the normalized form of it.
@@ -137,7 +86,7 @@ internal sealed class DocumentChecker
             }
             else
             {
-                Context.ChecksPresence = false;
+                _context.ChecksPresence = false;
             }
         }
 
@@ -147,72 +96,14 @@ internal sealed class DocumentChecker
         }
     }
 
-    // Merges the values of a section or a dictionary: the keys of each object value and the rests of the colon keys,
-    // in source order.
-    public void CheckMerged(
-        List<Entry> values,
-        TypeContract type,
-        ValueRules rules,
-        OptionsPath path,
-        int depth,
-        bool isRoot,
-        object? start = null)
-    {
-        var context = Context;
-        List<Entry> entries = [];
-        Anchor? anchor = null;
-
-        foreach (var value in values)
-        {
-            context.Source = value.Source;
-
-            if (value.IsColon)
-            {
-                anchor ??= new(value.Source, value.Place, PlaceToken.Key);
-
-                // The rest of a colon key is a key of the section, like a key of a spelled-out section.
-                entries.Add(value with { IsColon = false });
-                continue;
-            }
-
-            if (context.ExpectKind(value.Value, JsonValueKind.Object, SR.KindObject, path, value.Place)
-                && !context.IsTooDeep(depth, path, value.Place, PlaceToken.Value))
-            {
-                anchor ??= new(value.Source, value.Place, PlaceToken.Container);
-                entries.AddRange(EntriesOf(value.Value, path, value.Place, value.Source));
-            }
-        }
-
-        if (anchor is not { } at)
-        {
-            // Every value had the wrong kind, and nothing is left to write.
-            return;
-        }
-
-        if (values.Exists(static value => value.IsColon) && context.IsTooDeep(depth, path, at.Place, at.Token))
-        {
-            return;
-        }
-
-        switch (type)
-        {
-            case ObjectContract section:
-            {
-                SectionChecker.CheckSection(this, entries, section, path, at, depth + 1, isRoot, start);
-                break;
-            }
-            case DictionaryContract dictionary:
-            {
-                CheckDictionary(entries, dictionary, rules, path, at, depth + 1);
-                break;
-            }
-        }
-    }
-
-    // Checks the values of one place from every source. A section or a dictionary merges the values after the last
-    // null. A populated list adds the values of the last source. Anything else takes the last value. A later value of
-    // the same source replaces an earlier value, as a later source does. A populated section is filled into the start
-    // object, when there is one.
+    /// <summary>
+    ///     Checks the values of one place from every source and writes the value the bind takes.
+    /// </summary>
+    /// <remarks>
+    ///     A section or a dictionary merges the values after the last null. A populated list adds the values of the last
+    ///     source. Anything else takes the last value. A later value of the same source replaces an earlier value, as a
+    ///     later source does. A populated section is filled into the start object, when there is one.
+    /// </remarks>
     public void CheckSlot(
         List<Entry> values,
         TypeContract type,
@@ -224,8 +115,6 @@ internal sealed class DocumentChecker
         bool isRoot = false,
         object? start = null)
     {
-        var context = Context;
-
         if (values.Count > 1)
         {
             values = CheckReplaced(values, type, isNullable, rules, member, path, depth, out bool clears);
@@ -235,8 +124,8 @@ internal sealed class DocumentChecker
             if (clears)
             {
                 start = null;
-                context.Writer.WriteNullValue();
-                context.Writer.WritePropertyName(member!.Key);
+                _context.Writer.WriteNullValue();
+                _context.Writer.WritePropertyName(member!.Key);
             }
         }
 
@@ -254,9 +143,9 @@ internal sealed class DocumentChecker
             for (int i = 0; i < values.Count - 1; i++)
             {
                 CheckSingle(values[i], type, isNullable, rules, member, path, depth, firstItem);
-                context.Writer.WritePropertyName(member!.Key);
+                _context.Writer.WritePropertyName(member!.Key);
 
-                if (context.Places is not null && values[i].Value.ValueKind == JsonValueKind.Array)
+                if (_context.Places is not null && values[i].Value.ValueKind == JsonValueKind.Array)
                 {
                     firstItem += values[i].Value.GetArrayLength();
                 }
@@ -266,8 +155,8 @@ internal sealed class DocumentChecker
             return;
         }
 
-        var token = last.IsColon ? PlaceToken.Key : PlaceToken.Value;
-        context.NotePlace(path, last.Source, last.Place, token);
+        Anchor anchor = new(last.Source, last.Place, last.IsColon ? PlaceToken.Key : PlaceToken.Value);
+        _context.NotePlace(path, anchor.Source, anchor.Place, anchor.Token);
 
         if (member is not { AttributeRules.Count: > 0 })
         {
@@ -275,163 +164,33 @@ internal sealed class DocumentChecker
             return;
         }
 
-        AttributeRunner.CheckMerged(this, values, type, rules, member, path, depth, isRoot, start, last, token);
-    }
+        // Validation attributes check the merged value, like [Required] does.
+        int errorCount = _context.ErrorCount;
+        byte[] normalized;
 
-    // Checks 1 value of a place against its type and the rules of its member.
-    public void CheckValue(
-        JsonElement value,
-        SourcePlace place,
-        TypeContract type,
-        bool isNullable,
-        ValueRules rules,
-        OptionsPath path,
-        int depth,
-        int firstItem = 0)
-    {
-        var context = Context;
-        context.NotePlace(path, context.Source, place, PlaceToken.Value);
-
-        if (value.ValueKind == JsonValueKind.Null)
+        using (var buffer = _context.Buffer())
         {
-            if (!isNullable)
-            {
-                context.Report(OptionsError.NullNotAllowed(path.ToString()), place, PlaceToken.Value);
-            }
-
-            context.Writer.WriteNullValue();
-            return;
+            CheckMerged(values, type, rules, path, depth, isRoot, start);
+            normalized = buffer.ToArray();
         }
 
-        switch (type)
-        {
-            case ObjectContract or DictionaryContract:
-            {
-                CheckMerged([new("", "", path, value, place, context.Source)], type, rules, path, depth, isRoot: false);
-                break;
-            }
-            case ListContract list:
-            {
-                if (context.ExpectKind(value, JsonValueKind.Array, SR.KindArray, path, place)
-                    && !context.IsTooDeep(depth, path, place, PlaceToken.Value))
-                {
-                    CheckList(value, list, rules, path, place, depth + 1, firstItem);
-                }
-
-                break;
-            }
-            case IntegerContract integer:
-            {
-                ScalarChecker.CheckInteger(context, value, integer, rules, path, place);
-                break;
-            }
-            case FloatContract number:
-            {
-                ScalarChecker.CheckFloat(context, value, number, rules, path, place);
-                break;
-            }
-            case DecimalContract:
-            {
-                ScalarChecker.CheckDecimal(context, value, rules, path, place);
-                break;
-            }
-            case BoolContract:
-            {
-                ScalarChecker.CheckBoolean(context, value, path, place);
-                break;
-            }
-            case StringContract:
-            {
-                ScalarChecker.CheckString(context, value, rules, path, place);
-                break;
-            }
-            case ChoiceContract choice:
-            {
-                ScalarChecker.CheckChoice(context, value, choice, path, place, depth);
-                break;
-            }
-            case AnyContract any:
-            {
-                if (UntypedChecker.ExpectAnyKind(context, value, any.Kind, path, place)
-                    && UntypedChecker.CheckAny(context, value, path, place, depth, !context.AllowsDuplicateKeys))
-                {
-                    value.WriteTo(context.Writer);
-                }
-
-                break;
-            }
-            case LeafContract leaf:
-            {
-                // A converter reads whatever the value has, so its keys and its depth are checked as untyped first.
-                int errorCount = context.Errors.Count;
-
-                if (UntypedChecker.CheckAny(context, value, path, place, depth, !context.AllowsDuplicateKeys) && context.Errors.Count == errorCount)
-                {
-                    UntypedChecker.CheckLeaf(context, value, leaf, path, place);
-                    value.WriteTo(context.Writer);
-                }
-
-                break;
-            }
-        }
+        WriteValidated(normalized, errorCount, member, path, anchor);
     }
 
-    // Merges the entries of every source by key. An entry that a later source sets again replaces the earlier one. A key
-    // that 1 source sets twice is a duplicate when AllowDuplicateProperties is off. The keys compare after their
-    // conversion with Equals, as System.Text.Json compares the keys it adds to a dictionary.
-    private void CheckDictionary(
+    // Appends the keys of an object value to the entries of a section or a dictionary.
+    private static void AddEntries(
         List<Entry> entries,
-        DictionaryContract dictionary,
-        ValueRules rules,
+        JsonElement value,
         OptionsPath path,
-        Anchor anchor,
-        int depth)
+        SourcePlace place,
+        int source)
     {
-        var context = Context;
-        Dictionary<object, List<Entry>> slots = [];
-        List<object> keys = [];
+        int ordinal = 0;
 
-        foreach (var entry in entries)
+        foreach (var property in value.EnumerateObject())
         {
-            context.Source = entry.Source;
-            var entryPath = path.Append(entry.Key);
-
-            if (ScalarChecker.NormalizeKey(context, entry, dictionary.Key, path, entryPath) is not { } key)
-            {
-                continue;
-            }
-
-            if (!slots.TryGetValue(key, out var slot))
-            {
-                slots.Add(key, slot = []);
-                keys.Add(key);
-            }
-            else if (!context.AllowsDuplicateKeys && slot[^1].Source == entry.Source)
-            {
-                context.Report(OptionsError.DuplicateKey(entryPath.ToString()), entry.Place, PlaceToken.Key);
-                continue;
-            }
-
-            // The rest of a colon key is one dictionary key, so its value is the entry's whole value.
-            slot.Add(entry with { IsColon = false, ColonEntered = null });
+            entries.Add(new(property.Name, property.Name, path.Append(property.Name), property.Value, place.Child(ordinal++), source));
         }
-
-        context.Writer.WriteStartObject();
-
-        foreach (object key in keys)
-        {
-            var slot = slots[key];
-
-            // Writes a key of another type as the source spells it, because System.Text.Json reads that text back as
-            // the same key.
-            context.Writer.WritePropertyName(dictionary.Key is SerializerKeyContract ? slot[0].Key : (string)key);
-            CheckSlot(slot, dictionary.Value, dictionary.ValueIsNullable, rules.ForItems(), member: null, path.Append(slot[0].Key), depth);
-        }
-
-        context.Writer.WriteEndObject();
-
-        context.Source = anchor.Source;
-        ValueRuleChecker.CheckCounts(context, keys.Count, rules.Counts, SR.UnitEntry, SR.UnitEntries, path, anchor.Place, anchor.Token);
     }
 
     // Checks the items of a list. The path of each item counts from firstItem, because a populated list adds the items to
@@ -445,8 +204,7 @@ internal sealed class DocumentChecker
         int depth,
         int firstItem)
     {
-        var context = Context;
-        context.Writer.WriteStartArray();
+        _context.Writer.WriteStartArray();
 
         int index = 0;
 
@@ -457,9 +215,9 @@ internal sealed class DocumentChecker
             index++;
         }
 
-        context.Writer.WriteEndArray();
+        _context.Writer.WriteEndArray();
 
-        ValueRuleChecker.CheckCounts(context, index, rules.Counts, SR.UnitItem, SR.UnitItems, path, place, PlaceToken.Value);
+        ValueRuleChecker.CheckCounts(_context, index, rules.Counts, SR.UnitItem, SR.UnitItems, path, place, PlaceToken.Value);
     }
 
     private void CheckMemberValue(
@@ -470,13 +228,11 @@ internal sealed class DocumentChecker
         int depth,
         int firstItem)
     {
-        var context = Context;
-
         // [Required] refuses null for a member that takes null otherwise.
         if (value.ValueKind == JsonValueKind.Null && member.Required is not null && member.IsNullable)
         {
-            context.Report(ValueRuleChecker.MissingRequired(member, path), place, PlaceToken.Value);
-            context.Writer.WriteNullValue();
+            _context.Report(ValueRuleChecker.MissingRequired(member, path), place, PlaceToken.Value);
+            _context.Writer.WriteNullValue();
             return;
         }
 
@@ -486,7 +242,78 @@ internal sealed class DocumentChecker
             return;
         }
 
-        AttributeRunner.CheckValue(this, value, place, member, path, depth, firstItem);
+        Anchor anchor = new(_context.Source, place, PlaceToken.Value);
+        int errorCount = _context.ErrorCount;
+        byte[] normalized;
+
+        using (var buffer = _context.Buffer())
+        {
+            CheckValue(value, place, member.Type, member.IsNullable, ValueRules.Of(member), path, depth, firstItem);
+            normalized = buffer.ToArray();
+        }
+
+        WriteValidated(normalized, errorCount, member, path, anchor);
+    }
+
+    // Merges the values of a section or a dictionary: the keys of each object value and the rests of the colon keys,
+    // in source order.
+    private void CheckMerged(
+        List<Entry> values,
+        TypeContract type,
+        ValueRules rules,
+        OptionsPath path,
+        int depth,
+        bool isRoot,
+        object? start = null)
+    {
+        List<Entry> entries = [];
+        Anchor? anchor = null;
+
+        foreach (var value in values)
+        {
+            _context.Source = value.Source;
+
+            if (value.IsColon)
+            {
+                anchor ??= new(value.Source, value.Place, PlaceToken.Key);
+
+                // The rest of a colon key is a key of the section, like a key of a spelled-out section.
+                entries.Add(value with { IsColon = false });
+                continue;
+            }
+
+            if (_context.ExpectKind(value.Value, JsonValueKind.Object, SR.KindObject, path, value.Place)
+                && !_context.IsTooDeep(depth, path, value.Place, PlaceToken.Value))
+            {
+                anchor ??= new(value.Source, value.Place, PlaceToken.Container);
+                AddEntries(entries, value.Value, path, value.Place, value.Source);
+            }
+        }
+
+        if (anchor is not { } at)
+        {
+            // Stops because every value had the wrong kind and there is nothing to write.
+            return;
+        }
+
+        if (values.Exists(static value => value.IsColon) && _context.IsTooDeep(depth, path, at.Place, at.Token))
+        {
+            return;
+        }
+
+        switch (type)
+        {
+            case ObjectContract section:
+            {
+                _sections.CheckSection(entries, section, path, at, depth + 1, isRoot, start);
+                break;
+            }
+            case DictionaryContract dictionary:
+            {
+                _dictionaries.CheckDictionary(entries, dictionary, rules, path, at, depth + 1);
+                break;
+            }
+        }
     }
 
     // Returns the values that make up the result of a place and checks each value that a later value of its own source
@@ -504,7 +331,6 @@ internal sealed class DocumentChecker
         int depth,
         out bool clears)
     {
-        var context = Context;
         bool merges = type is ObjectContract or DictionaryContract;
 
         // Keeps every value of a populated member, because System.Text.Json fills the same object or list with each
@@ -546,19 +372,30 @@ internal sealed class DocumentChecker
         var result = kept.GetRange(start, kept.Count - start);
         clears = populates && start > 0 && IsNull(kept[start - 1]);
         int firstSource = result[0].Source;
-        bool checksPresence = context.ChecksPresence;
-        context.ChecksPresence &= firstSource == result[^1].Source;
+        bool checksPresence = _context.ChecksPresence;
+        _context.ChecksPresence &= firstSource == result[^1].Source;
 
         // Checks the values that a null of a populated member clears too, because System.Text.Json converts them first.
-        foreach (var value in replaced.Concat(kept.Take(start)))
+        using (_context.Discard())
         {
-            if (value.Source >= firstSource)
+            foreach (var value in replaced)
             {
-                context.CheckDiscarded(() => CheckSingle(value, type, isNullable, rules, member, path, depth));
+                if (value.Source >= firstSource)
+                {
+                    CheckSingle(value, type, isNullable, rules, member, path, depth);
+                }
+            }
+
+            for (int i = 0; i < start; i++)
+            {
+                if (kept[i].Source >= firstSource)
+                {
+                    CheckSingle(kept[i], type, isNullable, rules, member, path, depth);
+                }
             }
         }
 
-        context.ChecksPresence = checksPresence;
+        _context.ChecksPresence = checksPresence;
         return result;
     }
 
@@ -572,7 +409,7 @@ internal sealed class DocumentChecker
         int depth,
         int firstItem = 0)
     {
-        Context.Source = value.Source;
+        _context.Source = value.Source;
 
         if (member is not null)
         {
@@ -584,48 +421,128 @@ internal sealed class DocumentChecker
         }
     }
 
-    private static List<Entry> EntriesOf(
+    // Checks 1 value of a place against its type and the rules of its member.
+    private void CheckValue(
         JsonElement value,
-        OptionsPath path,
         SourcePlace place,
-        int source)
+        TypeContract type,
+        bool isNullable,
+        ValueRules rules,
+        OptionsPath path,
+        int depth,
+        int firstItem = 0)
     {
-        List<Entry> entries = [];
-        int ordinal = 0;
+        _context.NotePlace(path, _context.Source, place, PlaceToken.Value);
 
-        foreach (var property in value.EnumerateObject())
+        if (value.ValueKind == JsonValueKind.Null)
         {
-            entries.Add(new(property.Name, property.Name, path.Append(property.Name), property.Value, place.Child(ordinal++), source));
+            if (!isNullable)
+            {
+                _context.Report(OptionsError.NullNotAllowed(path.ToString()), place, PlaceToken.Value);
+            }
+
+            _context.Writer.WriteNullValue();
+            return;
         }
 
-        return entries;
+        switch (type)
+        {
+            case ObjectContract or DictionaryContract:
+            {
+                CheckMerged([new("", "", path, value, place, _context.Source)], type, rules, path, depth, isRoot: false);
+                break;
+            }
+            case ListContract list:
+            {
+                if (_context.ExpectKind(value, JsonValueKind.Array, SR.KindArray, path, place)
+                    && !_context.IsTooDeep(depth, path, place, PlaceToken.Value))
+                {
+                    CheckList(value, list, rules, path, place, depth + 1, firstItem);
+                }
+
+                break;
+            }
+            case IntegerContract integer:
+            {
+                ScalarChecker.CheckInteger(_context, value, integer, rules, path, place);
+                break;
+            }
+            case FloatContract number:
+            {
+                ScalarChecker.CheckFloat(_context, value, number, rules, path, place);
+                break;
+            }
+            case DecimalContract:
+            {
+                ScalarChecker.CheckDecimal(_context, value, rules, path, place);
+                break;
+            }
+            case BoolContract:
+            {
+                ScalarChecker.CheckBoolean(_context, value, path, place);
+                break;
+            }
+            case StringContract:
+            {
+                ScalarChecker.CheckString(_context, value, rules, path, place);
+                break;
+            }
+            case ChoiceContract choice:
+            {
+                ScalarChecker.CheckChoice(_context, value, choice, path, place, depth);
+                break;
+            }
+            case AnyContract any:
+            {
+                if (SerializerValueChecker.ExpectAnyKind(_context, value, any.Kind, path, place)
+                    && SerializerValueChecker.CheckAny(_context, value, path, place, depth, !_context.AllowsDuplicateKeys))
+                {
+                    value.WriteTo(_context.Writer);
+                }
+
+                break;
+            }
+            case LeafContract leaf:
+            {
+                // A converter reads whatever the value has, so its keys and its depth are checked as untyped first.
+                int errorCount = _context.ErrorCount;
+
+                if (SerializerValueChecker.CheckAny(_context, value, path, place, depth, !_context.AllowsDuplicateKeys)
+                    && _context.ErrorCount == errorCount)
+                {
+                    SerializerValueChecker.CheckLeaf(_context, value, leaf, path, place);
+                    value.WriteTo(_context.Writer);
+                }
+
+                break;
+            }
+        }
     }
 
     private static bool IsNull(Entry value)
     {
         return !value.IsColon && value.Value.ValueKind == JsonValueKind.Null;
     }
-}
 
-/// <summary>
-///     The rules that apply to a value: the item rules of its member, and the count rules on the member's own value.
-/// </summary>
-internal readonly record struct ValueRules(
-    IReadOnlyList<ValueRule> Items,
-    IReadOnlyList<CountRule> Counts,
-    RequiredRule? Required)
-{
-    public static ValueRules None { get; } = new([], [], null);
-
-    public static ValueRules Of(MemberContract member)
+    // The other validation attributes run on the bound value, also on null, so the value of the member is checked into a
+    // buffer first. STJ binds it for each attribute when the check didn't find an error. Then it goes into the document.
+    private void WriteValidated(
+        byte[] normalized,
+        int errorCount,
+        MemberContract member,
+        OptionsPath path,
+        Anchor anchor)
     {
-        return new(member.ItemRules, member.CountRules, member.Required);
-    }
+        if (_context.ErrorCount == errorCount)
+        {
+            _context.Source = anchor.Source;
+            BoundValueChecker.CheckAttributes(_context, normalized, member, path, anchor);
+        }
 
-    // An item of a list or a dictionary keeps the item rules, while the counts and [Required] only apply to the
-    // member's own value.
-    public ValueRules ForItems()
-    {
-        return new(Items, [], null);
+        // Skips an empty output, which a value with errors can leave behind.
+        if (normalized.Length > 0)
+        {
+            _context.Writer.WriteRawValue(normalized, skipInputValidation: true);
+        }
     }
 }
