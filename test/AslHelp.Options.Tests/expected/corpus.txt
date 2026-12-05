@@ -283,6 +283,14 @@ Key_Enum_Alias | ok
 Key_Enum_OtherCase | ok
 Key_Enum_Unknown | UnknownChoice | levels.verbose | 1,12 | 'levels.verbose' must be one of trace, debug, information, debug-game, info, not "verbose".
 Key_Enum_NameAndAlias_TakesTheLast | ok
+Key_Int_SignAndZeros | ok
+Key_Enum_Number | ok
+Key_Flags_NamesJoinedByCommas | ok
+Key_Double | ok
+Key_Double_2Spellings_TakesTheLast | ok
+Key_Double_Bad | InvalidValue | ratios.x | 1,12 | 'ratios' has the key "x", which isn't a valid double.
+Key_Guid | ok
+Key_Guid_Bad | InvalidValue | ids.x | 1,9 | 'ids' has the key "x", which isn't a valid Guid.
 DictionaryOfLists_ItemError | InvalidNumber | map.a[2] | 1,18 | 'map.a[2]' has the text "x", which isn't a "0x" hex string.
 List_Empty | ok
 List_String | TypeMismatch | names | 1,10 | 'names' must be a list, not a string.

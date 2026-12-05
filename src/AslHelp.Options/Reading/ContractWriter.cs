@@ -192,7 +192,13 @@ internal static class ContractWriter
 
                 foreach (DictionaryEntry entry in (IDictionary)value)
                 {
-                    string key = KeyText(entry.Key, dictionary.Key);
+                    // Reports a key System.Text.Json can't write, such as an infinite double, as WriteSerialized reports
+                    // such a value.
+                    if (KeyText(entry.Key, dictionary.Key) is not { } key)
+                    {
+                        errors.Add(OptionsError.InvalidValue(path.ToString(), message: null));
+                        continue;
+                    }
 
                     if (TextChecks.HasUnpairedSurrogate(key))
                     {
@@ -380,8 +386,7 @@ internal static class ContractWriter
         {
             ulong named = 0;
 
-            foreach (var entry in names.Entries.Where(entry =>
-                !entry.IsAlias && entry.Bits != 0 && (entry.Bits & (entry.Bits - 1)) == 0 && (bits & entry.Bits) == entry.Bits))
+            foreach (var entry in SetFlags(names, bits))
             {
                 writer.WriteStringValue(entry.Name);
                 named |= entry.Bits;
@@ -396,14 +401,42 @@ internal static class ContractWriter
         writer.WriteEndArray();
     }
 
-    private static string KeyText(
+    // Returns the members of 1 flag each that are set in the bits.
+    private static IEnumerable<ChoiceName> SetFlags(
+        ChoiceNames names,
+        ulong bits)
+    {
+        return names.Entries.Where(entry =>
+            !entry.IsAlias && entry.Bits != 0 && (entry.Bits & (entry.Bits - 1)) == 0 && (bits & entry.Bits) == entry.Bits);
+    }
+
+    // Returns the member of an enum key or the members of its flags joined by commas. A key with a bit outside every
+    // member becomes its number, because System.Text.Json refuses a number after members in 1 key.
+    private static string ChoiceKeyText(
+        ChoiceNames names,
+        ulong bits)
+    {
+        if (names.FindName(bits) is { } name)
+        {
+            return name;
+        }
+
+        var flags = names.IsFlags ? SetFlags(names, bits).ToList() : [];
+
+        return flags.Count > 0 && flags.Aggregate(0UL, static (named, entry) => named | entry.Bits) == bits
+            ? string.Join(", ", flags.Select(static entry => entry.Name))
+            : names.IsSigned ? unchecked((long)bits).ToString(CultureInfo.InvariantCulture) : bits.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string? KeyText(
         object key,
         TypeContract keyType)
     {
         return keyType switch
         {
-            ChoiceContract choice => choice.Names.FindName(choice.Names.ToBits(key)) ?? key.ToString()!,
+            ChoiceContract choice => ChoiceKeyText(choice.Names, choice.Names.ToBits(key)),
             IntegerContract => Convert.ToString(key, CultureInfo.InvariantCulture)!,
+            SerializerKeyContract serializerKey => serializerKey.Write(key),
             _ => (string)key,
         };
     }

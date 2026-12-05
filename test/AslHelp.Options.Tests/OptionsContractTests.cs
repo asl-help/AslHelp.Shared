@@ -278,11 +278,11 @@ public class OptionsContractTests
         AssertThrows<HoldsPolymorphic>("HoldsPolymorphic.Animal: Animal is polymorphic");
     }
 
-    // A dictionary key has to be a string, an integer or a non-flags enum.
+    // A dictionary key has to be of a type System.Text.Json reads as a key.
     [Test]
     public void DictionaryKeyType_Throws()
     {
-        AssertThrows<HoldsGuidKeys>("HoldsGuidKeys.Map: a dictionary key has to be a string, an integer or a non-flags enum, not Guid.");
+        AssertThrows<HoldsObjectKeys>("HoldsObjectKeys.Map: System.Text.Json doesn't read dictionary keys of type object.");
     }
 
     // A loose number handling would take numbers in strings, which the grammar doesn't.
@@ -759,9 +759,9 @@ file sealed class HoldsPolymorphic
     public Animal? Animal { get; set; }
 }
 
-file sealed class HoldsGuidKeys
+file sealed class HoldsObjectKeys
 {
-    public Dictionary<Guid, int> Map { get; set; } = [];
+    public Dictionary<object, int> Map { get; set; } = [];
 }
 
 file sealed class LooseNumbers

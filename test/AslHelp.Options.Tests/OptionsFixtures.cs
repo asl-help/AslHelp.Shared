@@ -237,11 +237,17 @@ internal sealed class Keys
 
     public Dictionary<ulong, string> Big { get; set; } = [];
 
+    public Dictionary<Guid, string> Ids { get; set; } = [];
+
     public Dictionary<Mode, int> Levels { get; set; } = [];
 
     public Dictionary<string, List<int>> Map { get; set; } = [];
 
+    public Dictionary<double, string> Ratios { get; set; } = [];
+
     public Dictionary<string, string> Settings { get; set; } = [];
+
+    public Dictionary<Sinks, int> Targets { get; set; } = [];
 }
 
 internal sealed class Choices

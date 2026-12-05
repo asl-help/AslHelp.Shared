@@ -76,7 +76,7 @@
     <value>{0}: the constructor throws on a new instance. {1}</value>
   </data>
   <data name="ContractDictionaryKeyType" xml:space="preserve">
-    <value>{0}: a dictionary key has to be a string, an integer or a non-flags enum, not {1}.</value>
+    <value>{0}: System.Text.Json doesn't read dictionary keys of type {1}.</value>
   </data>
   <data name="ContractEnumWithoutMembers" xml:space="preserve">
     <value>{0}: an enum needs at least one member to be read as a choice.</value>
@@ -227,6 +227,9 @@
   </data>
   <data name="InvalidKey" xml:space="preserve">
     <value>{0} has the key "{1}", which must be a whole number or a "0x" hex string.</value>
+  </data>
+  <data name="InvalidKeyOfType" xml:space="preserve">
+    <value>{0} has the key "{1}", which isn't a valid {2}.</value>
   </data>
   <data name="InvalidLeaf" xml:space="preserve">
     <value>{0} must be {1}.</value>

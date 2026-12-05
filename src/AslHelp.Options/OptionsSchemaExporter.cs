@@ -28,13 +28,18 @@ namespace AslHelp.Options;
 ///         The schema takes a few documents the reader refuses, because JSON Schema can't state their rules: a key that
 ///         is set twice when the settings refuse repeated keys, a document that nests deeper than
 ///         <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/> levels, a hex string past the range of its type
-///         or its <see cref="System.ComponentModel.DataAnnotations.RangeAttribute"/>, an integer dictionary key past the
-///         range of its type, a pointer-sized integer past the range of a 32-bit process, a date, a URI or another value
-///         System.Text.Json reads itself that has the right form and still isn't valid, such as the time span
-///         <c>25:00:00</c>, a value a converter or another validation attribute refuses, a regular expression that
-///         JavaScript reads differently from .NET, a number that a validator compares with less precision than the
-///         reader does, and a key that ends in a line feed, which a validator on .NET regular expressions can match with
-///         the pattern of a key.
+///         or its <see cref="System.ComponentModel.DataAnnotations.RangeAttribute"/>, an integer dictionary key or the
+///         number of an enum key past the range of its type, a pointer-sized integer past the range of a 32-bit process,
+///         a date, a URI or another value System.Text.Json reads itself that has the right form and still isn't valid,
+///         such as the time span <c>25:00:00</c>, a value that fails in a converter or another validation attribute, a regular
+///         expression that JavaScript reads differently from .NET, a number that a validator compares with less precision
+///         than the reader does, a dictionary key that System.Text.Json fails to read when its type doesn't have a
+///         pattern, such as the key <c>x</c> of a <see cref="double"/> dictionary, and a key that ends in a line feed,
+///         which a validator on .NET regular expressions can match with the pattern of a key.
+///     </para>
+///     <para>
+///         A <see cref="float"/>, <see cref="double"/> or <see cref="decimal"/> dictionary key such as <c>1e400</c> can
+///         read on one framework and fail on another, because the runtime reads its text.
 ///     </para>
 ///     <para>
 ///         JSON Schema doesn't define an object that sets a key twice. The reader takes the last value of such a key. A
@@ -158,6 +163,10 @@ public static class OptionsSchemaExporter
 file sealed class SchemaBuilder(OptionsReaderSettings settings)
 {
     private const string DraftUri = "https://json-schema.org/draft/2020-12/schema";
+
+    // A number of an enum, with the white space around it that the reader trims.
+    private const string NumberText = WhiteSpace + "[+-]?[0-9]+" + WhiteSpace;
+
     private const string RootProperties = "#/properties/";
     private const string SchemaKey = "$schema";
 
@@ -326,16 +335,15 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
     // and a JSON number of the underlying type.
     private static JsonObject ChoiceSchema(ChoiceNames names)
     {
-        string namePattern = "(?:" + AnyCaseAlternation(names.MatchedNames) + ")" + WhiteSpace;
         JsonArray parts =
         [
             new JsonObject { ["enum"] = new JsonArray([.. names.Names.Select(static name => (JsonNode)name)]) },
-            new JsonObject { ["type"] = "string", ["pattern"] = "^" + WhiteSpace + namePattern + "(?:," + WhiteSpace + namePattern + ")*(?:," + WhiteSpace + ")?$" },
+            new JsonObject { ["type"] = "string", ["pattern"] = "^" + NamesText(names) + "$" },
         ];
 
         if (names.AllowsNumbers)
         {
-            parts.Add(new JsonObject { ["type"] = "string", ["pattern"] = "^" + WhiteSpace + "[+-]?[0-9]+" + WhiteSpace + "$" });
+            parts.Add(new JsonObject { ["type"] = "string", ["pattern"] = "^" + NumberText + "$" });
             parts.Add(new JsonObject { ["type"] = "integer", ["minimum"] = names.Minimum, ["maximum"] = names.Maximum });
         }
 
@@ -389,16 +397,13 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
         }
     }
 
-    // Returns the schema of an enum key. Its enum lists the names and aliases for an editor to complete. Its pattern takes
-    // them and the C# names in any ASCII letter case, as the reader takes them.
-    private static JsonObject NameSchema(ChoiceNames names)
+    // Returns the pattern of a list of enum members in 1 string, separated by commas, with white space around each member
+    // and an optional comma at the end.
+    private static string NamesText(ChoiceNames names)
     {
-        return new()
-        {
-            ["anyOf"] = new JsonArray(
-                new JsonObject { ["enum"] = new JsonArray([.. names.Names.Select(static name => (JsonNode)name)]) },
-                new JsonObject { ["type"] = "string", ["pattern"] = "^(?:" + AnyCaseAlternation(names.MatchedNames) + ")$" }),
-        };
+        string namePattern = "(?:" + AnyCaseAlternation(names.MatchedNames) + ")" + WhiteSpace;
+
+        return WhiteSpace + namePattern + "(?:," + WhiteSpace + namePattern + ")*(?:," + WhiteSpace + ")?";
     }
 
     private static string AnyCaseAlternation(IEnumerable<string> names)
@@ -433,9 +438,10 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
     {
         return key switch
         {
-            IntegerContract { IsSigned: true } => "(?:-?(?:0|[1-9][0-9]*)|-?0x[0-9a-fA-F]+)",
-            IntegerContract => "(?:-?(?:0|[1-9][0-9]*)|0x[0-9a-fA-F]+)",
-            ChoiceContract choice => "(?:" + AnyCaseAlternation(choice.Names.MatchedNames) + ")",
+            IntegerContract { IsSigned: true } => "(?:[+-]?[0-9]+|-?0x[0-9a-fA-F]+)",
+            IntegerContract => "(?:[0-9]+|0x[0-9a-fA-F]+)",
+            ChoiceContract { Names: var names } => "(?:" + NamesText(names) + (names.AllowsNumbers ? "|" + NumberText : "") + ")",
+            SerializerKeyContract { Form.Pattern: { } pattern } => "(?:" + pattern + ")",
             _ => StringKeyBody,
         };
     }
@@ -747,14 +753,20 @@ file sealed class SchemaBuilder(OptionsReaderSettings settings)
 
         switch (dictionary.Key)
         {
-            case IntegerContract integer:
+            case IntegerContract or SerializerKeyContract { Form.Pattern: not null }:
             {
-                schema["propertyNames"] = new JsonObject { ["pattern"] = "^" + KeyBody(integer) + "$" };
+                schema["propertyNames"] = new JsonObject { ["pattern"] = "^" + KeyBody(dictionary.Key) + "$" };
                 break;
             }
             case ChoiceContract choice:
             {
-                schema["propertyNames"] = NameSchema(choice.Names);
+                // Lists every name and alias for an editor to complete. The pattern takes every spelling the reader takes.
+                schema["propertyNames"] = new JsonObject
+                {
+                    ["anyOf"] = new JsonArray(
+                        new JsonObject { ["enum"] = new JsonArray([.. choice.Names.Names.Select(static name => (JsonNode)name)]) },
+                        new JsonObject { ["type"] = "string", ["pattern"] = "^" + KeyBody(choice) + "$" }),
+                };
                 break;
             }
         }

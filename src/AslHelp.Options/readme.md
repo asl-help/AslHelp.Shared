@@ -94,6 +94,7 @@ These are the rules a document follows:
 - An integer takes a whole JSON number or a `"0x"` hex string such as `"0x40"`.
 - An enum takes the kebab case name of a member, such as `debug-game` for `DebugGame`, its C# name or an alias, in any ASCII letter case. It also takes a number, such as `3` or `"3"`, and names joined by commas, such as `"console, file"`.
 - A `[Flags]` enum also takes a list of names, such as `["console", "file"]`.
+- A dictionary key can have any type System.Text.Json reads as a key, such as `int`, `Guid` or `double`. An integer key also takes a `"0x"` hex string. An enum key takes what an enum takes.
 
 The XML docs of `OptionsReader`, `OptionsSource` and the attributes have the rest of the rules. `Choice.TryParse` reads an enum from text that doesn't come from a document, and `HexNumber.TryParse` reads a whole number or a `"0x"` hex string.
 

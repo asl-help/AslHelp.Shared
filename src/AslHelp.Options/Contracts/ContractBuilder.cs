@@ -291,14 +291,11 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     {
         var keyType = typeInfo.KeyType!;
 
-        // Reads a number or string key with the reader of keys even under a converter of the settings, because
+        // Reads an integer or string key with the reader of keys even under a converter of the settings, because
         // System.Text.Json reads a key with its own converter when a custom one doesn't override ReadAsPropertyName.
-        var key = CreateScalar(keyType) ?? Build(keyType, label);
-
-        if (key is not (StringContract or IntegerContract or ChoiceContract { Names.IsFlags: false }))
-        {
-            throw Refuse(SR.FormatContractDictionaryKeyType(label, TypeNames.Display(keyType)));
-        }
+        var key = CreateScalar(keyType) is (StringContract or IntegerContract) and var scalar ? scalar
+            : keyType.IsEnum && !IsConverted(keyType) ? Build(keyType, label)
+            : CreateSerializerKey(keyType, label);
 
         DictionaryContract contract = new(type, key);
         _contracts[type] = contract;
@@ -310,6 +307,41 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         contract.Complete(Build(underlying ?? valueType, label), valueIsNullable: underlying is not null || !valueType.IsValueType);
 
         return contract;
+    }
+
+    // Probes the key type with an empty key, because System.Text.Json only throws a NotSupportedException for a key type
+    // it doesn't read once it reads a key. The empty key fails to read for most types. That failure still means the type
+    // is supported, also when a converter throws an exception other than a JsonException for it, because
+    // System.Text.Json only calls the converter for a key of the document.
+    private SerializerKeyContract CreateSerializerKey(
+        Type keyType,
+        string label)
+    {
+        var dictionaryType = typeof(Dictionary<,>).MakeGenericType(keyType, typeof(int));
+        var dictionaryTypeInfo = GetTypeInfo(dictionaryType, label);
+
+        try
+        {
+            _ = JsonSerializer.Deserialize("""{"":0}""", dictionaryTypeInfo);
+        }
+        catch (NotSupportedException exception)
+        {
+            throw Refuse(SR.FormatContractDictionaryKeyType(label, TypeNames.Display(keyType)), exception);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+        }
+
+        // Writes a key without the DictionaryKeyPolicy, because System.Text.Json reads a key without it. A converter of
+        // an enum applies the policy to the keys it writes.
+        var writeTypeInfo = settings.BindOptions.DictionaryKeyPolicy is null
+            ? dictionaryTypeInfo
+            : GetTypeInfo(dictionaryType, label, new JsonSerializerOptions(settings.BindOptions) { DictionaryKeyPolicy = null });
+
+        // Leaves a key under a converter to the converter, which reads its own form, as Build does for a value.
+        var form = !IsConverted(keyType) && _leafForms.TryGetValue(keyType, out var leafForm) ? leafForm : null;
+
+        return new(keyType, dictionaryTypeInfo, writeTypeInfo, form);
     }
 
     private ObjectContract CreateObject(

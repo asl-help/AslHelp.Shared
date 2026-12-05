@@ -61,7 +61,8 @@ public sealed class OptionsReaderSettings
     ///         System.Text.Json populates takes the keys or the items of every value instead. When it's off, the key is an
     ///         <see cref="Errors.OptionsErrorKind.DuplicateKey"/> error, unless the type drops unknown keys and the key is
     ///         one of them. Dictionary keys count as the same key after their conversion, such as <c>"1"</c> and
-    ///         <c>"0x1"</c>. An untyped value such as a <see cref="JsonElement"/> keeps a repeated key as written.
+    ///         <c>"0x1"</c> of an integer key or <c>"1"</c> and <c>"1.0"</c> of a <see cref="double"/> key. An untyped
+    ///         value such as a <see cref="JsonElement"/> keeps a repeated key as written.
     ///     </para>
     ///     <para>
     ///         Keys of members match in any letter case when <see cref="JsonSerializerOptions.PropertyNameCaseInsensitive"/>

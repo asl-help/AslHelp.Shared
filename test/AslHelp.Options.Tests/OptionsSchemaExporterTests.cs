@@ -286,7 +286,8 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // The keys of an integer dictionary are decimal or hex text, and those of an enum dictionary are its names.
+    // The keys of an integer dictionary are decimal or hex text, with a sign for a signed type. An enum dictionary lists
+    // every name of its enum.
     [Test]
     public void PropertyNames_ForIntAndChoiceKeys()
     {
@@ -294,8 +295,8 @@ public class OptionsSchemaExporterTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(Text(properties["ports"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:-?(?:0|[1-9][0-9]*)|-?0x[0-9a-fA-F]+)$"}"""));
-            Assert.That(Text(properties["big"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:-?(?:0|[1-9][0-9]*)|0x[0-9a-fA-F]+)$"}"""));
+            Assert.That(Text(properties["ports"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[+-]?[0-9]+|-?0x[0-9a-fA-F]+)$"}"""));
+            Assert.That(Text(properties["big"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[0-9]+|0x[0-9a-fA-F]+)$"}"""));
             Assert.That(
                 Text(properties["levels"]!["propertyNames"]!["anyOf"]![0]),
                 Is.EqualTo("""{"enum":["trace","debug","information","debug-game","info"]}"""));
@@ -455,7 +456,7 @@ public class OptionsSchemaExporterTests
     {
         var patterns = OptionsSchemaExporter.Export<Keys>("x")["patternProperties"]!.AsObject().Select(static pair => pair.Key);
 
-        Assert.That(patterns, Does.Contain("^settings:[\\s\\S]+$").And.Contain("^ports:(?:-?(?:0|[1-9][0-9]*)|-?0x[0-9a-fA-F]+)$"));
+        Assert.That(patterns, Does.Contain("^settings:[\\s\\S]+$").And.Contain("^ports:(?:[+-]?[0-9]+|-?0x[0-9a-fA-F]+)$"));
     }
 
     // The rules of a section hold for the colon keys into it, once a key starts with its name.

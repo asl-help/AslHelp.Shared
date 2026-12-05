@@ -42,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Changed `[ChoiceAlias(member, alias)]` to work on an enum member, where the alias stands for the given member.
 - Changed `[ChoiceAlias(member, alias)]` to take any value of the enum, such as a combination of flags.
 - Changed `[RequiredWhen]` and its schema to match an enum sibling in every spelling the reader takes, such as a number or names joined by commas.
+- Changed the reader and the schema to take a dictionary key of every type System.Text.Json reads as a key, such as `double`, `Guid`, `DateTime` or a flags enum.
+- Changed the reader and the schema to take an integer key with leading zeros, such as `"007"`. A key of a signed type also takes a plus sign.
+- Changed the reader and the schema to take every spelling of an enum for an enum key, such as `"3"` or `"console, file"`.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.

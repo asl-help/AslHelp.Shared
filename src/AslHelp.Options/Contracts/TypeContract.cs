@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 
@@ -301,7 +303,8 @@ internal sealed class ListContract(Type type) : CollectionContract(type)
 /// </summary>
 /// <param name="type">The dictionary type.</param>
 /// <param name="key">
-///     The contract of the key: a <see cref="StringContract"/>, an <see cref="IntegerContract"/> or a <see cref="ChoiceContract"/>.
+///     The contract of the key, which is a <see cref="StringContract"/>, an <see cref="IntegerContract"/>, a
+///     <see cref="ChoiceContract"/> or a <see cref="SerializerKeyContract"/>.
 /// </param>
 internal sealed class DictionaryContract(
     Type type,
@@ -423,7 +426,7 @@ internal sealed class ChoiceContract(
 }
 
 /// <summary>
-///     An untyped value: <see cref="object"/>, <see cref="System.Text.Json.JsonElement"/> or a <see cref="System.Text.Json.Nodes.JsonNode"/>.
+///     An untyped value: <see cref="object"/>, <see cref="JsonElement"/> or a <see cref="System.Text.Json.Nodes.JsonNode"/>.
 /// </summary>
 /// <param name="type">The type of the value.</param>
 /// <param name="kind">
@@ -480,6 +483,77 @@ internal sealed class LeafContract(
     public bool HasAuthorConverter => Form is null;
 
     public JsonTypeInfo ValueTypeInfo { get; } = valueTypeInfo;
+}
+
+/// <summary>
+///     A dictionary key of a type that System.Text.Json reads itself, such as a <see cref="double"/> or a <see cref="Guid"/>.
+/// </summary>
+/// <param name="type">The type of the key.</param>
+/// <param name="dictionaryTypeInfo">
+///     The metadata of a <see cref="Dictionary{TKey, TValue}"/> with keys of the type and <see cref="int"/> values, which
+///     reads a key as System.Text.Json does.
+/// </param>
+/// <param name="writeTypeInfo">
+///     The metadata of the same dictionary under options without a
+///     <see cref="JsonSerializerOptions.DictionaryKeyPolicy"/>, which writes a key that reads back as the same key.
+/// </param>
+/// <param name="form">What the key has to look like, or <see langword="null"/> when only System.Text.Json checks it.</param>
+internal sealed class SerializerKeyContract(
+    Type type,
+    JsonTypeInfo dictionaryTypeInfo,
+    JsonTypeInfo writeTypeInfo,
+    LeafForm? form) : TypeContract(type)
+{
+    public LeafForm? Form { get; } = form;
+
+    /// <summary>
+    ///     Reads a key as System.Text.Json reads it into a dictionary, after the pattern of the form.
+    /// </summary>
+    /// <returns>
+    ///     The key, or <see langword="null"/> when the text doesn't read as a key of the type.
+    /// </returns>
+    public object? Read(string text)
+    {
+        if (Form is { Regex: { } regex } && !regex.IsMatch(text))
+        {
+            return null;
+        }
+
+        // Reads the key through a dictionary of 1 entry, because JsonConverter<T>.ReadAsPropertyName needs the key type
+        // at compile time. Reflection can't call it either, because it takes a Utf8JsonReader by reference.
+        try
+        {
+            var dictionary = (IDictionary)JsonSerializer.Deserialize("{" + JsonSerializer.Serialize(text) + ":0}", dictionaryTypeInfo)!;
+            return dictionary.Keys.Cast<object>().Single();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Returns the text System.Text.Json writes for a key.
+    /// </summary>
+    /// <returns>
+    ///     The text, or <see langword="null"/> when System.Text.Json can't write the key, such as
+    ///     <see cref="double.PositiveInfinity"/>.
+    /// </returns>
+    public string? Write(object key)
+    {
+        var dictionary = (IDictionary)Activator.CreateInstance(writeTypeInfo.Type)!;
+        dictionary.Add(key, 0);
+
+        try
+        {
+            using var document = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(dictionary, writeTypeInfo));
+            return document.RootElement.EnumerateObject().Single().Name;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>

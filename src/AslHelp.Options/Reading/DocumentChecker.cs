@@ -69,7 +69,8 @@ internal readonly record struct Anchor(
 ///     <para>
 ///         The pass decides everything, so System.Text.Json gets a document without choices left: integers as plain
 ///         numbers, enums as their underlying numbers, colon keys spelled out as sections and dictionary keys in
-///         their canonical form. An error only ends the check of its own value, and the pass continues with the rest.
+///         their canonical form. A dictionary key of a type that System.Text.Json reads itself stays as the source
+///         spells it. An error only ends the check of its own value. The pass continues with the rest.
 ///     </para>
 ///     <para>
 ///         What the pass writes only matters when it found no error, so the writer skips its own validation.
@@ -941,8 +942,8 @@ internal sealed class DocumentChecker
     }
 
     // Merges the entries of every source by key. An entry that a later source sets again replaces the earlier one. A key
-    // that 1 source sets twice is a duplicate when the settings refuse repeated keys. The
-    // keys compare after their conversion, as System.Text.Json compares the keys it adds to a dictionary.
+    // that 1 source sets twice is a duplicate when AllowDuplicateProperties is off. The keys compare after their
+    // conversion with Equals, as System.Text.Json compares the keys it adds to a dictionary.
     private void CheckDictionary(
         List<Entry> entries,
         DictionaryContract dictionary,
@@ -951,8 +952,8 @@ internal sealed class DocumentChecker
         Anchor anchor,
         int depth)
     {
-        Dictionary<string, List<Entry>> slots = [with(StringComparer.Ordinal)];
-        List<string> keys = [];
+        Dictionary<object, List<Entry>> slots = [];
+        List<object> keys = [];
 
         foreach (var entry in entries)
         {
@@ -981,11 +982,13 @@ internal sealed class DocumentChecker
 
         _writer.WriteStartObject();
 
-        foreach (string key in keys)
+        foreach (object key in keys)
         {
             var slot = slots[key];
 
-            _writer.WritePropertyName(key);
+            // Writes a key of another type as the source spells it, because System.Text.Json reads that text back as
+            // the same key.
+            _writer.WritePropertyName(dictionary.Key is SerializerKeyContract ? slot[0].Key : (string)key);
             CheckSlot(slot, dictionary.Value, dictionary.ValueIsNullable, rules.ForItems(), member: null, path.Append(slot[0].Key), depth);
         }
 
@@ -994,8 +997,10 @@ internal sealed class DocumentChecker
         _source = anchor.Source;
         CheckCounts(keys.Count, rules.Counts, SR.UnitEntry, SR.UnitEntries, path, anchor.Place, anchor.Token);
     }
-    // Returns the key in the form STJ reads back: an integer as decimal text and an enum as its underlying number.
-    private string? NormalizeKey(
+
+    // Returns the key as the dictionary compares it: an integer as decimal text, an enum as the text of its underlying
+    // number and a key of another type as the value System.Text.Json reads from it.
+    private object? NormalizeKey(
         Entry entry,
         TypeContract keyType,
         OptionsPath dictionaryPath,
@@ -1007,7 +1012,7 @@ internal sealed class DocumentChecker
             {
                 var status = entry.Key.StartsWith("0x", StringComparison.Ordinal) || entry.Key.StartsWith("-0x", StringComparison.Ordinal)
                     ? WholeNumber.TryReadHex(entry.Key.AsSpan(), out var number)
-                    : ReadDecimalKey(entry.Key, out number);
+                    : ReadDecimalKey(entry.Key, integer.IsSigned, out number);
 
                 if (status is WholeNumberStatus.Invalid or WholeNumberStatus.NotWhole
                     || (number.IsNegative && !integer.IsSigned && entry.Key.Contains('x', StringComparison.Ordinal)))
@@ -1026,7 +1031,7 @@ internal sealed class DocumentChecker
             }
             case ChoiceContract choice:
             {
-                if (choice.Names.TryGetBits(entry.Key, out ulong bits))
+                if (choice.Names.TryParse(entry.Key, out ulong bits))
                 {
                     return choice.Names.IsSigned
                         ? unchecked((long)bits).ToString(CultureInfo.InvariantCulture)
@@ -1036,6 +1041,18 @@ internal sealed class DocumentChecker
                 Report(OptionsError.UnknownChoice(entryPath.ToString(), choice.Names.DisplayList, entry.Key), entry.Place, PlaceToken.Key);
                 return null;
             }
+            case SerializerKeyContract serializerKey:
+            {
+                if (serializerKey.Read(entry.Key) is { } key)
+                {
+                    return key;
+                }
+
+                string keyTypeName = TypeNames.Display(serializerKey.Type);
+                var error = OptionsError.InvalidKeyOfType(entryPath.ToString(), dictionaryPath.ToString(), entry.Key, keyTypeName);
+                Report(error, entry.Place, PlaceToken.Key);
+                return null;
+            }
             default:
             {
                 return entry.Key;
@@ -1043,17 +1060,26 @@ internal sealed class DocumentChecker
         }
     }
 
-    // A decimal key is plain digits with an optional minus, the way a whole number is written without an exponent.
+    // A decimal key is digits, also with leading zeros, as System.Text.Json reads an integer key. A key of a signed type
+    // can start with a plus or a minus, which System.Text.Json refuses for an unsigned type. The digits go to
+    // TryReadNumber without the zeros, because a JSON number can't start with them.
     private static WholeNumberStatus ReadDecimalKey(
         string key,
+        bool isSigned,
         out WholeNumber number)
     {
         number = default;
-        var digits = key.StartsWith('-', StringComparison.Ordinal) ? key[1..] : key;
+        bool isNegative = isSigned && key.StartsWith('-', StringComparison.Ordinal);
+        var digits = isNegative || (isSigned && key.StartsWith('+', StringComparison.Ordinal)) ? key[1..] : key;
 
-        return digits.Length > 0 && digits.All(static c => c is >= '0' and <= '9')
-            ? WholeNumber.TryReadNumber(key.AsSpan(), out number)
-            : WholeNumberStatus.Invalid;
+        if (digits.Length == 0 || !digits.All(static c => c is >= '0' and <= '9'))
+        {
+            return WholeNumberStatus.Invalid;
+        }
+
+        string significant = digits.TrimStart('0') is { Length: > 0 } trimmed ? trimmed : "0";
+
+        return WholeNumber.TryReadNumber((isNegative ? "-" + significant : significant).AsSpan(), out number);
     }
 
     private void CheckInteger(

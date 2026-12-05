@@ -238,6 +238,14 @@ public sealed record OptionsError : ResultError
     }
 
     /// <summary>
+    ///     A key of a dictionary whose key type System.Text.Json reads doesn't read as that type.
+    /// </summary>
+    internal static OptionsError InvalidKeyOfType(string path, string dictionaryPath, string key, string keyTypeName)
+    {
+        return new(OptionsErrorKind.InvalidValue, path, SR.FormatInvalidKeyOfType(Subject(dictionaryPath), Cut(key), keyTypeName));
+    }
+
+    /// <summary>
     ///     A number is outside its bounds.
     /// </summary>
     internal static OptionsError OutOfRange(string path, string bounds, string number)
