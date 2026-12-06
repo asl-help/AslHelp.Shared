@@ -81,12 +81,12 @@ public class OptionsSchemaExporterTests
     }
 
     // An integer is a whole number in the range of its type, or a "0x" hex string, with a minus only for a signed type.
-    [TestCase("i8", -128L, 127UL, "^-?0x[0-9a-fA-F]+$")]
-    [TestCase("u8", 0L, 255UL, "^0x[0-9a-fA-F]+$")]
-    [TestCase("i32", int.MinValue, (ulong)int.MaxValue, "^-?0x[0-9a-fA-F]+$")]
-    [TestCase("u64", 0L, ulong.MaxValue, "^0x[0-9a-fA-F]+$")]
-    [TestCase("native", long.MinValue, (ulong)long.MaxValue, "^-?0x[0-9a-fA-F]+$")]
-    [TestCase("nativeUnsigned", 0L, ulong.MaxValue, "^0x[0-9a-fA-F]+$")]
+    [TestCase("i8", -128L, 127UL, "^-?0[xX][0-9a-fA-F]+$")]
+    [TestCase("u8", 0L, 255UL, "^0[xX][0-9a-fA-F]+$")]
+    [TestCase("i32", int.MinValue, (ulong)int.MaxValue, "^-?0[xX][0-9a-fA-F]+$")]
+    [TestCase("u64", 0L, ulong.MaxValue, "^0[xX][0-9a-fA-F]+$")]
+    [TestCase("native", long.MinValue, (ulong)long.MaxValue, "^-?0[xX][0-9a-fA-F]+$")]
+    [TestCase("nativeUnsigned", 0L, ulong.MaxValue, "^0[xX][0-9a-fA-F]+$")]
     public void Integer_NumberOrHexWithBounds(string key, long minimum, ulong maximum, string pattern)
     {
         var branches = OptionsSchemaExporter.Export<Scalars>("x")["properties"]![key]!["anyOf"]!;
@@ -137,22 +137,15 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // An enum takes its names, then its aliases, and every ASCII letter case of them through the pattern.
+    // An enum completes its names, then its aliases. It takes any string and a number of its underlying type.
     [Test]
-    public void Choice_NamesAndAnyCasePattern()
+    public void Choice_NamesThenAnyStringOrNumber()
     {
         Assert.That(
-            Text(OptionsSchemaExporter.Export<Choices>("x")["properties"]!["level"]),
-            Is.EqualTo("""{"anyOf":[{"enum":["trace","debug","information","debug-game","info"]},{"type":"string","pattern":"^(?:[tT][rR][aA][cC][eE]|[dD][eE][bB][uU][gG]|[iI][nN][fF][oO][rR][mM][aA][tT][iI][oO][nN]|[dD][eE][bB][uU][gG]-[gG][aA][mM][eE]|[iI][nN][fF][oO])$"}],"default":"trace"}"""));
-    }
-
-    // A character other than an ASCII letter matches exactly, with the characters a pattern reads escaped.
-    [Test]
-    public void Choice_PatternEscapesNonLetters()
-    {
-        string pattern = (string)OptionsSchemaExporter.Export<Choices>("x")["properties"]!["server"]!["anyOf"]![1]!["pattern"]!;
-
-        Assert.That(pattern, Is.EqualTo("^(?:[hH][tT][tT][pP]-[sS][eE][rR][vV][eE][rR]|[pP][lL][aA][iI][nN]\\.[oO][nN][eE])$"));
+            Text(OptionsSchemaExporter.Export<Choices>("x")["properties"]!["level"]!["anyOf"]),
+            Is.EqualTo(
+                """[{"enum":["trace","debug","information","debug-game","info"]},{"type":"string"},"""
+                + """{"type":"integer","minimum":-2147483648,"maximum":2147483647}]"""));
     }
 
     // A nullable enum takes null as another branch.
@@ -164,16 +157,17 @@ public class OptionsSchemaExporterTests
         Assert.That(Text(branches.Last()), Is.EqualTo("""{"type":"null"}"""));
     }
 
-    // A flags enum is a list of names.
+    // A flags enum is a list of names, or 1 value as a plain enum takes it.
     [Test]
     public void Flags_ArrayOfNames()
     {
-        var sinks = OptionsSchemaExporter.Export<Choices>("x")["properties"]!["sinks"]!;
+        var sinks = OptionsSchemaExporter.Export<Choices>("x")["properties"]!["sinks"]!["anyOf"]!;
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That((string?)sinks["type"], Is.EqualTo("array"));
-            Assert.That(Text(sinks["items"]!["anyOf"]![0]), Is.EqualTo("""{"enum":["none","console","file","both","pipe"]}"""));
+            Assert.That((string?)sinks[0]!["type"], Is.EqualTo("array"));
+            Assert.That(Text(sinks[0]!["items"]!["anyOf"]![0]), Is.EqualTo("""{"enum":["none","console","file","both","pipe"]}"""));
+            Assert.That(Text(sinks[1]!["anyOf"]![0]), Is.EqualTo("""{"enum":["none","console","file","both","pipe"]}"""));
         }
     }
 
@@ -204,13 +198,18 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // [RequiredWhen] is an if and a then, and the if matches the decider's values in any letter case.
+    // [RequiredWhen] is an if and a then. The if lists the names, aliases and number of the decider's value.
     [Test]
     public void RequiredWhen_IfThen()
     {
-        Assert.That(
-            Text(OptionsSchemaExporter.Export<Widget>("x")["$defs"]!["Output"]!["allOf"]),
-            Is.EqualTo("""[{"if":{"properties":{"kind":{"type":"string","pattern":"^(?:[fF][iI][lL][eE])$"}},"required":["kind"]},"then":{"required":["path"],"properties":{"path":{"not":{"type":"null"}}}}}]"""));
+        var rule = OptionsSchemaExporter.Export<Widget>("x")["$defs"]!["Output"]!["allOf"]![0]!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Text(rule["if"]!["required"]), Is.EqualTo("""["kind"]"""));
+            Assert.That(Text(rule["if"]!["properties"]!["kind"]), Is.EqualTo("""{"enum":["file",1]}"""));
+            Assert.That(Text(rule["then"]), Is.EqualTo("""{"required":["path"],"properties":{"path":{"not":{"type":"null"}}}}"""));
+        }
     }
 
     // A decider whose default is one of the values makes the member required when the document leaves it out.
@@ -271,7 +270,8 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // The keys of an integer dictionary are decimal or hex text, and those of an enum dictionary are its names.
+    // The keys of an integer dictionary are decimal or hex text, with a sign for a signed type. An enum dictionary lists
+    // every name of its enum and takes any key.
     [Test]
     public void PropertyNames_ForIntAndChoiceKeys()
     {
@@ -279,11 +279,11 @@ public class OptionsSchemaExporterTests
 
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(Text(properties["ports"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:-?(?:0|[1-9][0-9]*)|-?0x[0-9a-fA-F]+)$"}"""));
-            Assert.That(Text(properties["big"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:-?(?:0|[1-9][0-9]*)|0x[0-9a-fA-F]+)$"}"""));
+            Assert.That(Text(properties["ports"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"}"""));
+            Assert.That(Text(properties["big"]!["propertyNames"]), Is.EqualTo("""{"pattern":"^(?:[0-9]+|0[xX][0-9a-fA-F]+)$"}"""));
             Assert.That(
-                Text(properties["levels"]!["propertyNames"]!["anyOf"]![0]),
-                Is.EqualTo("""{"enum":["trace","debug","information","debug-game","info"]}"""));
+                Text(properties["levels"]!["propertyNames"]),
+                Is.EqualTo("""{"anyOf":[{"enum":["trace","debug","information","debug-game","info"]},{"type":"string"}]}"""));
             Assert.That(properties["settings"]!.AsObject().ContainsKey("propertyNames"), Is.False);
         }
     }
@@ -385,7 +385,7 @@ public class OptionsSchemaExporterTests
             Is.EqualTo(["Section", "Section2"]));
     }
 
-    // A list or dictionary that contains itself gets an entry of its own, as a recursive section does.
+    // A list or dictionary that contains itself gets an entry of its own whose items take null.
     [Test]
     public void RecursiveCollection_UsesDefs()
     {
@@ -394,8 +394,12 @@ public class OptionsSchemaExporterTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(Text(schema["properties"]!["items"]), Is.EqualTo("""{"anyOf":[{"$ref":"#/$defs/SelfItems"},{"type":"null"}]}"""));
-            Assert.That(Text(schema["$defs"]!["SelfItems"]), Is.EqualTo("""{"type":"array","items":{"$ref":"#/$defs/SelfItems"}}"""));
-            Assert.That(Text(schema["$defs"]!["SelfNodes"]), Is.EqualTo("""{"type":"object","additionalProperties":{"$ref":"#/$defs/SelfNodes"}}"""));
+            Assert.That(
+                Text(schema["$defs"]!["SelfItems"]),
+                Is.EqualTo("""{"type":"array","items":{"anyOf":[{"$ref":"#/$defs/SelfItems"},{"type":"null"}]}}"""));
+            Assert.That(
+                Text(schema["$defs"]!["SelfNodes"]),
+                Is.EqualTo("""{"type":"object","additionalProperties":{"anyOf":[{"$ref":"#/$defs/SelfNodes"},{"type":"null"}]}}"""));
         }
     }
 
@@ -430,13 +434,15 @@ public class OptionsSchemaExporterTests
         Assert.That(keys, Is.EqualTo(["$schema", "level", "size", "output", "versions", "named", "any", "output:kind", "output:path"]));
     }
 
-    // The rest of a colon key into a dictionary is the key of the dictionary.
+    // The rest of a colon key into a dictionary is the key of the dictionary. An enum key takes any text, as a string key does.
     [Test]
     public void ColonKeys_DictionaryPattern()
     {
         var patterns = OptionsSchemaExporter.Export<Keys>("x")["patternProperties"]!.AsObject().Select(static pair => pair.Key);
 
-        Assert.That(patterns, Does.Contain("^settings:[\\s\\S]+$").And.Contain("^ports:(?:-?(?:0|[1-9][0-9]*)|-?0x[0-9a-fA-F]+)$"));
+        Assert.That(
+            patterns,
+            Does.Contain("^settings:[\\s\\S]+$").And.Contain("^levels:[\\s\\S]+$").And.Contain("^ports:(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"));
     }
 
     // The rules of a section hold for the colon keys into it, once a key starts with its name.

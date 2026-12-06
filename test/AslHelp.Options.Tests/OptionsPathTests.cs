@@ -1,3 +1,4 @@
+using AslHelp.Options.Json;
 using AslHelp.Options.Reading;
 using NUnit.Framework;
 
@@ -92,7 +93,7 @@ public class OptionsPathTests
     [TestCase("$.ports['80']", "ports[\"80\"]")]
     public void Translate_StjPath_IsTheOwnGrammar(string stjPath, string path)
     {
-        Assert.That(StjPath.Translate(stjPath), Is.EqualTo(path));
+        Assert.That(StjErrors.TranslatePath(stjPath).ToString(), Is.EqualTo(path));
     }
 
     // .NET escapes a quote inside a quoted key while .NET Framework doesn't, and both translate the same.
@@ -100,7 +101,7 @@ public class OptionsPathTests
     [TestCase("$['a'b.c']")]
     public void Translate_StjPath_QuoteInAKey_IsReadOnBothFrameworks(string stjPath)
     {
-        Assert.That(StjPath.Translate(stjPath), Is.EqualTo("[\"a'b.c\"]"));
+        Assert.That(StjErrors.TranslatePath(stjPath).ToString(), Is.EqualTo("[\"a'b.c\"]"));
     }
 
     // A path that doesn't parse becomes the document.
@@ -112,6 +113,6 @@ public class OptionsPathTests
     [TestCase("$['open")]
     public void Translate_StjPath_Unreadable_IsTheDocument(string? stjPath)
     {
-        Assert.That(StjPath.Translate(stjPath), Is.Empty);
+        Assert.That(StjErrors.TranslatePath(stjPath), Is.SameAs(OptionsPath.Document));
     }
 }

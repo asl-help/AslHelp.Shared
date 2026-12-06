@@ -20,7 +20,12 @@
     </MeziantouPolyfill_IncludedPolyfills>
   </PropertyGroup>
 
+  <!-- Runs the analyzer on the fixtures, as the compiler of a project that references the package runs it. -->
   <ItemGroup>
+    <ProjectReference Include="$(SrcPath)/AslHelp.Options.Analyzers/AslHelp.Options.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      SetTargetFramework="TargetFramework=netstandard2.0" />
     <ProjectReference Include="$(SrcPath)/AslHelp.Options/AslHelp.Options.csproj" />
   </ItemGroup>
 

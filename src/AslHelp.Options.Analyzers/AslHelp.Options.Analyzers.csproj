@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Targets netstandard2.0, because Visual Studio runs the compiler on .NET Framework and dotnet build runs it on .NET.
+       The net11.0 build only exists for the nullable checks against the annotated BCL, as in the System.Text.Json source
+       generator of dotnet/runtime. AslHelp.Options packs the netstandard2.0 build. -->
+  <PropertyGroup>
+    <TargetFrameworks>netstandard2.0;net11.0</TargetFrameworks>
+  </PropertyGroup>
+
+  <!-- Turns off transitive pinning, because a central pin such as System.Memory would raise a dependency above the version
+       that the compiler of AnalyzerCompilerVersion loads. dotnet/roslyn does the same for its analyzers. -->
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsRoslynComponent>true</IsRoslynComponent>
+  </PropertyGroup>
+
+  <!-- Turns off RS1041 for the net11.0 build, because that build doesn't ship. -->
+  <PropertyGroup Condition="'$(TargetFramework)' != 'netstandard2.0'">
+    <NoWarn>$(NoWarn);RS1041</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <MeziantouPolyfill_IncludedPolyfills>
+      M:System.ArgumentNullException.ThrowIfNull(System.Object,System.String);
+      M:System.String.Contains(System.Char,System.StringComparison);
+      M:System.String.IndexOf(System.Char,System.Int32,System.StringComparison);
+      M:System.String.IndexOf(System.Char,System.StringComparison);
+      T:System.Diagnostics.CodeAnalysis.DoesNotReturnAttribute;
+      T:System.Diagnostics.CodeAnalysis.NotNullAttribute;
+      T:System.Diagnostics.CodeAnalysis.NotNullWhenAttribute;
+      T:System.Index;
+      T:System.Range;
+      T:System.Runtime.CompilerServices.CallerArgumentExpressionAttribute;
+      T:System.Runtime.CompilerServices.IsExternalInit;
+    </MeziantouPolyfill_IncludedPolyfills>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <!-- Links the pattern dialect, the letter case folding, the exact number comparison and the range bounds of the
+       reader. The analyzer then checks a declaration the way the reader does. -->
+  <ItemGroup>
+    <Compile Include="$(SrcPath)/AslHelp.Options/Contracts/AsciiCaseComparer.cs" Link="Linked/AsciiCaseComparer.cs" />
+    <Compile Include="$(SrcPath)/AslHelp.Options/Contracts/JavaScriptPattern.cs" Link="Linked/JavaScriptPattern.cs" />
+    <Compile Include="$(SrcPath)/AslHelp.Options/Numbers/ExactNumber.cs" Link="Linked/ExactNumber.cs" />
+    <Compile Include="$(SrcPath)/AslHelp.Options/Numbers/RangeBound.cs" Link="Linked/RangeBound.cs" />
+  </ItemGroup>
+
+</Project>

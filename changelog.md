@@ -16,6 +16,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - Added a `message` parameter to `ExceptionError.FromException`.
 - Added `OptionsReaderSettings`. It copies a `JsonSerializerOptions`, so a read and its schema use your converters, `PropertyNamingPolicy` and resolver. Its `RegexMatchTimeout` applies to a `[RegularExpression]` whose `MatchTimeoutInMilliseconds` is 0.
 - Added overloads of `OptionsReader.Read` and `OptionsSchemaExporter.Export` that take an `OptionsReaderSettings`.
+- Added `OptionsReaderSettings.AllowNullDocument`. When it's on, a `null` document reads as `null` for a reference type.
+- Added `OptionsReaderSettings.ChoiceNamingPolicy`, `AllowChoiceMemberNames` and `AllowChoiceNumbers` for the names and numbers an enum takes.
+- Added `HexNumber.TryParse` overloads that read a `ulong`.
+- Added checks of a bound object through `IValidatableObject` and the validation attributes on its class. A result with a member name is reported at the key of that member.
+- Added `OptionsError.Create` for an error that a read places later or an error at a given place.
+- Added `OptionsErrors.Create` for the error of a read from a list of 1 or more problems.
+- Added an `OptionsReader.Read` overload that takes a check of the bound value and returns the errors from the check with the origin, line and column of the value at their path.
+- Added `OptionsAttribute`, which marks an options type for the analyzer.
+- Added an analyzer to the AslHelp.Options package. It warns about a type marked `[Options]` that a read throws for (`ASLOPT001` to `ASLOPT010`).
 
 ### Changed
 - **Breaking:** Moved the `formatter` parameter of the `FileSink` constructor to `FileSinkOptions.Formatter`.
@@ -23,13 +32,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - **Breaking:** Changed `[RequiredWhen]` and `[RequiredAnyOf]` to take the C# name of a member, such as `nameof(Kind)`, instead of its key.
 - **Breaking:** Renamed `RequiredAnyOfAttribute.Keys` to `Members`.
 - **Breaking:** Changed the reader to take the last value of a key that a document sets twice, as System.Text.Json does. `AllowDuplicateProperties = false` in the settings makes it an error.
+- **Breaking:** Changed `HexNumber.TryParse` so a call that passes `out var` doesn't compile, because of the `ulong` overloads. It has to write `out long` or `out ulong`.
+- **Breaking:** Changed `OptionsSource.Object` to count an empty list or dictionary as set, so an empty list replaces the list of an earlier source. Only `null` and a struct collection at its default, such as `default(ImmutableArray<T>)`, stay unset.
+- **Breaking:** Changed `OptionsSource.Text` to add the items of a text that is a JSON array, such as `["a", "b"]`, to a list of single values, such as numbers or strings. Any other text is still 1 item.
 - Changed the reader to skip the checks of a value that a later source replaces.
 - Changed the reader to fill a populated section, dictionary or list with every value of a repeated key, also when only the declaring type is marked `[JsonObjectCreationHandling(Populate)]`.
-- Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` stay exact.
+- Changed the reader and the schema to match keys in any letter case when `PropertyNameCaseInsensitive` is on. Dictionary keys and `$schema` aren't affected.
 - Changed the reader and the schema to drop unknown keys when `UnmappedMemberHandling` is `Skip`. A type marked `[JsonUnmappedMemberHandling]` keeps its own handling.
 - Changed the reader to stop at the `MaxDepth` of the settings instead of 64. A value that nests deeper than the stack of the thread allows fails as nested too deep.
 - Changed the reader to read comments and trailing commas as `ReadCommentHandling` and `AllowTrailingCommas` set them.
 - Changed `OptionsReader.Read(types, source, overrides)` to take a type that drops unknown keys. It only refuses a type with a `[JsonExtensionData]` member.
+- Changed the reader and the schema to take `null` for an item or a value whose annotation allows it, such as in `List<string?>`.
+- Changed the reader and the schema to take `null` for every reference member, item and value when `RespectNullableAnnotations` is off.
+- Changed the reader and the schema to take `null` for the items of a collection that a member doesn't reach through its type arguments, such as the root or a class that derives from `List<string>`.
+- Changed the reader and the schema to take the C# name of an enum member and a number of its underlying type, also a number that isn't the value of any member, as `JsonStringEnumConverter` reads them.
+- Changed the reader and the schema to take enum names joined by commas, such as `"console, file"`, with white space around each name.
+- Changed the reader and the schema to take a single name, a number or names joined by commas for a flags enum, besides a list. A list also takes numbers.
+- Changed `Choice.TryParse` to take the C# name of a member.
+- Changed `[ChoiceAlias(member, alias)]` to work on an enum member, where the alias stands for the given member.
+- Changed `[ChoiceAlias(member, alias)]` to take any value of the enum, such as a combination of flags.
+- Changed `[RequiredWhen]` to match an enum sibling in every spelling the reader takes, such as a number or names joined by commas. Its schema matches the names, the aliases and the number of the value.
+- Changed the reader and the schema to take a dictionary key of every type System.Text.Json reads as a key, such as `double`, `Guid`, `DateTime` or a flags enum.
+- Changed the reader and the schema to take an integer key with leading zeros, such as `"007"`. A key of a signed type also takes a plus sign.
+- Changed the reader and the schema to take every spelling of an enum for an enum key, such as `"3"` or `"console, file"`.
+- Changed the reader, the schema and `HexNumber.TryParse` to take a hex string with an uppercase prefix, such as `"0X40"`.
+- Changed the reader to fail on every framework for a number that System.Text.Json on .NET Framework fails to read because of its exponent, such as `1e-2147483648` for a `double` or `1e-4294967296` for a `decimal`.
+- Changed `OptionsSource.Text` to take `true` or `false` in any ASCII letter case for a `bool`, such as `True`.
+- Changed the reader to run a validation attribute that it doesn't check itself, such as `[EmailAddress]`, on a `null` value too.
+- Changed `[RequiredAnyOf]` to allow more than one on a type. An object has to set a member of each.
+- Changed `[RequiredAnyOf]` to take 1 member. Without members it doesn't require anything.
+- Changed `[RequiredAnyOf]` and `[RequiredWhen]` to count a member or a value listed twice once instead of throwing.
+- Changed the messages of the reader to show a long value or key whole instead of cutting it at 40 characters.
 - Made `LogLevelExtensions.ToShortName` public.
 - Unsealed `ExceptionError` and made its constructor protected, so another library can derive from it.
 - Changed `FileSink` so several sinks and processes can write the same file. Each write takes a named lock for the file.
@@ -40,6 +73,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Removed
 - Removed the rule that `linesToErase` is at least a sixteenth of `maxLines`.
+
+### Fixed
+- Fixed `OptionsSource.Object`, which refused an instance of the struct when the options type was a nullable struct.
+- Fixed the reader, which threw the `JsonException` of a converter or a callback that failed while it bound a value for a validation attribute. The read returns it as an error at that value, with the other errors of the document.
 
 ## [0.1.0-preview.1] - 2026-11-29
 

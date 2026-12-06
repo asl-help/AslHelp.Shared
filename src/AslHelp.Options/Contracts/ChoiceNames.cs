@@ -1,5 +1,7 @@
+using AslHelp.Options.Numbers;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
@@ -8,7 +10,7 @@ using System.Text.Json.Serialization;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     One name or alias of an enum member, with the bits of the member.
+///     A name or alias of an enum member, with the bits of the value that it stands for.
 /// </summary>
 internal sealed record ChoiceName(
     string Name,
@@ -16,59 +18,107 @@ internal sealed record ChoiceName(
     bool IsAlias);
 
 /// <summary>
-///     The names, aliases and values of one enum, as one option reads them.
+///     The names, aliases and values of 1 enum, as 1 option reads them.
 /// </summary>
 /// <remarks>
-///     A name is the kebab case of the member name, or the name a <see cref="JsonStringEnumMemberNameAttribute"/> gives
-///     it. An alias comes from a <see cref="ChoiceAliasAttribute"/> on the member or on the option. A text matches a
-///     name in any ASCII letter case, so two names that only differ in letter case can't belong to one enum.
+///     <para>
+///         A name is the member name converted by <see cref="OptionsReaderSettings.ChoiceNamingPolicy"/>, the member name
+///         itself without a policy, or the name from a <see cref="JsonStringEnumMemberNameAttribute"/>. An alias comes
+///         from a <see cref="ChoiceAliasAttribute"/> on a member or on the option. A text matches a name in any ASCII
+///         letter case, so 2 names that only differ in letter case can't belong to 1 enum.
+///     </para>
+///     <para>
+///         When <see cref="OptionsReaderSettings.AllowChoiceMemberNames"/> is on, a text also matches the C# name of a
+///         member in any ASCII letter case. A name or an alias takes precedence, so a C# name only adds a spelling that
+///         isn't a name or alias already.
+///     </para>
 /// </remarks>
 internal sealed class ChoiceNames
 {
     private readonly Dictionary<string, ulong> _bitsByName;
+    private readonly IReadOnlyList<ChoiceName> _memberNames;
 
     private ChoiceNames(
         Type enumType,
-        IReadOnlyList<ChoiceName> entries)
+        IReadOnlyList<ChoiceName> entries,
+        IReadOnlyList<ChoiceName> memberNames,
+        bool allowsNumbers)
     {
         EnumType = enumType;
         Entries = entries;
+        AllowsNumbers = allowsNumbers;
         IsFlags = enumType.IsDefined(typeof(FlagsAttribute), inherit: false);
-        IsSigned = IsSignedEnum(enumType);
+        (Minimum, Maximum) = IntegerContract.Ranges[Enum.GetUnderlyingType(enumType)];
         Names = [.. entries.Select(static entry => entry.Name)];
         DisplayList = string.Join(", ", Names);
 
+        _memberNames = memberNames;
         _bitsByName = [with(AsciiCaseComparer.Instance)];
 
         foreach (var entry in entries)
         {
             _bitsByName.Add(entry.Name, entry.Bits);
         }
+
+        foreach (var member in memberNames)
+        {
+            if (!_bitsByName.ContainsKey(member.Name))
+            {
+                _bitsByName.Add(member.Name, member.Bits);
+            }
+        }
     }
 
     /// <summary>
-    ///     The names and aliases joined by commas, such as <c>trace, debug, info</c>.
+    ///     Gets whether a value also reads from a number of the underlying type.
+    /// </summary>
+    public bool AllowsNumbers { get; }
+
+    /// <summary>
+    ///     Gets the names and aliases joined by commas, such as <c>trace, debug, info</c>.
     /// </summary>
     public string DisplayList { get; }
 
+    /// <summary>
+    ///     Gets the enum type.
+    /// </summary>
     public Type EnumType { get; }
 
     /// <summary>
-    ///     The names in member order, then the aliases.
+    ///     Gets the names in member order, then the aliases.
     /// </summary>
     public IReadOnlyList<ChoiceName> Entries { get; }
 
+    /// <summary>
+    ///     Gets whether the enum has <see cref="FlagsAttribute"/>.
+    /// </summary>
     public bool IsFlags { get; }
 
-    public bool IsSigned { get; }
+    /// <summary>
+    ///     Gets whether the underlying type of the enum is signed.
+    /// </summary>
+    public bool IsSigned => Minimum < 0;
 
+    /// <summary>
+    ///     Gets the largest value of the underlying type.
+    /// </summary>
+    public ulong Maximum { get; }
+
+    /// <summary>
+    ///     Gets the smallest value of the underlying type.
+    /// </summary>
+    public long Minimum { get; }
+
+    /// <summary>
+    ///     Gets the names in member order, then the aliases.
+    /// </summary>
     public IReadOnlyList<string> Names { get; }
 
     /// <summary>
     ///     Returns the choices of an enum with the aliases on its own members, built once per enum and settings instance.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    ///     The enum has no members, or two of its names clash.
+    ///     The enum doesn't have any members, 2 of its names clash or an alias doesn't fit it.
     /// </exception>
     public static ChoiceNames Get(
         Type enumType,
@@ -76,7 +126,126 @@ internal sealed class ChoiceNames
     {
         return settings.ChoiceNames.TryGetValue(enumType, out var names)
             ? names
-            : settings.ChoiceNames.GetOrAdd(enumType, Create(enumType));
+            : settings.ChoiceNames.GetOrAdd(enumType, Create(enumType, settings));
+    }
+
+    /// <summary>
+    ///     Returns the first member name with exactly these bits, or else the first alias with them, or
+    ///     <see langword="null"/>.
+    /// </summary>
+    public string? FindName(ulong bits)
+    {
+        return (Entries.FirstOrDefault(entry => !entry.IsAlias && entry.Bits == bits) ?? Entries.FirstOrDefault(entry => entry.Bits == bits))?.Name;
+    }
+
+    /// <summary>
+    ///     Returns the bits of an enum value.
+    /// </summary>
+    public ulong ToBits(object value)
+    {
+        return ToBits(value, IsSigned);
+    }
+
+    /// <summary>
+    ///     Returns the value of the enum with these bits.
+    /// </summary>
+    public object ToEnum(ulong bits)
+    {
+        return IsSigned ? Enum.ToObject(EnumType, unchecked((long)bits)) : Enum.ToObject(EnumType, bits);
+    }
+
+    /// <summary>
+    ///     Reads 1 name, alias or C# name in any ASCII letter case.
+    /// </summary>
+    public bool TryGetBits(
+        string text,
+        out ulong bits)
+    {
+        return _bitsByName.TryGetValue(text, out bits);
+    }
+
+    /// <summary>
+    ///     Reads a number that's within the range of the underlying type.
+    /// </summary>
+    public bool TryGetBits(
+        WholeNumber number,
+        out ulong bits)
+    {
+        if (!number.IsBetween(Minimum, Maximum))
+        {
+            bits = 0;
+            return false;
+        }
+
+        bits = number.IsNegative ? unchecked((ulong)number.ToInt64()) : number.Magnitude;
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads a text the way <see cref="JsonStringEnumConverter"/> reads a string: 1 name, a whole number when the
+    ///     settings take numbers, or names joined by commas, whose bits combine.
+    /// </summary>
+    /// <remarks>
+    ///     White space around each name and a comma after the last name, as in <c>"read, write,"</c>, are allowed.
+    ///     System.Text.Json reads every enum this way, including an enum without <see cref="FlagsAttribute"/>.
+    /// </remarks>
+    public bool TryParse(
+        string text,
+        out ulong bits)
+    {
+        if (TryGetBits(text, out bits) || (AllowsNumbers && TryParseNumber(text, out bits)))
+        {
+            return true;
+        }
+
+        bits = 0;
+        string[] parts = text.Split(',');
+
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i].Trim();
+
+            if (part.Length == 0 && i > 0 && i == parts.Length - 1)
+            {
+                break;
+            }
+
+            if (!TryGetBits(part, out ulong partBits))
+            {
+                bits = 0;
+                return false;
+            }
+
+            bits |= partBits;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Reads a string or number from a document, the way <see cref="JsonStringEnumConverter"/> reads it.
+    /// </summary>
+    public bool TryRead(
+        JsonElement value,
+        out ulong bits)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.String:
+            {
+                return TryParse(value.GetString()!, out bits);
+            }
+            case JsonValueKind.Number when AllowsNumbers
+                && WholeNumber.TryReadNumber(value.GetRawText().AsSpan(), out var number) == WholeNumberStatus.Ok:
+            {
+                return TryGetBits(number, out bits);
+            }
+            default:
+            {
+                bits = 0;
+                return false;
+            }
+        }
     }
 
     /// <summary>
@@ -103,40 +272,10 @@ internal sealed class ChoiceNames
                 throw new InvalidOperationException(SR.FormatContractAliasNeedsMember(optionLabel, alias.Alias));
             }
 
-            if (alias.Member.GetType() != EnumType || !Entries.Any(entry => entry.Bits == ToBits(alias.Member)))
-            {
-                throw new InvalidOperationException(SR.FormatContractAliasMemberNotInEnum(optionLabel, alias.Member, TypeNames.Display(EnumType)));
-            }
-
-            entries.Add(new(ValidAlias(alias.Alias, optionLabel), ToBits(alias.Member), IsAlias: true));
+            entries.Add(new(ValidAlias(alias.Alias, optionLabel), AliasBits(alias.Member, EnumType, IsSigned, optionLabel), IsAlias: true));
         }
 
-        return new(EnumType, ThrowIfClashing(entries, optionLabel));
-    }
-
-    public bool TryGetBits(
-        string text,
-        out ulong bits)
-    {
-        return _bitsByName.TryGetValue(text, out bits);
-    }
-
-    public object ToEnum(ulong bits)
-    {
-        return IsSigned ? Enum.ToObject(EnumType, unchecked((long)bits)) : Enum.ToObject(EnumType, bits);
-    }
-
-    public ulong ToBits(object value)
-    {
-        return ToBits(value, IsSigned);
-    }
-
-    /// <summary>
-    ///     Returns the first name of the member with exactly these bits, or <see langword="null"/>.
-    /// </summary>
-    public string? FindName(ulong bits)
-    {
-        return Entries.FirstOrDefault(entry => !entry.IsAlias && entry.Bits == bits)?.Name;
+        return new(EnumType, ThrowIfClashing(entries, optionLabel), _memberNames, AllowsNumbers);
     }
 
     /// <summary>
@@ -156,7 +295,22 @@ internal sealed class ChoiceNames
         }
     }
 
-    private static ChoiceNames Create(Type enumType)
+    // Returns the bits of the value an alias stands for. Any value of the enum type fits, also a combination of flags
+    // or a number that isn't the value of any member, because the alias is the name of that value.
+    private static ulong AliasBits(
+        object member,
+        Type enumType,
+        bool isSigned,
+        string label)
+    {
+        return member.GetType() == enumType
+            ? ToBits(member, isSigned)
+            : throw new InvalidOperationException(SR.FormatContractAliasOfAnotherType(label, member, TypeNames.Display(enumType)));
+    }
+
+    private static ChoiceNames Create(
+        Type enumType,
+        OptionsReaderSettings settings)
     {
         var fields = enumType.GetFields(BindingFlags.Public | BindingFlags.Static);
 
@@ -165,17 +319,19 @@ internal sealed class ChoiceNames
             throw new InvalidOperationException(SR.FormatContractEnumWithoutMembers(TypeNames.Display(enumType)));
         }
 
-        bool isSigned = IsSignedEnum(enumType);
+        bool isSigned = IntegerContract.Ranges[Enum.GetUnderlyingType(enumType)].Minimum < 0;
         List<ChoiceName> names = [];
         List<ChoiceName> aliases = [];
+        List<ChoiceName> memberNames = [];
 
         foreach (var field in fields)
         {
             string label = TypeNames.Display(enumType, field.Name);
             string name = field.GetCustomAttribute<JsonStringEnumMemberNameAttribute>()?.Name
-                ?? JsonNamingPolicy.KebabCaseLower.ConvertName(field.Name);
+                ?? settings.ChoiceNamingPolicy?.ConvertName(field.Name)
+                ?? field.Name;
 
-            // System.Text.Json refuses an empty name on .NET Framework and takes it on .NET, so the check is done here.
+            // Checks for an empty name here because System.Text.Json throws for it on .NET Framework but takes it on .NET.
             if (string.IsNullOrWhiteSpace(name))
             {
                 throw new InvalidOperationException(SR.FormatContractChoiceNameEmpty(label));
@@ -185,39 +341,19 @@ internal sealed class ChoiceNames
 
             names.Add(new(name, bits, IsAlias: false));
 
+            if (settings.AllowChoiceMemberNames)
+            {
+                memberNames.Add(new(field.Name, bits, IsAlias: false));
+            }
+
             foreach (var alias in field.GetCustomAttributes<ChoiceAliasAttribute>())
             {
-                if (alias.Member is not null)
-                {
-                    throw new InvalidOperationException(SR.FormatContractAliasWithMemberOnEnum(label, alias.Alias));
-                }
-
-                aliases.Add(new(ValidAlias(alias.Alias, label), bits, IsAlias: true));
+                ulong aliasBits = alias.Member is null ? bits : AliasBits(alias.Member, enumType, isSigned, label);
+                aliases.Add(new(ValidAlias(alias.Alias, label), aliasBits, IsAlias: true));
             }
         }
 
-        return new(enumType, ThrowIfClashing([.. names, .. aliases], TypeNames.Display(enumType)));
-    }
-
-    private static bool IsSignedEnum(Type enumType)
-    {
-        return Type.GetTypeCode(Enum.GetUnderlyingType(enumType)) is TypeCode.SByte or TypeCode.Int16 or TypeCode.Int32 or TypeCode.Int64;
-    }
-
-    private static ulong ToBits(
-        object value,
-        bool isSigned)
-    {
-        return isSigned ? unchecked((ulong)Convert.ToInt64(value, null)) : Convert.ToUInt64(value, null);
-    }
-
-    private static string ValidAlias(
-        string alias,
-        string label)
-    {
-        return string.IsNullOrWhiteSpace(alias)
-            ? throw new InvalidOperationException(SR.FormatContractAliasEmpty(label))
-            : alias;
+        return new(enumType, ThrowIfClashing([.. names, .. aliases], TypeNames.Display(enumType)), memberNames, settings.AllowChoiceNumbers);
     }
 
     private static List<ChoiceName> ThrowIfClashing(
@@ -237,5 +373,47 @@ internal sealed class ChoiceNames
         }
 
         return entries;
+    }
+
+    private static ulong ToBits(
+        object value,
+        bool isSigned)
+    {
+        return isSigned ? unchecked((ulong)Convert.ToInt64(value, null)) : Convert.ToUInt64(value, null);
+    }
+
+    private static string ValidAlias(
+        string alias,
+        string label)
+    {
+        return string.IsNullOrWhiteSpace(alias)
+            ? throw new InvalidOperationException(SR.FormatContractAliasEmpty(label))
+            : alias;
+    }
+
+    // Reads a whole number with an optional sign and white space around it, which System.Text.Json matches with
+    // ^\s*(?:\+|\-)?[0-9]+\s*$. The \s of .NET regular expressions and string.Trim both match what char.IsWhiteSpace
+    // matches. A negative number reads as a long and any other number as a ulong. Together they cover the range of every
+    // underlying type.
+    private bool TryParseNumber(
+        string text,
+        out ulong bits)
+    {
+        string trimmed = text.Trim();
+
+        if (trimmed.Length > 0 && trimmed[0] == '-')
+        {
+            if (long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long signed))
+            {
+                return TryGetBits(new WholeNumber(signed < 0, unchecked((ulong)-signed)), out bits);
+            }
+        }
+        else if (ulong.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out ulong magnitude))
+        {
+            return TryGetBits(new WholeNumber(IsNegative: false, magnitude), out bits);
+        }
+
+        bits = 0;
+        return false;
     }
 }

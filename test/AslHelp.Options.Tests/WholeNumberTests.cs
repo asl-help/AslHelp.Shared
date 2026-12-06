@@ -1,4 +1,4 @@
-using AslHelp.Options.Reading;
+using AslHelp.Options.Numbers;
 using NUnit.Framework;
 using System;
 
@@ -22,7 +22,9 @@ public class WholeNumberTests
     [TestCase("10.0e-1", false, 1UL)]
     [TestCase("1e19", false, 10000000000000000000UL)]
     [TestCase("18446744073709551615", false, ulong.MaxValue)]
-    [TestCase("0e999999999999", false, 0UL)]
+    [TestCase("0e2147483647", false, 0UL)]
+    [TestCase("0.0000000000e2147483650", false, 0UL)]
+    [TestCase("0e99999999999999999999", false, 0UL)]
     public void TryReadNumber_WholeValue_ReadsSignAndMagnitude(string text, bool isNegative, ulong magnitude)
     {
         var status = WholeNumber.TryReadNumber(text.AsSpan(), out var number);
@@ -38,6 +40,8 @@ public class WholeNumberTests
     [TestCase("1.5")]
     [TestCase("1e-400")]
     [TestCase("0.1")]
+    [TestCase("1e-2147483648")]
+    [TestCase("-1e-99999999999999999999")]
     [TestCase("12345678901234567890.5")]
     public void TryReadNumber_Fraction_IsNotWhole(string text)
     {
@@ -48,10 +52,22 @@ public class WholeNumberTests
     [TestCase("18446744073709551616")]
     [TestCase("1e20")]
     [TestCase("1e400")]
-    [TestCase("1e99999999999999")]
+    [TestCase("1e2147483647")]
+    [TestCase("1e99999999999999999999")]
     public void TryReadNumber_PastULong_IsOutOfRange(string text)
     {
         Assert.That(WholeNumber.TryReadNumber(text.AsSpan(), out _), Is.EqualTo(WholeNumberStatus.OutOfRange));
+    }
+
+    // A fraction of 150000 digits with an exponent of the same size is still read exactly.
+    [Test]
+    public void TryReadNumber_LongFractionWithALargeExponent_IsReadExactly()
+    {
+        string text = "0." + new string('0', 149_999) + "1e150000";
+
+        var status = WholeNumber.TryReadNumber(text.AsSpan(), out var number);
+
+        Assert.That((status, number), Is.EqualTo((WholeNumberStatus.Ok, new WholeNumber(IsNegative: false, 1))));
     }
 
     // 400 digits are read without rounding: as out of range when whole, as a fraction when they have one.
@@ -85,8 +101,10 @@ public class WholeNumberTests
         Assert.That(WholeNumber.TryReadNumber(text.AsSpan(), out _), Is.EqualTo(WholeNumberStatus.Invalid));
     }
 
-    // The prefix is lowercase, the digits take either case, and leading zeros don't count as significant digits.
+    // The prefix and the digits take either case, while leading zeros don't count as significant digits.
     [TestCase("0x40", false, 64UL)]
+    [TestCase("0X40", false, 64UL)]
+    [TestCase("-0X10", true, 16UL)]
     [TestCase("0xfF", false, 255UL)]
     [TestCase("-0x10", true, 16UL)]
     [TestCase("-0x0", true, 0UL)]
@@ -110,8 +128,7 @@ public class WholeNumberTests
         Assert.That(WholeNumber.TryReadHex("0x10000000000000000".AsSpan(), out _), Is.EqualTo(WholeNumberStatus.OutOfRange));
     }
 
-    // Anything but -?0x followed by hex digits is refused, also an uppercase prefix and padding.
-    [TestCase("0X40")]
+    // Anything but -?0x followed by hex digits is invalid, also padding.
     [TestCase("0x")]
     [TestCase("-0x")]
     [TestCase("0x1G")]

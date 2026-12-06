@@ -1,5 +1,6 @@
 using AslHelp.Options.Contracts;
 using AslHelp.Options.Errors;
+using AslHelp.Options.Json;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -52,13 +53,13 @@ internal static class TextValue
         List<OptionsError> errors = [];
         using MemoryStream buffer = new();
 
-        using (Utf8JsonWriter writer = new(buffer, new JsonWriterOptions { SkipValidation = true }))
+        using (Utf8JsonWriter writer = new(buffer, settings.WriterOptions))
         {
             writer.WriteStartObject();
 
             foreach (var (key, target, path, texts) in ordered)
             {
-                // Half of a surrogate pair has no UTF-8 form, so the pair is an error, as the escape is in a document.
+                // Half of a surrogate pair doesn't have a UTF-8 form, so the pair is an error, as the escape is in a document.
                 if (TextChecks.HasUnpairedSurrogate(key) || texts.Exists(static text => text is not null && TextChecks.HasUnpairedSurrogate(text)))
                 {
                     errors.Add(OptionsError.Syntax(TextChecks.HasUnpairedSurrogate(key) ? "" : path?.ToString() ?? "", SR.UnpairedSurrogate));
@@ -75,15 +76,7 @@ internal static class TextValue
 
                 if (target is ListContract list && IsScalar(list.Item))
                 {
-                    writer.WritePropertyName(key);
-                    writer.WriteStartArray();
-
-                    foreach (string? text in texts)
-                    {
-                        WriteScalar(writer, text, list.Item);
-                    }
-
-                    writer.WriteEndArray();
+                    WriteList(writer, key, texts, list.Item, path!, settings, errors);
                     continue;
                 }
 
@@ -197,9 +190,14 @@ internal static class TextValue
                 writer.WriteRawValue(text, skipInputValidation: true);
                 break;
             }
-            case BoolContract when text is "true" or "false":
+            case BoolContract when AsciiCaseComparer.Instance.Equals(text, "true"):
             {
-                writer.WriteBooleanValue(text == "true");
+                writer.WriteBooleanValue(true);
+                break;
+            }
+            case BoolContract when AsciiCaseComparer.Instance.Equals(text, "false"):
+            {
+                writer.WriteBooleanValue(false);
                 break;
             }
             default:
@@ -249,7 +247,7 @@ internal static class TextValue
         {
             errors.Add(TextChecks.FindTooDeep(utf8, settings, maxDepth) is var (_, inner)
                 ? OptionsError.TooDeep(path.Append(inner).ToString(), settings.MaxDepth)
-                : OptionsError.Syntax(path.ToString(), StjMessages.WithoutPosition(exception.Message)));
+                : OptionsError.Syntax(path.ToString(), StjErrors.WithoutPosition(exception.Message)));
 
             return null;
         }
@@ -261,6 +259,127 @@ internal static class TextValue
         }
 
         return utf8;
+    }
+
+    // Writes a list of single values with an item for each text, or with the items of a text that is a JSON array.
+    // Drops the key at the first array text with an error, as the JSON text of any other member does, because the
+    // items after it can't get their right indices then.
+    private static void WriteList(
+        Utf8JsonWriter writer,
+        string key,
+        List<string?> texts,
+        TypeContract itemType,
+        OptionsPath listPath,
+        OptionsReaderSettings settings,
+        List<OptionsError> errors)
+    {
+        int errorCount = errors.Count;
+        var arrays = new List<ReadOnlyMemory<byte>>?[texts.Count];
+        int count = 0;
+
+        for (int i = 0; i < texts.Count; i++)
+        {
+            arrays[i] = texts[i] is { } text ? ReadArrayItems(text, listPath, count, settings, errors) : null;
+
+            if (errors.Count > errorCount)
+            {
+                return;
+            }
+
+            count += arrays[i]?.Count ?? 1;
+        }
+
+        writer.WritePropertyName(key);
+        writer.WriteStartArray();
+
+        for (int i = 0; i < texts.Count; i++)
+        {
+            if (arrays[i] is not { } items)
+            {
+                WriteScalar(writer, texts[i], itemType);
+                continue;
+            }
+
+            foreach (var item in items)
+            {
+                writer.WriteRawValue(item.Span, skipInputValidation: true);
+            }
+        }
+
+        writer.WriteEndArray();
+    }
+
+    // Returns the items of a text that is a JSON array, with the comments and trailing commas the settings allow.
+    // Returns null for any other text, because the caller reads that text as 1 item. Adds the error that a document
+    // reports at the index of the item in the whole list and returns null when the array nests too deep or escapes half
+    // a surrogate pair.
+    private static List<ReadOnlyMemory<byte>>? ReadArrayItems(
+        string text,
+        OptionsPath listPath,
+        int firstIndex,
+        OptionsReaderSettings settings,
+        List<OptionsError> errors)
+    {
+        // Returns early for a text that can't start an array, because a plain word would cost a failed parse. Only an
+        // array or a comment can come after the white space of JSON.
+        int first = 0;
+
+        while (first < text.Length && text[first] is ' ' or '\t' or '\n' or '\r')
+        {
+            first++;
+        }
+
+        if (first == text.Length || text[first] is not ('[' or '/'))
+        {
+            return null;
+        }
+
+        byte[] utf8 = Encoding.UTF8.GetBytes(text);
+        List<ReadOnlyMemory<byte>> items;
+
+        // The array is written into the root object, so it can nest 1 level less than a document.
+        int maxDepth = settings.ReaderMaxDepth - 1;
+
+        try
+        {
+            Utf8JsonReader reader = new(utf8, settings.ReaderOptions with { MaxDepth = maxDepth });
+
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartArray)
+            {
+                return null;
+            }
+
+            items = [];
+
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                int start = (int)reader.TokenStartIndex;
+                reader.Skip();
+                items.Add(utf8.AsMemory(start, (int)reader.BytesConsumed - start));
+            }
+
+            // Reads to the end, so a text with more after the array, such as a second array, is 1 item.
+            while (reader.Read())
+            {
+            }
+        }
+        catch (JsonException)
+        {
+            if (TextChecks.FindTooDeep(utf8, settings, maxDepth) is var (_, inner))
+            {
+                errors.Add(OptionsError.TooDeep(listPath.Append(inner, firstIndex).ToString(), settings.MaxDepth));
+            }
+
+            return null;
+        }
+
+        if (TextChecks.FindUnpairedSurrogates(utf8) is [var (_, unpaired), ..])
+        {
+            errors.Add(OptionsError.Syntax(listPath.Append(unpaired, firstIndex).ToString(), SR.UnpairedSurrogate));
+            return null;
+        }
+
+        return items;
     }
 
     // The number grammar of JSON: an optional minus, an integer part without a leading zero, then an optional

@@ -20,6 +20,9 @@
       T:System.HashCode;
       T:System.Index;
       T:System.Range;
+      T:System.Reflection.NullabilityInfo;
+      T:System.Reflection.NullabilityInfoContext;
+      T:System.Reflection.NullabilityState;
       T:System.Runtime.CompilerServices.CallerArgumentExpressionAttribute;
       T:System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute;
       T:System.Runtime.CompilerServices.IsExternalInit;
@@ -28,6 +31,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="$(SrcPath)/AslHelp.Options.Analyzers/AslHelp.Options.Analyzers.csproj"
+                      PackAsAnalyzer="true"
+                      PrivateAssets="all"
+                      ReferenceOutputAssembly="false"
+                      SetTargetFramework="TargetFramework=netstandard2.0" />
     <ProjectReference Include="$(SrcPath)/AslHelp.Results/AslHelp.Results.csproj" />
   </ItemGroup>
 
@@ -42,5 +50,25 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net4.8.1'">
     <Reference Include="System.ComponentModel.DataAnnotations" />
   </ItemGroup>
+
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);AddAnalyzerToPackage</BeforePack>
+  </PropertyGroup>
+
+  <!-- Packs each reference marked PackAsAnalyzer under analyzers/dotnet/cs, because NuGet passes every DLL there to the C#
+       compiler of a project that references the package. GetTargetPath returns the DLL of the netstandard2.0 build, so the
+       path follows the output layout, as the analyzer packing of dotnet/runtime does. -->
+  <Target Name="AddAnalyzerToPackage">
+    <MSBuild Projects="@(ProjectReference)"
+             Condition="'%(ProjectReference.PackAsAnalyzer)' == 'true'"
+             Properties="%(ProjectReference.SetTargetFramework)"
+             Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_AnalyzerAssembly" />
+    </MSBuild>
+
+    <ItemGroup>
+      <None Include="@(_AnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
 
 </Project>

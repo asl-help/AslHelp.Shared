@@ -9,8 +9,8 @@ namespace AslHelp.Options.Reading;
 ///     The path of a value as errors write it, such as <c>versions[0].hash</c> or <c>settings["C:\\Games"]</c>.
 /// </summary>
 /// <remarks>
-///     A plain key is written after a dot. Every other key, and a key made only of digits, is written in brackets as a
-///     JSON string, so <c>ports[80]</c> is always a list index and <c>ports["80"]</c> always a dictionary key.
+///     A plain key is written after a dot. Every other key is written in brackets as a JSON string. A key made only of
+///     digits is too, so <c>ports[80]</c> is always a list index and <c>ports["80"]</c> always a dictionary key.
 /// </remarks>
 internal sealed class OptionsPath
 {
@@ -53,6 +53,28 @@ internal sealed class OptionsPath
         }
 
         var parent = Append(relative.Parent);
+        return relative._key is null ? parent.Append(relative._index) : parent.Append(relative._key);
+    }
+
+    /// <summary>
+    ///     Returns the path of the value at <paramref name="relative"/> inside the list at this path, when the first index
+    ///     of <paramref name="relative"/> counts from <paramref name="firstIndex"/> of the list.
+    /// </summary>
+    public OptionsPath Append(
+        OptionsPath relative,
+        int firstIndex)
+    {
+        if (relative.Parent is null)
+        {
+            return this;
+        }
+
+        if (relative.Parent.Parent is null)
+        {
+            return Append(firstIndex + relative._index);
+        }
+
+        var parent = Append(relative.Parent, firstIndex);
         return relative._key is null ? parent.Append(relative._index) : parent.Append(relative._key);
     }
 
@@ -182,7 +204,7 @@ internal sealed class SourcePlace : IEquatable<SourcePlace>
     ///     are written.
     /// </summary>
     /// <remarks>
-    ///     A key comes before its value, and a value before the values inside it. The container comes after them,
+    ///     A key comes before its value and a value comes before the values inside it. The container comes after them,
     ///     because an error there is about the object or list as a whole, which the pass reports once it has checked
     ///     the values inside.
     /// </remarks>
@@ -238,76 +260,5 @@ internal sealed class SourcePlace : IEquatable<SourcePlace>
         }
 
         return hash;
-    }
-}
-
-/// <summary>
-///     Translates the path of a <see cref="System.Text.Json.JsonException"/>, such as <c>$.a['b'][0]</c>, to the grammar
-///     of <see cref="OptionsPath"/>.
-/// </summary>
-/// <remarks>
-///     It's only used for an exception of the final bind, which the pass is meant to rule out.
-/// </remarks>
-internal static class StjPath
-{
-    public static string Translate(string? path)
-    {
-        if (path is null || !path.StartsWith('$', StringComparison.Ordinal))
-        {
-            return "";
-        }
-
-        var result = OptionsPath.Document;
-        int position = 1;
-
-        while (position < path.Length)
-        {
-            if (path[position] == '.')
-            {
-                int end = position + 1;
-
-                while (end < path.Length && path[end] is not ('.' or '['))
-                {
-                    end++;
-                }
-
-                result = result.Append(path[(position + 1)..end]);
-                position = end;
-            }
-            else if (path[position] == '[' && path.IndexOf(']', position, StringComparison.Ordinal) is var close and > 0)
-            {
-                string inner = path[(position + 1)..close];
-
-                if (inner.StartsWith('\'', StringComparison.Ordinal))
-                {
-                    // STJ quotes a key with ['…'], and .NET escapes a quote inside it while .NET Framework doesn't, so
-                    // the key runs to the last "']" before the next segment.
-                    close = path.IndexOf("']", position, StringComparison.Ordinal);
-
-                    if (close < 0)
-                    {
-                        return "";
-                    }
-
-                    result = result.Append(path[(position + 2)..close].Replace("\\'", "'", StringComparison.Ordinal));
-                    position = close + 2;
-                }
-                else if (int.TryParse(inner, NumberStyles.None, CultureInfo.InvariantCulture, out int index))
-                {
-                    result = result.Append(index);
-                    position = close + 1;
-                }
-                else
-                {
-                    return "";
-                }
-            }
-            else
-            {
-                return "";
-            }
-        }
-
-        return result.ToString();
     }
 }

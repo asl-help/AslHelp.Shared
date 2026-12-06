@@ -10,9 +10,9 @@ namespace AslHelp.Options.Contracts;
 /// </summary>
 /// <remarks>
 ///     With that option, <c>\d</c> and <c>\w</c> only take ASCII characters, as in JavaScript. <c>\s</c>, <c>\S</c>,
-///     <c>.</c> and <c>$</c> take other characters than in JavaScript, so they're rewritten to the characters
-///     JavaScript gives them. A construct that one of the two reads differently, or doesn't read at all, can't be
-///     rewritten that way, so the pattern is refused.
+///     <c>.</c> and <c>$</c> take other characters than in JavaScript, so they're rewritten to the characters they take
+///     in JavaScript. A construct that 1 of the 2 reads differently or doesn't read at all can't be rewritten that way,
+///     so building the contract throws for the pattern.
 /// </remarks>
 internal static class JavaScriptPattern
 {
@@ -38,11 +38,11 @@ internal static class JavaScriptPattern
     }
 
     /// <summary>
-    ///     Returns the pattern with <c>\s</c>, <c>\S</c>, <c>.</c> and <c>$</c> rewritten to the characters JavaScript
-    ///     gives them.
+    ///     Returns the pattern with <c>\s</c>, <c>\S</c>, <c>.</c> and <c>$</c> rewritten to the characters they take in
+    ///     JavaScript.
     /// </summary>
     /// <remarks>
-    ///     The pattern has to be one that <see cref="FindDotNetOnly"/> returns <see langword="null"/> for.
+    ///     <see cref="FindDotNetOnly"/> has to return <see langword="null"/> for the pattern.
     /// </remarks>
     public static string ToDotNet(string pattern)
     {

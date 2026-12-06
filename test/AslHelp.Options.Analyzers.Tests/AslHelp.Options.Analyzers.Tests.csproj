@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The analyzer runs inside the compiler, so its tests only need the framework the compiler of the SDK runs on. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <!-- Builds into an output of its own when -p:AnalyzerTestOnFloor=true runs the tests on the compiler of the analyzer. -->
+  <PropertyGroup Condition="'$(AnalyzerTestOnFloor)' == 'true'">
+    <ArtifactsPivots>$(Configuration.ToLowerInvariant())_compiler-$(AnalyzerCompilerVersion)</ArtifactsPivots>
+  </PropertyGroup>
+
+  <!-- References the netstandard2.0 build of the analyzer, because that's the build the package ships. -->
+  <ItemGroup>
+    <ProjectReference Include="$(SrcPath)/AslHelp.Options.Analyzers/AslHelp.Options.Analyzers.csproj"
+                      SetTargetFramework="TargetFramework=netstandard2.0" />
+    <ProjectReference Include="$(SrcPath)/AslHelp.Options/AslHelp.Options.csproj" />
+  </ItemGroup>
+
+  <!-- Overrides the compiler version because the Workspaces package needs the compiler of its own version. -->
+  <ItemGroup>
+    <PackageReference Include="Basic.Reference.Assemblies.Net110" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="$(AnalyzerTestCompilerVersion)" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="AnalyzerCompilerVersion" Value="$(AnalyzerCompilerVersion)" />
+    <AssemblyMetadata Include="AnalyzerTestCompilerVersion" Value="$(AnalyzerTestCompilerVersion)" />
+    <AssemblyMetadata Include="PackageFolder" Value="$(PackageOutputPath)" />
+    <AssemblyMetadata Include="RootFolder" Value="$(RootPath)" />
+  </ItemGroup>
+
+  <!-- Packs AslHelp.Options after every build, so PackageTests read the package of this build. The call doesn't pass
+       any properties of its own, because other global properties would build a second instance of the project into
+       the same output. -->
+  <Target Name="PackOptions" AfterTargets="Build">
+    <MSBuild Projects="$(SrcPath)/AslHelp.Options/AslHelp.Options.csproj" Targets="Pack" RemoveProperties="TargetFramework" />
+  </Target>
+
+</Project>

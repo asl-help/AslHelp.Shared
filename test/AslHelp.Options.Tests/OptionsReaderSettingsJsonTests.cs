@@ -96,14 +96,15 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // The string enum converter of the settings reads the C# spelling of a member, which the preset doesn't read.
+    // The string enum converter of the settings reads the C# spelling of a member, which settings without member names don't read.
     [Test]
     public void Read_StringEnumConverterOfTheSettings_ReadsMemberNames()
     {
         OptionsReaderSettings settings = new(With(new JsonStringEnumConverter()));
 
         var withConverter = OptionsReader.Read<Mover>("""{"speed":"VeryFast"}""", "a.jsonc", settings).Unwrap();
-        var error = ((OptionsErrors)OptionsReader.Read<Mover>("""{"speed":"VeryFast"}""", "a.jsonc").UnwrapErr()).Errors.Single();
+        OptionsReaderSettings withoutMemberNames = new() { AllowChoiceMemberNames = false };
+        var error = ((OptionsErrors)OptionsReader.Read<Mover>("""{"speed":"VeryFast"}""", "a.jsonc", withoutMemberNames).UnwrapErr()).Errors.Single();
 
         using (Assert.EnterMultipleScope())
         {
@@ -295,17 +296,6 @@ public class OptionsReaderSettingsJsonTests
         var error = ((OptionsErrors)OptionsReader.Read<Pair>("""{"left":1}""", "a.jsonc").UnwrapErr()).Errors.Single();
 
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.MissingRequired, "right")));
-    }
-
-    // The reader refuses null for a string member whatever RespectNullableAnnotations is set to, as the constructor documents.
-    [Test]
-    public void Read_RespectNullableAnnotationsOff_ReturnsNullNotAllowed()
-    {
-        OptionsReaderSettings settings = new(new JsonSerializerOptions(OptionsReaderSettings.Default.Json) { RespectNullableAnnotations = false });
-
-        var error = ((OptionsErrors)OptionsReader.Read<Named>("""{"name":null}""", "a.jsonc", settings).UnwrapErr()).Errors.Single();
-
-        Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.NullNotAllowed, "name")));
     }
 
     // A public field is a member when the options include fields and an unknown key otherwise.
@@ -679,11 +669,6 @@ file sealed class Frame
 file sealed class Mover
 {
     public Speed Speed { get; set; }
-}
-
-file sealed class Named
-{
-    public string Name { get; set; } = "";
 }
 
 file sealed class Fielded

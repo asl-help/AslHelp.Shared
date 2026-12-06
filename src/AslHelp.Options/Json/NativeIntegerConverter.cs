@@ -3,13 +3,14 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace AslHelp.Options.Reading;
+namespace AslHelp.Options.Json;
 
 /// <summary>
 ///     Binds an <see cref="nint"/> from the plain number the pass writes, as a value and as a dictionary key.
 /// </summary>
 /// <remarks>
-///     System.Text.Json has no converter for native integers. The pass has checked the range of the process already.
+///     System.Text.Json doesn't have a converter for native integers. The pass has checked the range of the process
+///     already.
 /// </remarks>
 internal sealed class NativeIntegerConverter : JsonConverter<nint>
 {

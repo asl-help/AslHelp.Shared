@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
@@ -9,13 +10,13 @@ namespace AslHelp.Options.Reading;
 ///     Finds the line and column of physical places in JSON text, with one reader pass over the bytes.
 /// </summary>
 /// <remarks>
-///     It only runs for a read that failed. A line ends at a line feed, so a carriage return before it doesn't count,
-///     and a file with either line ending gives the same numbers. A column counts UTF-16 units from 1.
+///     It only runs for a read that failed. A line ends at a line feed, so a carriage return before it doesn't count
+///     and both line endings return the same numbers. A column counts UTF-16 units from 1.
 /// </remarks>
 internal static class SourcePositions
 {
     /// <summary>
-    ///     Returns the line and column of each place that the text has.
+    ///     Returns the line and column of each place found in the text.
     /// </summary>
     /// <param name="utf8">The text of a source that parsed.</param>
     /// <param name="wanted">The places to find.</param>
@@ -82,6 +83,28 @@ internal static class SourcePositions
     }
 
     /// <summary>
+    ///     Returns the line and column of each wanted place, with 1 map per source.
+    /// </summary>
+    /// <param name="wanted">The places to find, each with the index of its source.</param>
+    /// <param name="texts">The text of each source, or <see langword="null"/> for a source without positions.</param>
+    /// <param name="readerOptions">The options the texts parsed with.</param>
+    public static Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)>[] FindEach(
+        IEnumerable<(int Source, SourcePlace Place, PlaceToken Token)> wanted,
+        byte[]?[] texts,
+        JsonReaderOptions readerOptions)
+    {
+        var bySource = wanted.ToLookup(static place => place.Source, static place => (place.Place, place.Token));
+        var positions = new Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)>[texts.Length];
+
+        for (int i = 0; i < texts.Length; i++)
+        {
+            positions[i] = texts[i] is { } utf8 ? Find(utf8, [.. bySource[i]], readerOptions) : [];
+        }
+
+        return positions;
+    }
+
+    /// <summary>
     ///     Converts the 0-based line and byte position of a <see cref="JsonException"/> to a line and column.
     /// </summary>
     public static (int Line, int Column) FromException(
@@ -136,7 +159,7 @@ internal ref struct LineCounter(ReadOnlySpan<byte> utf8)
     private int _offset;
 
     /// <summary>
-    ///     Returns the line and column of the offset, which is at or after the previous one in the common case.
+    ///     Returns the line and column of the offset, which is at or after the previous offset in the common case.
     /// </summary>
     public (int Line, int Column) MoveTo(int offset)
     {
