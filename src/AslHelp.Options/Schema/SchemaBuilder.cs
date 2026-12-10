@@ -380,11 +380,13 @@ internal sealed class SchemaBuilder
             // The name is taken before the type is built, so a recursive type refers to its own entry.
             _defNames.Add(contract.Type, name);
             _defs[name] = null;
+            // Builds the entry of a recursive collection from the original, because the copies of the members share the
+            // entry and the original takes every null a copy takes.
             _defs[name] = contract switch
             {
                 ObjectContract section => ObjectSchema(section, isRoot: false, "#/$defs/" + name + "/properties/"),
-                ListContract list => ListSchema(list, []),
-                _ => DictionarySchema((DictionaryContract)contract, []),
+                ListContract list => ListSchema(list.Original ?? list, []),
+                _ => DictionarySchema(((DictionaryContract)contract).Original ?? (DictionaryContract)contract, []),
             };
         }
 
