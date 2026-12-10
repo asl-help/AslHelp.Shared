@@ -25,6 +25,11 @@
     <PackageVersion Include="System.Text.Json" Version="10.0.8" />
   </ItemGroup>
 
+  <!-- Skips the advisory for System.Text.Json 10.0.8, because the version needs to stay at the one LiveSplit ships. -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jhxf-6qff-p2jg" />
+  </ItemGroup>
+
   <!-- Test package versions. -->
   <ItemGroup>
     <PackageVersion Include="Basic.Reference.Assemblies.Net110" Version="1.8.15" />
