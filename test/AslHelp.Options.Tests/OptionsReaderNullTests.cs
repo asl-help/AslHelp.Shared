@@ -298,6 +298,154 @@ public class OptionsReaderNullTests
         Assert.That(verdicts, Is.All.False);
     }
 
+    // A null in a list or dictionary that reaches itself through its items fails where the annotation of the member doesn't allow it.
+    [TestCase("""{"links":[null]}""", "links[0]")]
+    [TestCase("""{"links":[{"next":[null]}]}""", "links[0].next[0]")]
+    [TestCase("""{"maybeLinks":[{"next":[null]}]}""", "maybeLinks[0].next[0]")]
+    [TestCase("""{"branches":{"a":null}}""", "branches.a")]
+    [TestCase("""{"branches":{"a":{"children":{"b":null}}}}""", "branches.a.children.b")]
+    [TestCase("""{"maybeBranches":{"a":{"children":{"b":null}}}}""", "maybeBranches.a.children.b")]
+    [TestCase("""{"rows":[[null]]}""", "rows[0][0]")]
+    [TestCase("""{"rows":[[{"rows":[[null]]}]]}""", "rows[0][0].rows[0][0]")]
+    [TestCase("""{"shelves":{"a":[null]}}""", "shelves.a[0]")]
+    [TestCase("""{"shelves":{"a":[{"shelves":{"b":[null]}}]}}""", "shelves.a[0].shelves.b[0]")]
+    public void Read_NullInARecursiveCollection_ReturnsNullNotAllowed(string json, string path)
+    {
+        Assert.That(Messages<Recursions>(json), Is.EqualTo($"'{path}' can't be null."));
+    }
+
+    // A null in a recursive list or dictionary fails the same way when the read starts at the type of its items.
+    [Test]
+    public void Read_NullInARecursiveCollectionFromItsItemType_ReturnsNullNotAllowed()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Messages<Link>("""{"next":[null]}"""), Is.EqualTo("'next[0]' can't be null."));
+            Assert.That(Messages<Link>("""{"next":[{"next":[null]}]}"""), Is.EqualTo("'next[0].next[0]' can't be null."));
+            Assert.That(Messages<Branch>("""{"children":{"a":null}}"""), Is.EqualTo("'children.a' can't be null."));
+            Assert.That(Messages<Branch>("""{"children":{"a":{"children":{"b":null}}}}"""), Is.EqualTo("'children.a.children.b' can't be null."));
+            Assert.That(Messages<Cell>("""{"rows":[[{"rows":[[null]]}]]}"""), Is.EqualTo("'rows[0][0].rows[0][0]' can't be null."));
+            Assert.That(
+                Messages<Shelf>("""{"shelves":{"a":[{"shelves":{"b":[null]}}]}}"""),
+                Is.EqualTo("'shelves.a[0].shelves.b[0]' can't be null."));
+        }
+    }
+
+    // A recursive list or dictionary takes null where the annotation allows it, in the reader and in the schema.
+    [TestCase("""{"maybeLinks":[null]}""")]
+    [TestCase("""{"links":[{"maybeNext":[null]}]}""")]
+    [TestCase("""{"maybeBranches":{"a":null}}""")]
+    [TestCase("""{"branches":{"a":{"maybeChildren":{"b":null}}}}""")]
+    [TestCase("""{"rows":[[{"maybeRows":[[null]]}]]}""")]
+    [TestCase("""{"shelves":{"a":[{"maybeShelves":{"b":[null]}}]}}""")]
+    public void Read_NullThatTheAnnotationAllowsInARecursiveCollection_Binds(string json)
+    {
+        bool readerAccepts = OptionsReader.Read<Recursions>(json, "a.jsonc").IsOk;
+        bool schemaAccepts = Accepts(OptionsSchemaExporter.Export<Recursions>("Recursions", OptionsReaderSettings.Default), json);
+
+        Assert.That((readerAccepts, schemaAccepts), Is.EqualTo((true, true)));
+    }
+
+    // Without RespectNullableAnnotations every item of a recursive list or dictionary takes null.
+    [Test]
+    public void Read_NullInARecursiveCollectionWithoutRespectNullableAnnotations_Binds()
+    {
+        string json = """{"links":[null,{"next":[null]}],"branches":{"a":null,"b":{"children":{"c":null}}},"rows":[[null]],"shelves":{"a":[null]}}""";
+
+        Assert.That(OptionsReader.Read<Recursions>(json, "a.jsonc", _oblivious).IsOk, Is.True);
+    }
+
+    // A dictionary that reaches itself through 2 types refuses a null value that the annotation doesn't allow.
+    [Test]
+    public void Read_NullInACollectionThatReachesItselfThroughTwoTypes_ReturnsNullNotAllowed()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Messages<Route>("""{"hops":{"a":{"stop":{"hops":{"b":null}}}}}"""), Is.EqualTo("'hops.a.stop.hops.b' can't be null."));
+            Assert.That(Messages<Route>("""{"hops":{"a":{"stop":{"maybeHops":{"b":null}}}}}"""), Is.Empty);
+            Assert.That(
+                Messages<Hop>("""{"stop":{"hops":{"a":{"stop":{"hops":{"b":null}}}}}}"""),
+                Is.EqualTo("'stop.hops.a.stop.hops.b' can't be null."));
+        }
+    }
+
+    // An array, an interface list and an interface dictionary that reach themselves follow the annotation of each member.
+    [TestCase("""{"array":[{"array":[null]}]}""", "'array[0].array[0]' can't be null.")]
+    [TestCase("""{"array":[{"maybeArray":[null]}]}""", "")]
+    [TestCase("""{"list":[{"list":[null]}]}""", "'list[0].list[0]' can't be null.")]
+    [TestCase("""{"list":[{"maybeList":[null]}]}""", "")]
+    [TestCase("""{"forks":{"a":{"forks":{"b":null}}}}""", "'forks.a.forks.b' can't be null.")]
+    [TestCase("""{"forks":{"a":{"maybeForks":{"b":null}}}}""", "")]
+    public void Read_NullInARecursiveArrayOrInterfaceCollection_FollowsTheAnnotation(string json, string expected)
+    {
+        Assert.That(Messages<Grove>(json), Is.EqualTo(expected));
+    }
+
+    // A recursive list of a nullable struct takes null at every depth, because Nullable<T> allows it whatever the annotation.
+    [Test]
+    public void Read_NullInARecursiveListOfANullableStruct_Binds()
+    {
+        var rope = OptionsReader.Read<Rope>("""{"knots":[null,{"knots":[null]}]}""", "a.jsonc").Unwrap();
+
+        Assert.That((rope.Knots[0], rope.Knots[1]?.Knots?[0]), Is.EqualTo(((Knot?)null, (Knot?)null)));
+    }
+
+    // A nullable member of a recursive dictionary takes null for itself but not for its values.
+    [TestCase("""{"plain":{"a":{"children":null}}}""", "")]
+    [TestCase("""{"plain":{"a":{"children":{"b":null}}}}""", "'plain.a.children.b' can't be null.")]
+    [TestCase("""{"plain":{"a":null}}""", "'plain.a' can't be null.")]
+    public void Read_NullForANullableRecursiveMember_FollowsTheAnnotationOfTheValues(string json, string expected)
+    {
+        Assert.That(Messages<Orchard>(json), Is.EqualTo(expected));
+    }
+
+    // A colon key into a recursive dictionary refuses a null value as the spelled-out key does.
+    [Test]
+    public void Read_NullThroughAColonKeyIntoARecursiveDictionary_ReturnsNullNotAllowed()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(Messages<Recursions>("""{"branches:a":null}"""), Is.EqualTo("'branches.a' can't be null."));
+            Assert.That(Messages<Recursions>("""{"maybeBranches:a":null}"""), Is.Empty);
+        }
+    }
+
+    // A recursive list as the root keeps the annotations of the members inside it.
+    [Test]
+    public void Read_NullInsideARecursiveListRoot_ReturnsNullNotAllowed()
+    {
+        Assert.That(Messages<List<Link>>("""[{"next":[{"next":[null]}]}]"""), Is.EqualTo("'[0].next[0].next[0]' can't be null."));
+    }
+
+    // Reads that build the contract of the recursive collections at once agree, because each build completes its own copies.
+    [Test]
+    public void Read_RecursiveCollectionsFromSeveralThreadsAtOnce_EachRefusesTheSameValue()
+    {
+        OptionsReaderSettings settings = new();
+
+        var paths = Enumerable.Range(0, 8)
+            .AsParallel()
+            .Select(_ => OptionsReader.Read<Recursions>("""{"links":[{"maybeNext":[null],"next":[null]}]}""", "a.jsonc", settings))
+            .Select(static result => ((OptionsErrors)result.UnwrapErr()).Errors.Single().Path)
+            .ToArray();
+
+        Assert.That(paths, Is.All.EqualTo("links[0].next[0]"));
+    }
+
+    // The schema takes every document that the reader takes for collections that reach themselves through 2 types, arrays,
+    // interfaces and nullable structs.
+    [TestCase("""{"hops":{"a":{"stop":{"maybeHops":{"b":null}}}}}""", typeof(Route))]
+    [TestCase("""{"array":[{"maybeArray":[null]}],"list":[{"maybeList":[null]}],"forks":{"a":{"maybeForks":{"b":null}}}}""", typeof(Grove))]
+    [TestCase("""{"knots":[null,{"knots":[null]}]}""", typeof(Rope))]
+    [TestCase("""{"plain":{"a":{"children":null}}}""", typeof(Orchard))]
+    public void Export_RecursiveCollections_TakeWhatTheReaderTakes(string json, Type type)
+    {
+        bool readerAccepts = OptionsReader.Read(OptionsReaderSettings.Default, [type], OptionsSource.Json(json, "a.jsonc")).IsOk;
+        bool schemaAccepts = Accepts(OptionsSchemaExporter.Export([type], "Root", OptionsReaderSettings.Default), json);
+
+        Assert.That((readerAccepts, schemaAccepts), Is.EqualTo((true, true)));
+    }
+
     private static bool Accepts(JsonObject schema, string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -315,6 +463,14 @@ public class OptionsReaderNullTests
         {
             return false;
         }
+    }
+
+    // Returns the messages of a read on separate lines, or an empty string when the read binds.
+    private static string Messages<T>(string json)
+    {
+        var result = OptionsReader.Read<T>(json, "a.jsonc");
+
+        return result.IsOk ? "" : string.Join("\n", ((OptionsErrors)result.UnwrapErr()).Errors.Select(static error => error.Message));
     }
 }
 
@@ -361,6 +517,113 @@ file sealed class NullFields
     public List<string?> Maybe = [];
 
     public List<string> Names = [];
+}
+
+file sealed class Branch
+{
+    public Dictionary<string, Branch> Children { get; set; } = [];
+
+    public Dictionary<string, Branch?> MaybeChildren { get; set; } = [];
+}
+
+file sealed class Link
+{
+    public List<Link?> MaybeNext { get; set; } = [];
+
+    public List<Link> Next { get; set; } = [];
+}
+
+// Reaches each collection before the type of its items, so the build reaches each collection again from its own items.
+file sealed class Recursions
+{
+    public Dictionary<string, Branch> Branches { get; set; } = [];
+
+    public List<Link> Links { get; set; } = [];
+
+    public Dictionary<string, Branch?> MaybeBranches { get; set; } = [];
+
+    public List<Link?> MaybeLinks { get; set; } = [];
+
+    public List<List<Cell>> Rows { get; set; } = [];
+
+    public Dictionary<string, List<Shelf>> Shelves { get; set; } = [];
+}
+
+file sealed class Cell
+{
+    public List<List<Cell?>> MaybeRows { get; set; } = [];
+
+    public List<List<Cell>> Rows { get; set; } = [];
+}
+
+file sealed class Shelf
+{
+    public Dictionary<string, List<Shelf?>> MaybeShelves { get; set; } = [];
+
+    public Dictionary<string, List<Shelf>> Shelves { get; set; } = [];
+}
+
+// Reaches its dictionary before Hop, so the dictionary is reached again through Hop and Stop.
+file sealed class Route
+{
+    public Dictionary<string, Hop> Hops { get; set; } = [];
+}
+
+file sealed class Hop
+{
+    public Stop Stop { get; set; } = new();
+}
+
+file sealed class Stop
+{
+    public Dictionary<string, Hop> Hops { get; set; } = [];
+
+    public Dictionary<string, Hop?> MaybeHops { get; set; } = [];
+}
+
+// Reaches each collection before Twig, so the build reaches each collection again from Twig.
+file sealed class Grove
+{
+    public Twig[] Array { get; set; } = [];
+
+    public IReadOnlyDictionary<string, Twig> Forks { get; set; } = new Dictionary<string, Twig>();
+
+    public IReadOnlyList<Twig> List { get; set; } = [];
+}
+
+file sealed class Twig
+{
+    public Twig[] Array { get; set; } = [];
+
+    public IReadOnlyDictionary<string, Twig> Forks { get; set; } = new Dictionary<string, Twig>();
+
+    public IReadOnlyList<Twig> List { get; set; } = [];
+
+    public Twig?[] MaybeArray { get; set; } = [];
+
+    public IReadOnlyDictionary<string, Twig?> MaybeForks { get; set; } = new Dictionary<string, Twig?>();
+
+    public IReadOnlyList<Twig?> MaybeList { get; set; } = [];
+}
+
+file sealed class Rope
+{
+    public List<Knot?> Knots { get; set; } = [];
+}
+
+file struct Knot
+{
+    public List<Knot?>? Knots { get; set; }
+}
+
+file sealed class Orchard
+{
+    public Dictionary<string, Sapling> Plain { get; set; } = [];
+}
+
+file sealed class Sapling
+{
+    public Dictionary<string, Sapling>? Children { get; set; }
 }
 
 file sealed class SplitAnnotations(

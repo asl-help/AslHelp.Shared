@@ -224,7 +224,11 @@ internal sealed class ObjectContract : TypeContract
 /// <summary>
 ///     A list or a dictionary, which is built before its items, so an item type can reach the collection again.
 /// </summary>
-internal abstract class CollectionContract(Type type) : TypeContract(type)
+/// <param name="type">The collection type.</param>
+/// <param name="itemType">The type of the items, without <see cref="Nullable{T}"/>.</param>
+internal abstract class CollectionContract(
+    Type type,
+    Type itemType) : TypeContract(type)
 {
     /// <summary>
     ///     Whether the items reach this collection again, as in <c>class Node : List&lt;Node&gt;</c>.
@@ -237,19 +241,21 @@ internal abstract class CollectionContract(Type type) : TypeContract(type)
     public abstract bool IsComplete { get; }
 
     /// <summary>
+    ///     The type of the items, without <see cref="Nullable{T}"/>, which is set before the contract of the items is built.
+    /// </summary>
+    public Type ItemType { get; } = itemType;
+
+    /// <summary>
     ///     Returns the annotations of the items, or <see langword="null"/> when the collection doesn't have any.
     /// </summary>
     /// <param name="nullability">The annotations of the collection.</param>
-    /// <param name="itemType">The type of the items, without <see cref="Nullable{T}"/>.</param>
     /// <remarks>
     ///     The items of an array have the annotations of its element. The items of a generic collection have those of
     ///     the type argument that its definition enumerates, such as <c>T</c> in <c>List&lt;T&gt;</c> and
     ///     <c>TValue</c> in <c>Dictionary&lt;TKey, TValue&gt;</c>. Any other collection, such as a class that derives
     ///     from <c>List&lt;string&gt;</c>, doesn't have annotations for its items.
     /// </remarks>
-    private protected NullabilityInfo? FindItem(
-        NullabilityInfo nullability,
-        Type itemType)
+    private protected NullabilityInfo? FindItem(NullabilityInfo nullability)
     {
         if (nullability.ElementType is { } element)
         {
@@ -287,7 +293,7 @@ internal abstract class CollectionContract(Type type) : TypeContract(type)
 
             var argument = Type.GenericTypeArguments[item.GenericParameterPosition];
 
-            if ((Nullable.GetUnderlyingType(argument) ?? argument) == itemType)
+            if ((Nullable.GetUnderlyingType(argument) ?? argument) == ItemType)
             {
                 return nullability.GenericTypeArguments[item.GenericParameterPosition];
             }
@@ -300,8 +306,17 @@ internal abstract class CollectionContract(Type type) : TypeContract(type)
 /// <summary>
 ///     A JSON array: an array, a list, a set or another collection that System.Text.Json fills item by item.
 /// </summary>
-internal sealed class ListContract(Type type) : CollectionContract(type)
+/// <param name="type">The list type.</param>
+/// <param name="itemType">The type of the items, without <see cref="Nullable{T}"/>.</param>
+/// <param name="itemIsNullable">Whether an item may be <see langword="null"/>.</param>
+internal sealed class ListContract(
+    Type type,
+    Type itemType,
+    bool itemIsNullable) : CollectionContract(type, itemType)
 {
+    // The copies that WithNullability returned before the items were built, each with the annotations of its items.
+    private List<(ListContract Copy, NullabilityInfo ItemNullability)>? _waitingCopies;
+
     public override bool IsComplete => Item is not null;
 
     public TypeContract Item { get; private set; } = null!;
@@ -310,26 +325,49 @@ internal sealed class ListContract(Type type) : CollectionContract(type)
     ///     Whether an item may be <see langword="null"/>: a <see cref="Nullable{T}"/> item, or a reference item that the
     ///     annotations of the member allow to be <see langword="null"/>.
     /// </summary>
-    public bool ItemIsNullable { get; private set; }
+    public bool ItemIsNullable { get; } = itemIsNullable;
+
+    /// <summary>
+    ///     The recursive list that this copy narrows, or <see langword="null"/> for a list that isn't such a copy.
+    /// </summary>
+    public ListContract? Original { get; private init; }
 
     public override TypeContract WithNullability(NullabilityInfo nullability)
     {
-        // Returns a recursive list unchanged, because a copy of it wouldn't reach itself again. Its items take null.
-        if (IsRecursive || FindItem(nullability, Item.Type) is not { } itemNullability)
+        if (FindItem(nullability) is not { } itemNullability)
         {
             return this;
         }
 
-        var item = Item.WithNullability(itemNullability);
         bool itemIsNullable = ItemIsNullable && itemNullability.ReadState != NullabilityState.NotNull;
+
+        // Narrows the items of a copy of a recursive list once they are built, because the items may still be waiting
+        // for this list.
+        if (IsRecursive)
+        {
+            ListContract copy = new(Type, ItemType, itemIsNullable) { IsRecursive = true, Original = this };
+
+            if (IsComplete)
+            {
+                copy.Complete(Item.WithNullability(itemNullability));
+            }
+            else
+            {
+                (_waitingCopies ??= []).Add((copy, itemNullability));
+            }
+
+            return copy;
+        }
+
+        var item = Item.WithNullability(itemNullability);
 
         if (ReferenceEquals(item, Item) && itemIsNullable == ItemIsNullable)
         {
             return this;
         }
 
-        ListContract list = new(Type);
-        list.Complete(item, itemIsNullable);
+        ListContract list = new(Type, ItemType, itemIsNullable);
+        list.Complete(item);
 
         return list;
     }
@@ -344,18 +382,22 @@ internal sealed class ListContract(Type type) : CollectionContract(type)
             return null;
         }
 
-        ListContract list = new(Type);
-        list.Complete(item, ItemIsNullable);
+        ListContract list = new(Type, ItemType, ItemIsNullable);
+        list.Complete(item);
 
         return list;
     }
 
-    internal void Complete(
-        TypeContract item,
-        bool itemIsNullable)
+    internal void Complete(TypeContract item)
     {
         Item = item;
-        ItemIsNullable = itemIsNullable;
+
+        foreach (var (copy, itemNullability) in _waitingCopies ?? [])
+        {
+            copy.Complete(item.WithNullability(itemNullability));
+        }
+
+        _waitingCopies = null;
     }
 }
 
@@ -367,13 +409,26 @@ internal sealed class ListContract(Type type) : CollectionContract(type)
 ///     The contract of the key, which is a <see cref="StringContract"/>, an <see cref="IntegerContract"/>, a
 ///     <see cref="ChoiceContract"/> or a <see cref="SerializerKeyContract"/>.
 /// </param>
+/// <param name="valueType">The type of the values, without <see cref="Nullable{T}"/>.</param>
+/// <param name="valueIsNullable">Whether a value may be <see langword="null"/>.</param>
 internal sealed class DictionaryContract(
     Type type,
-    TypeContract key) : CollectionContract(type)
+    TypeContract key,
+    Type valueType,
+    bool valueIsNullable) : CollectionContract(type, valueType)
 {
+    // The copies that WithNullability returned before the values were built, each with the annotations of its values.
+    private List<(DictionaryContract Copy, NullabilityInfo ValueNullability)>? _waitingCopies;
+
     public override bool IsComplete => Value is not null;
 
     public TypeContract Key { get; } = key;
+
+    /// <summary>
+    ///     The recursive dictionary that this copy narrows, or <see langword="null"/> for a dictionary that isn't such a
+    ///     copy.
+    /// </summary>
+    public DictionaryContract? Original { get; private init; }
 
     public TypeContract Value { get; private set; } = null!;
 
@@ -381,26 +436,44 @@ internal sealed class DictionaryContract(
     ///     Whether a value may be <see langword="null"/>: a <see cref="Nullable{T}"/> value, or a reference value that
     ///     the annotations of the member allow to be <see langword="null"/>.
     /// </summary>
-    public bool ValueIsNullable { get; private set; }
+    public bool ValueIsNullable { get; } = valueIsNullable;
 
     public override TypeContract WithNullability(NullabilityInfo nullability)
     {
-        // Returns a recursive dictionary unchanged, because a copy of it wouldn't reach itself again. Its values take null.
-        if (IsRecursive || FindItem(nullability, Value.Type) is not { } valueNullability)
+        if (FindItem(nullability) is not { } valueNullability)
         {
             return this;
         }
 
-        var value = Value.WithNullability(valueNullability);
         bool valueIsNullable = ValueIsNullable && valueNullability.ReadState != NullabilityState.NotNull;
+
+        // Narrows the values of a copy of a recursive dictionary once they are built, because the values may still be
+        // waiting for this dictionary.
+        if (IsRecursive)
+        {
+            DictionaryContract copy = new(Type, Key, ItemType, valueIsNullable) { IsRecursive = true, Original = this };
+
+            if (IsComplete)
+            {
+                copy.Complete(Value.WithNullability(valueNullability));
+            }
+            else
+            {
+                (_waitingCopies ??= []).Add((copy, valueNullability));
+            }
+
+            return copy;
+        }
+
+        var value = Value.WithNullability(valueNullability);
 
         if (ReferenceEquals(value, Value) && valueIsNullable == ValueIsNullable)
         {
             return this;
         }
 
-        DictionaryContract dictionary = new(Type, Key);
-        dictionary.Complete(value, valueIsNullable);
+        DictionaryContract dictionary = new(Type, Key, ItemType, valueIsNullable);
+        dictionary.Complete(value);
 
         return dictionary;
     }
@@ -423,18 +496,22 @@ internal sealed class DictionaryContract(
             return null;
         }
 
-        DictionaryContract dictionary = new(Type, key ?? Key);
-        dictionary.Complete(value ?? Value, ValueIsNullable);
+        DictionaryContract dictionary = new(Type, key ?? Key, ItemType, ValueIsNullable);
+        dictionary.Complete(value ?? Value);
 
         return dictionary;
     }
 
-    internal void Complete(
-        TypeContract value,
-        bool valueIsNullable)
+    internal void Complete(TypeContract value)
     {
         Value = value;
-        ValueIsNullable = valueIsNullable;
+
+        foreach (var (copy, valueNullability) in _waitingCopies ?? [])
+        {
+            copy.Complete(value.WithNullability(valueNullability));
+        }
+
+        _waitingCopies = null;
     }
 }
 

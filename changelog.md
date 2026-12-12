@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Fixed the reader taking `null` for an item or a value of a list or dictionary that reaches itself through its items, such as a `Dictionary<string, Node>` whose `Node` has a member of the same dictionary type, when the annotation of the member doesn't allow it.
+
 ## [1.0.0-preview.1] - 2026-12-06
 
 ### Added

@@ -160,14 +160,14 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             : keyType.IsEnum && !IsConverted(keyType) ? Build(keyType, label)
             : CreateSerializerKey(keyType, label);
 
-        DictionaryContract contract = new(type, key);
-        _contracts[type] = contract;
-
         // Lets a reference value take null, as System.Text.Json reads it, because only the member that reaches the
         // dictionary has annotations. WithNullability narrows the copy of a member to the annotations of that member.
         var valueType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(valueType);
-        contract.Complete(Build(underlying ?? valueType, label), valueIsNullable: underlying is not null || !valueType.IsValueType);
+        DictionaryContract contract = new(type, key, underlying ?? valueType, valueIsNullable: underlying is not null || !valueType.IsValueType);
+        _contracts[type] = contract;
+
+        contract.Complete(Build(contract.ItemType, label));
 
         return contract;
     }
@@ -177,15 +177,14 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         JsonTypeInfo typeInfo,
         string label)
     {
-        // The list is known before its items are built, so an item type that reaches it again resolves to it.
-        ListContract contract = new(type);
-        _contracts[type] = contract;
-
         // Lets a reference item take null, as System.Text.Json reads it, because only the member that reaches the list
         // has annotations. WithNullability narrows the copy of a member to the annotations of that member.
         var itemType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(itemType);
-        contract.Complete(Build(underlying ?? itemType, label), itemIsNullable: underlying is not null || !itemType.IsValueType);
+        ListContract contract = new(type, underlying ?? itemType, itemIsNullable: underlying is not null || !itemType.IsValueType);
+        _contracts[type] = contract;
+
+        contract.Complete(Build(contract.ItemType, label));
 
         return contract;
     }
