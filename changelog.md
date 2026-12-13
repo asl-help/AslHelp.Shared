@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+## [1.0.0-preview.2] - 2026-12-13
+
 ### Changed
 - Changed AslHelp.Options to depend on System.Text.Json 10.0.16, the version LiveSplit ships.
 
@@ -203,7 +205,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 - `Result` and `Result<TValue>` for operations that fail without throwing, with `ResultError` as the base type for their errors.
 - `ExceptionError` for returning a caught exception as a failure.
 
-[Unreleased]: https://github.com/asl-help/AslHelp.Shared/compare/1.0.0-preview.1...HEAD
+[Unreleased]: https://github.com/asl-help/AslHelp.Shared/compare/1.0.0-preview.2...HEAD
+[1.0.0-preview.2]: https://github.com/asl-help/AslHelp.Shared/compare/1.0.0-preview.1...1.0.0-preview.2
 [1.0.0-preview.1]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-preview.1...1.0.0-preview.1
 [0.1.0-preview.1]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-alpha.3...0.1.0-preview.1
 [0.1.0-alpha.3]: https://github.com/asl-help/AslHelp.Shared/compare/0.1.0-alpha.2...0.1.0-alpha.3
