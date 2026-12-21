@@ -39,3 +39,5 @@ updates:
       - dependency-name: JsonSchema.Net
       # Keeps Microsoft.CodeAnalysis.CSharp at 4.14.0, because a compiler only loads an analyzer built against its own version or an older version.
       - dependency-name: Microsoft.CodeAnalysis.CSharp
+      # Keeps Microsoft.CodeAnalysis.Analyzers out of the updates, because Dependabot raises Microsoft.CodeAnalysis.CSharp to the same version with it.
+      - dependency-name: Microsoft.CodeAnalysis.Analyzers
