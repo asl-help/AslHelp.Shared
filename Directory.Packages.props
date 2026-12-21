@@ -9,13 +9,13 @@
        also set the version of the Workspaces package with it, because that package needs the compiler of its own
        version. -p:AnalyzerTestOnFloor=true runs them on the compiler the analyzer builds against. -->
   <PropertyGroup>
-    <AnalyzerCompilerVersion>4.14.0</AnalyzerCompilerVersion>
+    <AnalyzerCompilerVersion>5.0.0</AnalyzerCompilerVersion>
     <AnalyzerTestCompilerVersion>5.9.0</AnalyzerTestCompilerVersion>
     <AnalyzerTestCompilerVersion Condition="'$(AnalyzerTestOnFloor)' == 'true'">$(AnalyzerCompilerVersion)</AnalyzerTestCompilerVersion>
   </PropertyGroup>
 
-  <!-- Shared package versions. Microsoft.CodeAnalysis.CSharp 4.14.0 is the compiler of .NET SDK 9.0.300 and Visual
-       Studio 17.14, the oldest SDK and Visual Studio that load the analyzer. -->
+  <!-- Shared package versions. Microsoft.CodeAnalysis.CSharp 5.0.0 is the compiler of .NET SDK 10.0.100 and Visual
+       Studio 2026 18.0, the oldest SDK and Visual Studio that load the analyzer. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(AnalyzerCompilerVersion)" />
