@@ -5,20 +5,18 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
-  <!-- Sets the compiler version the analyzer builds against and the compiler version the analyzer tests use. The tests
-       also set the version of the Workspaces package with it, because that package needs the compiler of its own
-       version. -p:AnalyzerTestOnFloor=true runs them on the compiler the analyzer builds against. -->
   <PropertyGroup>
-    <AnalyzerCompilerVersion>5.0.0</AnalyzerCompilerVersion>
-    <AnalyzerTestCompilerVersion>5.9.0</AnalyzerTestCompilerVersion>
-    <AnalyzerTestCompilerVersion Condition="'$(AnalyzerTestOnFloor)' == 'true'">$(AnalyzerCompilerVersion)</AnalyzerTestCompilerVersion>
+    <!-- Builds the analyzer. 5.0.0 is .NET 10's Roslyn version, the lowest currently supported one. -->
+    <RoslynVersion>5.0.0</RoslynVersion>
+
+    <!-- Runs the analyzer tests on a different Roslyn version. -->
+    <RoslynTestVersion>5.9.0</RoslynTestVersion>
   </PropertyGroup>
 
-  <!-- Shared package versions. Microsoft.CodeAnalysis.CSharp 5.0.0 is the compiler of .NET SDK 10.0.100 and Visual
-       Studio 2026 18.0, the oldest SDK and Visual Studio that load the analyzer. -->
+  <!-- Shared package versions. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(AnalyzerCompilerVersion)" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(RoslynVersion)" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.ComponentModel.Annotations" Version="5.0.0" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
@@ -31,7 +29,7 @@
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="JsonSchema.Net" Version="8.0.5" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(AnalyzerTestCompilerVersion)" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynTestVersion)" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="NUnit" Version="5.0.0" />
     <PackageVersion Include="NUnit.Analyzers" Version="4.16.0" />

@@ -7,8 +7,8 @@
     <TargetFrameworks>netstandard2.0;net11.0</TargetFrameworks>
   </PropertyGroup>
 
-  <!-- Turns off transitive pinning, because a central pin such as System.Memory would raise a dependency above the version
-       that the compiler of AnalyzerCompilerVersion loads. dotnet/roslyn does the same for its analyzers. -->
+  <!-- Taken from dotnet/roslyn: turns off transitive pinning, because a central pin such as System.Memory would raise
+       a dependency above the version that the compiler of RoslynVersion loads. -->
   <PropertyGroup>
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>

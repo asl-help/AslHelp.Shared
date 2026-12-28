@@ -13,7 +13,7 @@ build:
 test:
     dotnet test
     dotnet test test/AslHelp.Options.Tests/AslHelp.Options.Tests.csproj --framework net11.0 -p:OptionsAsset=netstandard2.0
-    dotnet test test/AslHelp.Options.Analyzers.Tests/AslHelp.Options.Analyzers.Tests.csproj -p:AnalyzerTestOnFloor=true
+    dotnet test test/AslHelp.Options.Analyzers.Tests/AslHelp.Options.Analyzers.Tests.csproj -p:RoslynTestVersion=5.0.0
 
 # Format every file in place.
 format:
@@ -29,4 +29,4 @@ check: encoding
     dotnet build --no-incremental
     dotnet test --no-build
     dotnet test test/AslHelp.Options.Tests/AslHelp.Options.Tests.csproj --framework net11.0 -p:OptionsAsset=netstandard2.0
-    dotnet test test/AslHelp.Options.Analyzers.Tests/AslHelp.Options.Analyzers.Tests.csproj -p:AnalyzerTestOnFloor=true
+    dotnet test test/AslHelp.Options.Analyzers.Tests/AslHelp.Options.Analyzers.Tests.csproj -p:RoslynTestVersion=5.0.0

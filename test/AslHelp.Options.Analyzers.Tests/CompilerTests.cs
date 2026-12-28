@@ -9,16 +9,16 @@ namespace AslHelp.Options.Analyzers.Tests;
 [TestFixture]
 public class CompilerTests
 {
-    // The build of this project writes AnalyzerTestCompilerVersion into its metadata. Roslyn assembly versions end in .0.
-    private static readonly Version _testCompilerVersion = Version.Parse(typeof(CompilerTests).Assembly
+    // The build of this project writes RoslynTestVersion into its metadata. Roslyn assembly versions end in .0.
+    private static readonly Version _roslynTestVersion = Version.Parse(typeof(CompilerTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
-        .Single(static attribute => attribute.Key == "AnalyzerTestCompilerVersion")
+        .Single(static attribute => attribute.Key == "RoslynTestVersion")
         .Value + ".0");
 
-    // A run with -p:AnalyzerTestOnFloor=true only checks the oldest compiler when that compiler is the one the tests load.
+    // A run with -p:RoslynTestVersion=5.0.0 only checks the oldest compiler when that compiler is the one the tests load.
     [Test]
-    public void Compiler_InTestRun_IsAnalyzerTestCompilerVersion()
+    public void Compiler_InTestRun_IsRoslynTestVersion()
     {
-        Assert.That(typeof(CSharpCompilation).Assembly.GetName().Version, Is.EqualTo(_testCompilerVersion));
+        Assert.That(typeof(CSharpCompilation).Assembly.GetName().Version, Is.EqualTo(_roslynTestVersion));
     }
 }
