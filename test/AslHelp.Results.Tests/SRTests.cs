@@ -14,8 +14,8 @@ public class SRTests
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(typeof(SR).FullName, Is.EqualTo("AslHelp.Results.SR"));
-            Assert.That(typeof(SR).Assembly.GetManifestResourceNames(), Does.Contain("AslHelp.Results.SR.resources"));
+            Assert.That(typeof(SR).FullName, Is.EqualTo("AslHelp.SR"));
+            Assert.That(typeof(SR).Assembly.GetManifestResourceNames(), Does.Contain("AslHelp.SR.resources"));
         }
     }
 

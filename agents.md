@@ -33,7 +33,7 @@ The build of the analyzer tests packs AslHelp.Options, because a test checks tha
 
 - Text files are UTF-8 without a BOM. Git stores them with LF line endings.
 - `readme.md`, `changelog.md` and this file change in the same commit as the code they describe.
-- Text a user reads goes in the project's `SR.resx`, sorted by key. Keep each generated class in the namespace named after its project, such as `AslHelp.Results.SR`, because ILRepack renames a second `SR` with the same full name and its lookup then fails.
+- Text a user reads goes in the project's `SR.resx`, sorted by key. Keep the full name of each generated class unique across all asl-help assemblies, such as `AslHelp.SR` in AslHelp.Results, because ILRepack renames a second `SR` with the same full name and its lookup then fails.
 - `System.Memory` and `System.Text.Json` stay at the versions the master branch of LiveSplit ships, because a plugin in LiveSplit gets the copies LiveSplit loaded. Dependabot skips both, so raise them by hand when LiveSplit does. An advisory for 1 of those versions gets a `NuGetAuditSuppress` item in `Directory.Packages.props`, which goes away with the raise.
 - JsonSchema.Net stays at 8.0.5, the last version under the MIT license, and Dependabot skips it. Only the options tests use it, to check that every document the reader takes validates against the exported schema.
 - Microsoft.CodeAnalysis.CSharp stays at 5.0.0 for the analyzer, because a compiler only loads an analyzer built against its own version or an older version. Dependabot skips it. It also skips Microsoft.CodeAnalysis.Analyzers, because an update of that package raises Microsoft.CodeAnalysis.CSharp to the same version. Raise Microsoft.CodeAnalysis.Analyzers by hand.
