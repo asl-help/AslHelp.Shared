@@ -49,9 +49,9 @@
     <PackageLicenseExpression>0BSD</PackageLicenseExpression>
     <PackageReadmeFile>readme.md</PackageReadmeFile>
 
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-    <EmbedUntrackedSources>true</EmbedUntrackedSources>
   </PropertyGroup>
 
   <!-- CI. -->
