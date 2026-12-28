@@ -40,6 +40,6 @@ public class SRTests
     {
         Assert.That(
             () => Result.Ok().UnwrapErr(),
-            Throws.InvalidOperationException.With.Message.EqualTo("The result is a success and has no error."));
+            Throws.InvalidOperationException.With.Message.EqualTo("Cannot unwrap error on successful result."));
     }
 }

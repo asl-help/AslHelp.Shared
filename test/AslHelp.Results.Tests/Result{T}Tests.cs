@@ -184,7 +184,7 @@ public partial class ResultOfTTests
     {
         Assert.That(
             static () => Result.Ok(42).UnwrapErr(),
-            Throws.InvalidOperationException.With.Message.EqualTo("The result is a success and has no error."));
+            Throws.InvalidOperationException.With.Message.EqualTo("Cannot unwrap error on successful result."));
     }
 
     // TryUnwrapErr hands out the error only on a failure.

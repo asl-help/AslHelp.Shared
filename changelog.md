@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Changed
 - Changed the analyzer of AslHelp.Options to need the .NET 10 SDK or Visual Studio 2026. An older compiler warns with CS9057 and doesn't run it.
+- Changed the message of the exception that `UnwrapErr` throws on a success to "Cannot unwrap error on successful result."
 
 ## [1.0.0-preview.2] - 2026-12-13
 
