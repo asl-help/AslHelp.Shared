@@ -4,11 +4,10 @@
 
 A small logger for .NET that writes to sinks.
 
-- Messages that are only built when a sink writes at their level
-- Scopes that indent the lines inside them
-- A file sink that writes on its own thread and trims the file in place
-- Log files that several sinks and processes can share
-- Formats from `LogParts`, from the methods of `LogFormat` or from a delegate of your own
+- Messages are only built when a sink writes at the given [level](#levels)
+- Scopes indent the lines inside them and can be nested
+- The [file sink](#filesink) writes on its own thread and trims the oldest lines
+- Several sinks and processes can write to the same file
 
 ```
 dotnet add package AslHelp.Logging --prerelease
@@ -17,6 +16,8 @@ dotnet add package AslHelp.Logging --prerelease
 ## Usage
 
 ```cs
+using AslHelp.Logging;
+
 using var logger = new Logger();
 logger.AddSink(new FileSink("app.log", LogLevel.Debug, maxLines: 10_000, linesToErase: 1_000));
 
@@ -38,23 +39,16 @@ using (logger.BeginScope(LogLevel.Information, "Loading the player"))
 
 ## Levels
 
-| Method | `LogLevel` | In a line |
+| `Logger` method | `LogLevel` | Output |
 | --- | --- | --- |
 | `LogTrace` | `Trace` | `[trce]` |
 | `LogDebug` | `Debug` | `[dbug]` |
 | `LogInformation` | `Information` | `[info]` |
 | `LogWarning` | `Warning` | `[warn]` |
 | `LogError` | `Error` | `[fail]` |
-| `Log(level, ...)` | A level picked at run time | The name of that level |
+| `Log` | The level you pass | The short name of that level |
 
-## File sink
-
-| Parameter | What it is |
-| --- | --- |
-| `path` | The file to write to. |
-| `minimumLevel` | The lowest level the sink writes. |
-| `maxLines` | The most lines the file has before a trim. |
-| `linesToErase` | How many of the oldest lines a trim erases at a time. |
+## `FileSink`
 
 ```cs
 var options = new FileSinkOptions
@@ -66,16 +60,26 @@ var options = new FileSinkOptions
 logger.AddSink(new FileSink("app.log", LogLevel.Information, maxLines: 10_000, linesToErase: 1_000, options));
 ```
 
-| Option | Default | What it does |
+| `FileSink` parameter | Description |
+| --- | --- |
+| `path` | The file to write to. |
+| `minimumLevel` | The lowest level the sink writes. |
+| `maxLines` | The most lines the file can have before it's trimmed. |
+| `linesToErase` | How many of the oldest lines are erased at a time. |
+| `options` | The `FileSinkOptions` below. |
+
+| `FileSinkOptions` property | Default | Description |
 | --- | --- | --- |
-| `DisposeTimeout` | 2 seconds | How long `Dispose` waits for the queued lines to reach the file. |
+| `DisposeTimeout` | 2 seconds | How long `Dispose` waits for the queued lines to be written. |
 | `Encoding` | UTF-8 without a BOM | The encoding of the file. |
-| `Formatter` | `LogFormatter.Create(minimumLevel)` | Turns each event into the line the sink writes. |
-| `FullMode` | `DropNewest` | What a write does while the queue is full. `DropNewest` drops the new event. `Wait` waits for room. |
-| `LockTimeout` | 5 seconds | How long the sink waits for the lock that the writers of the file share. |
-| `QueueCapacity` | 8,192 | The most events in the queue. `null` removes the bound. |
+| `Formatter` | `LogFormatter.Create(minimumLevel)` | The [format](#format) of each line. The default writes the timestamp and the level, and at `Trace` also the location. |
+| `FullMode` | `DropNewest` | What happens to a new event while the queue is full. `DropNewest` drops it. `Wait` waits for room. |
+| `LockTimeout` | 5 seconds | How long the sink waits while another sink or process writes to the file. |
+| `QueueCapacity` | 8,192 | The most events in the queue. `null` removes the limit. |
 
 ## Format
+
+### `LogParts`
 
 ```cs
 using var logger = new Logger();
@@ -97,12 +101,14 @@ class Player(Logger logger)
 [warn] Low health. (Attach @ Program.cs:11)
 ```
 
-| `LogParts` | What it adds |
+| `LogParts` enum | Description |
 | --- | --- |
-| `None` | Nothing, only the message. |
+| `None` | Only the message. |
 | `Timestamp` | `[2026-12-03 07:30:49.062]` in local time, at the start. |
 | `Level` | `[info]`, after the timestamp. |
 | `Location` | `(member @ File.cs:line)`, after the message. |
+
+### `LogFormatter`
 
 ```cs
 var options = new FileSinkOptions { Formatter = (in LogEvent e) => $"[game] {e.Message}" };
@@ -115,25 +121,34 @@ logger.LogWarning("Low health.");
 [game] Low health.
 ```
 
+### `LogFormat`
+
 ```cs
-var e = new LogEvent(LogLevel.Warning, "Low health.", "", "", 0);
-var sb = new StringBuilder();
+var options = new FileSinkOptions { Formatter = Format };
+logger.AddSink(new FileSink("app.log", LogLevel.Debug, maxLines: 10_000, linesToErase: 1_000, options));
 
-LogFormat.AppendLevel(sb, e);
-LogFormat.AppendMessage(sb, e);
+logger.LogWarning("Low health.");
 
-Console.WriteLine(sb.ToString());
+static string Format(in LogEvent e)
+{
+    var sb = new StringBuilder("[game] ");
+
+    LogFormat.AppendLevel(sb, e);
+    LogFormat.AppendMessage(sb, e);
+
+    return sb.ToString();
+}
 ```
 
 ```
-[warn] Low health.
+[game] [warn] Low health.
 ```
 
-| `LogFormat` method | What it appends |
+| `LogFormat` method | Description |
 | --- | --- |
 | `AppendTimestamp` | `[yyyy-MM-dd HH:mm:ss.fff] ` in local time. |
 | `AppendLevel` | `[info] `, the short name of the level. |
-| `AppendIndent` | The spaces and the marker of a line in a scope, by the width and the marker you pass. |
+| `AppendIndent` | The indent of a line in a scope, with the width and the marker you pass. |
 | `AppendMessage` | The message, with its line breaks written as `\n` and `\r`. |
 | `AppendLocation` | ` (member @ File.cs:line)`, or nothing for an event without a member. |
 

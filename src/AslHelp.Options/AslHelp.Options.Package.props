@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <Description>Options for asl-help: bind JSONC to an options type, check it and export its JSON schema.</Description>
+    <Description>Options for asl-help. Provides a small reader that checks JSON or JSONC and binds it to a type.</Description>
     <PackageTags>options json jsonc schema</PackageTags>
   </PropertyGroup>
 

@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <Description>Result types for asl-help: operations that fail without throwing.</Description>
+    <Description>Results for asl-help. Provides small types for operations that fail without throwing.</Description>
     <PackageTags>result error-handling railway rust</PackageTags>
   </PropertyGroup>
 
