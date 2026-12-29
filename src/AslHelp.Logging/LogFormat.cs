@@ -4,30 +4,23 @@ using System.Text;
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Provides the parts of a formatted line, for a formatter of your own.
+///     Provides methods that append the parts of a line, for a custom <see cref="LogFormatter"/>.
 /// </summary>
-/// <remarks>
-///     The formatters <c>LogFormatter.Create</c> returns write <c>[timestamp] [level] indent message (location)</c>
-///     from these parts. Each part appends to the builder without allocating, apart from the growth of the builder.
-/// </remarks>
 public static class LogFormat
 {
-    // Ends the folders of a caller's file path, which can come from a build on any system.
+    // Has both separators, because a caller's file path can come from a build on any system.
     private static readonly char[] _directorySeparators = ['/', '\\'];
 
     private static readonly char[] _lineBreaks = ['\r', '\n'];
 
     /// <summary>
-    ///     Appends the time the event was written, in local time, in brackets and followed by a space.
+    ///     Appends the event's timestamp in local time as <c>[yyyy-MM-dd HH:mm:ss.fff]</c>, followed by a space.
     /// </summary>
     /// <param name="builder">The builder to append to.</param>
     /// <param name="logEvent">The event whose <see cref="LogEvent.Timestamp"/> to append.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="builder"/> is <see langword="null"/>.
     /// </exception>
-    /// <remarks>
-    ///     The timestamp is written as <c>[yyyy-MM-dd HH:mm:ss.fff] </c>.
-    /// </remarks>
     public static void AppendTimestamp(StringBuilder builder, in LogEvent logEvent)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -46,16 +39,13 @@ public static class LogFormat
     }
 
     /// <summary>
-    ///     Appends the short name of the level of the event, in brackets and followed by a space.
+    ///     Appends the short name of the event's level in brackets, such as <c>[info]</c>, followed by a space.
     /// </summary>
     /// <param name="builder">The builder to append to.</param>
     /// <param name="logEvent">The event whose <see cref="LogEvent.Level"/> to append.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="builder"/> is <see langword="null"/>.
     /// </exception>
-    /// <remarks>
-    ///     The name is the one <see cref="LogLevelExtensions.ToShortName(LogLevel)"/> returns, such as <c>[info] </c>.
-    /// </remarks>
     public static void AppendLevel(StringBuilder builder, in LogEvent logEvent)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -64,7 +54,8 @@ public static class LogFormat
     }
 
     /// <summary>
-    ///     Appends the indent of an event that was written in a scope.
+    ///     Appends the indent and the marker of an event that was written in a scope, or nothing when
+    ///     <see cref="LogEvent.Indent"/> is zero or less.
     /// </summary>
     /// <param name="builder">The builder to append to.</param>
     /// <param name="logEvent">The event whose <see cref="LogEvent.Indent"/> to append.</param>
@@ -77,11 +68,8 @@ public static class LogFormat
     ///     The event was written in a scope and <paramref name="indentWidth"/> is negative.
     /// </exception>
     /// <exception cref="OverflowException">
-    ///     The indent of the event times <paramref name="indentWidth"/> is greater than <see cref="int.MaxValue"/>.
+    ///     The event's indent times <paramref name="indentWidth"/> doesn't fit in an <see cref="int"/>.
     /// </exception>
-    /// <remarks>
-    ///     An event outside of every scope, whose indent is zero or less, gets no indent and no marker.
-    /// </remarks>
     public static void AppendIndent(StringBuilder builder, in LogEvent logEvent, int indentWidth, string? nestedMarker)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -95,7 +83,7 @@ public static class LogFormat
     }
 
     /// <summary>
-    ///     Appends the message of the event with its line breaks escaped.
+    ///     Appends the event's message, with its line breaks written as <c>\n</c> and <c>\r</c> to keep it on one line.
     /// </summary>
     /// <param name="builder">The builder to append to.</param>
     /// <param name="logEvent">The event whose <see cref="LogEvent.Message"/> to append.</param>
@@ -103,9 +91,7 @@ public static class LogFormat
     ///     <paramref name="builder"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    ///     A line break is written as <c>\n</c> or <c>\r</c>, so one event is one line in a file and a trim that
-    ///     counts lines erases whole events. A <see langword="null"/> message appends nothing, because a sink must not
-    ///     drop the line.
+    ///     A <see langword="null"/> message appends nothing.
     /// </remarks>
     public static void AppendMessage(StringBuilder builder, in LogEvent logEvent)
     {
@@ -136,7 +122,8 @@ public static class LogFormat
     }
 
     /// <summary>
-    ///     Appends the place the event was written from, after a space and in parentheses.
+    ///     Appends the place the event was written from as <c>(member @ File.cs:line)</c> after a space, or nothing for an
+    ///     event without a member name.
     /// </summary>
     /// <param name="builder">The builder to append to.</param>
     /// <param name="logEvent">The event whose member, file and line to append.</param>
@@ -144,9 +131,8 @@ public static class LogFormat
     ///     <paramref name="builder"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    ///     The place is written as <c> (member @ File.cs:line)</c>, with the file name only. An event without a member
-    ///     name appends nothing. A host that can't map a compiled action back to a source line records no line, so
-    ///     only the file is written then.
+    ///     The file is left out when <see cref="LogEvent.FilePath"/> is empty, and the line number when
+    ///     <see cref="LogEvent.LineNumber"/> is zero or less.
     /// </remarks>
     public static void AppendLocation(StringBuilder builder, in LogEvent logEvent)
     {
@@ -161,8 +147,7 @@ public static class LogFormat
 
         if (logEvent.FilePath is { Length: > 0 } filePath)
         {
-            // Takes the text after the last separator, because `Path.GetFileName` allocates. On .NET Framework it also
-            // throws for a character that isn't allowed in a path.
+            // Avoids `Path.GetFileName`, because it allocates and on .NET Framework throws for an invalid character.
             int nameStart = filePath.LastIndexOfAny(_directorySeparators) + 1;
 
             _ = builder.Append(" @ ").Append(filePath, nameStart, filePath.Length - nameStart);

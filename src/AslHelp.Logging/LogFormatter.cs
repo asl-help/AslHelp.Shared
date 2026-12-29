@@ -20,20 +20,20 @@ public static class LogFormatterExtensions
     extension(LogFormatter)
     {
         /// <summary>
-        ///     Returns the formatter for a sink that writes at the specified level and above.
+        ///     Creates a formatter for a sink that writes at the specified level and above.
         /// </summary>
         /// <param name="minimumLevel">The lowest level the sink writes.</param>
         /// <param name="includeTimestamp">
         ///     <see langword="true"/> to start each line with a timestamp, or <see langword="false"/> for a sink that
-        ///     stamps its own lines.
+        ///     adds its own.
         /// </param>
         /// <returns>
-        ///     A formatter that renders <c>[timestamp] [level] message</c>, without the timestamp when
+        ///     A formatter that renders <c>[timestamp] [level] indent message</c>, without the timestamp when
         ///     <paramref name="includeTimestamp"/> is <see langword="false"/>.
         /// </returns>
         /// <remarks>
-        ///     At <see cref="LogLevel.Trace"/>, the formatter adds <c>(member @ File.cs:line)</c>, where the line was
-        ///     written, because the location is only worth the width while someone reads every step.
+        ///     When <paramref name="minimumLevel"/> is <see cref="LogLevel.Trace"/>, the formatter also writes the location, as
+        ///     <c>(member @ File.cs:line)</c>.
         /// </remarks>
         public static LogFormatter Create(LogLevel minimumLevel, bool includeTimestamp = true)
         {
@@ -53,7 +53,7 @@ public static class LogFormatterExtensions
         }
 
         /// <summary>
-        ///     Returns a formatter that writes the message and the specified parts of each line.
+        ///     Creates a formatter that writes the message and the specified parts of each line.
         /// </summary>
         /// <param name="parts">The parts to write besides the message.</param>
         /// <returns>
@@ -61,9 +61,7 @@ public static class LogFormatterExtensions
         ///     <paramref name="parts"/>.
         /// </returns>
         /// <remarks>
-        ///     A line in a scope is indented by 2 spaces for each scope and marked with <c>=&gt; </c>. The formatter
-        ///     writes each part with the matching method of <see cref="LogFormat"/>. Each call allocates only the line
-        ///     it returns.
+        ///     A line in a scope is indented by 2 spaces for each scope and marked with <c>=&gt; </c>.
         /// </remarks>
         public static LogFormatter Create(LogParts parts)
         {
@@ -82,8 +80,7 @@ file sealed class PartsFormatter(
 
     private const string NestedMarker = "=> ";
 
-    // Keeps one builder per thread for the next line, because a sink formats every line on the same thread. No code
-    // of the caller's runs while a line is built, so a line never needs a second builder.
+    // Never in use twice on a thread, because none of the caller's code runs while a line is built.
     [ThreadStatic]
     private static StringBuilder? _cachedBuilder;
 

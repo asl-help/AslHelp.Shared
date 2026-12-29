@@ -6,7 +6,7 @@ namespace AslHelp.Logging;
 public static class LogLevelExtensions
 {
     /// <summary>
-    ///     Returns the four-character name a formatted line shows for a level.
+    ///     Returns the 4-character name that a formatted line shows for the level.
     /// </summary>
     /// <param name="level">The level to name.</param>
     /// <returns>
