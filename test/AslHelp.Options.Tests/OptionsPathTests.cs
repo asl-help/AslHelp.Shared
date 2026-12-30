@@ -7,35 +7,31 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class OptionsPathTests
 {
-    // The document itself has the empty path.
     [Test]
     public void Document_IsEmpty()
     {
         Assert.That(OptionsPath.Document.ToString(), Is.Empty);
     }
 
-    // A plain key follows a dot, except at the start.
     [Test]
     public void PlainKeys_AreJoinedByDots()
     {
         Assert.That(OptionsPath.Document.Append("output").Append("kind").ToString(), Is.EqualTo("output.kind"));
     }
 
-    // An index is a number in brackets, with no dot before it.
     [Test]
     public void Index_IsInBrackets()
     {
         Assert.That(OptionsPath.Document.Append("versions").Append(0).Append("hash").ToString(), Is.EqualTo("versions[0].hash"));
     }
 
-    // Nested lists give 1 bracket per level.
     [Test]
     public void NestedIndexes_FollowEachOther()
     {
         Assert.That(OptionsPath.Document.Append("grid").Append(1).Append(0).ToString(), Is.EqualTo("grid[1][0]"));
     }
 
-    // A key that isn't plain is a JSON string in brackets, with JSON escapes.
+    // A key that isn't plain is a JSON string in brackets.
     [TestCase("a.b", "map[\"a.b\"]")]
     [TestCase("a[0]", "map[\"a[0]\"]")]
     [TestCase("C:\\Games", "map[\"C:\\\\Games\"]")]
@@ -50,7 +46,7 @@ public class OptionsPathTests
         Assert.That(OptionsPath.Document.Append("map").Append(key).ToString(), Is.EqualTo(path));
     }
 
-    // A key made only of digits is always quoted, so it can't be read as an index.
+    // A key of digits is quoted, because it would look like an index otherwise.
     [Test]
     public void KeyOfDigits_IsQuoted()
     {
@@ -61,28 +57,25 @@ public class OptionsPathTests
         }
     }
 
-    // A key with digits and other characters stays plain.
     [Test]
     public void KeyWithDigitsAndLetters_IsPlain()
     {
         Assert.That(OptionsPath.Document.Append("ports").Append("0x1").ToString(), Is.EqualTo("ports.0x1"));
     }
 
-    // A first key that isn't plain opens with its bracket.
     [Test]
     public void QuotedFirstKey_OpensWithTheBracket()
     {
         Assert.That(OptionsPath.Document.Append("size:x").ToString(), Is.EqualTo("[\"size:x\"]"));
     }
 
-    // A key with a non-ASCII letter stays plain.
     [Test]
     public void NonAsciiKey_IsPlain()
     {
         Assert.That(OptionsPath.Document.Append("größe").ToString(), Is.EqualTo("größe"));
     }
 
-    // The path of STJ's exceptions comes in the grammar of the options layer.
+    // A path from System.Text.Json turns into the syntax of `OptionsPath`.
     [TestCase("$", "")]
     [TestCase("$.size", "size")]
     [TestCase("$.output.kind", "output.kind")]
@@ -96,7 +89,7 @@ public class OptionsPathTests
         Assert.That(StjErrors.TranslatePath(stjPath).ToString(), Is.EqualTo(path));
     }
 
-    // .NET escapes a quote inside a quoted key while .NET Framework doesn't, and both translate the same.
+    // .NET escapes a quote inside a quoted key, but .NET Framework doesn't.
     [TestCase("$['a\\'b.c']")]
     [TestCase("$['a'b.c']")]
     public void Translate_StjPath_QuoteInAKey_IsReadOnBothFrameworks(string stjPath)
@@ -104,7 +97,6 @@ public class OptionsPathTests
         Assert.That(StjErrors.TranslatePath(stjPath).ToString(), Is.EqualTo("[\"a'b.c\"]"));
     }
 
-    // A path that doesn't parse becomes the document.
     [TestCase(null)]
     [TestCase("")]
     [TestCase("size")]

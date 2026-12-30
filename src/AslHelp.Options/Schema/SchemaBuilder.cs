@@ -22,7 +22,6 @@ internal sealed class SchemaBuilder
     private readonly SchemaKeys _keys;
     private readonly PresenceSchema _presence;
 
-    /// <param name="settings">The settings of the read the schema describes.</param>
     public SchemaBuilder(OptionsReaderSettings settings)
     {
         _keys = SchemaKeys.Create(settings);
@@ -39,7 +38,7 @@ internal sealed class SchemaBuilder
             ["title"] = title,
         };
 
-        // Points the patterns of a nullable root at the first branch of its anyOf, because WithNull moves the schema there.
+        // Points into the `anyOf` for a nullable root, because `WithNull` moves the schema there.
         var body = contract.Parts.Count > 0
             ? PartsSchema(contract)
             : contract.Root is ObjectContract section
@@ -58,8 +57,7 @@ internal sealed class SchemaBuilder
         return schema;
     }
 
-    // Lists the colon keys that reach into the sections and dictionaries of the object. A colon key can't enter a type
-    // that's already on its path, so a recursive type ends there.
+    // Stops at a type that is already on the path, because a colon key can't enter a type twice.
     private void AddColonKeys(
         ObjectContract section,
         HashSet<Type> entered,
@@ -83,14 +81,12 @@ internal sealed class SchemaBuilder
             {
                 case ObjectContract target when !entered.Contains(target.Type):
                 {
-                    // Takes a rest that isn't a key of an open section, because the reader reads it as an unknown key of
-                    // that section and keeps or drops it. The lookahead leaves out a rest that reaches a member, which
-                    // the listed keys check. A section without members doesn't get a lookahead, because an empty alternation
-                    // would leave out a rest that starts with a colon. [\s\S] leaves out an empty rest, which fails in the
-                    // reader.
+                    // Takes a rest that doesn't reach a member, because the reader treats it as an unknown key of the section.
                     if (target.IsOpen)
                     {
+                        // Skips the lookahead without members, because an empty alternation would exclude a rest that starts with a colon.
                         string members = target.Members.Count > 0 ? "(?!(?:" + MemberAlternation(target) + ")(?::|$))" : "";
+                        // Needs a character after the colon, because the reader fails for an empty rest.
                         patternProperties["^" + _keys.Pattern(key) + ":" + members + @"[\s\S]"] = true;
                     }
 
@@ -107,7 +103,6 @@ internal sealed class SchemaBuilder
         }
     }
 
-    // The default of a bool, number, string or plain enum member, as a new instance has it.
     private static JsonNode? DefaultOf(
         MemberContract member,
         object? instance)
@@ -154,7 +149,6 @@ internal sealed class SchemaBuilder
         return new() { ["type"] = "array", ["items"] = Typed(list.Item, itemRules, list.ItemIsNullable) };
     }
 
-    // Returns the keys of the members as 1 alternation, each in the letter cases the reader matches.
     private string MemberAlternation(ObjectContract section)
     {
         return string.Join("|", section.Members.Select(member => _keys.Pattern(member.Key)));
@@ -175,7 +169,7 @@ internal sealed class SchemaBuilder
         {
             parts.Add(new JsonObject { ["not"] = new JsonObject { ["type"] = "null" } });
 
-            // [Required] takes a string with at least 1 character that isn't U+0020 or U+0009 to U+000D.
+            // Excludes the same characters as `ValueRuleChecker.IsBlank`.
             if (member.Type is StringContract && !required.AllowEmptyStrings)
             {
                 parts.Add(new JsonObject { ["pattern"] = "[^\\t-\\r ]" });
@@ -197,7 +191,7 @@ internal sealed class SchemaBuilder
         return schema;
     }
 
-    // Moves the entries of a node into another, since a node belongs to 1 parent at a time.
+    // Moves the entries, because a node can only have 1 parent.
     private static void MoveInto(
         JsonNode? source,
         JsonNode destination)
@@ -227,7 +221,6 @@ internal sealed class SchemaBuilder
         }
     }
 
-    // Builds the schema of a section. The patterns of any-case keys refer to its properties through the pointer.
     private JsonObject ObjectSchema(
         ObjectContract section,
         bool isRoot,
@@ -244,7 +237,7 @@ internal sealed class SchemaBuilder
         JsonObject properties = [];
         JsonObject patternProperties = [];
 
-        // Leaves $schema exact like in the reader, so it doesn't get a pattern.
+        // Doesn't add a pattern for `$schema`, because the reader only matches it exactly.
         if (isRoot && !section.TryGetMember(SchemaKey, out _))
         {
             properties[SchemaKey] = new JsonObject { ["type"] = "string" };
@@ -288,8 +281,7 @@ internal sealed class SchemaBuilder
         return schema;
     }
 
-    // An open object takes unknown keys, but a key that starts with a member's name and a colon is a colon key, which
-    // the reader expands, so it has to be one of the listed colon keys or match a pattern.
+    // Only allows the listed colon keys, because the reader expands any key that starts with a member and a colon.
     private JsonObject OpenPropertyNames(
         ObjectContract section,
         JsonObject properties,
@@ -317,8 +309,6 @@ internal sealed class SchemaBuilder
         return new() { ["anyOf"] = choices };
     }
 
-    // Builds the root schema of several types from the properties, required members and rules of each. It takes an
-    // unknown key when every type drops it, like the reader.
     private JsonObject PartsSchema(RootContract contract)
     {
         var combined = (ObjectContract)contract.Root;
@@ -364,7 +354,6 @@ internal sealed class SchemaBuilder
         return union;
     }
 
-    // Refers to the entry of a section or a recursive collection in $defs, which is built on first use.
     private JsonObject Ref(TypeContract contract)
     {
         if (!_defNames.TryGetValue(contract.Type, out string? name))
@@ -377,11 +366,10 @@ internal sealed class SchemaBuilder
                 name = baseName + number;
             }
 
-            // The name is taken before the type is built, so a recursive type refers to its own entry.
+            // Takes the name before building the type, so a recursive type refers to its own entry.
             _defNames.Add(contract.Type, name);
             _defs[name] = null;
-            // Builds the entry of a recursive collection from the original, because the copies of the members share the
-            // entry and the original takes every null a copy takes.
+            // Uses the original, because its copies share the entry and it takes every `null` that a copy takes.
             _defs[name] = contract switch
             {
                 ObjectContract section => ObjectSchema(section, isRoot: false, "#/$defs/" + name + "/properties/"),
@@ -393,7 +381,6 @@ internal sealed class SchemaBuilder
         return new() { ["$ref"] = "#/$defs/" + name };
     }
 
-    // The schema of a value of the type, with the item rules on its innermost values.
     private JsonNode Typed(
         TypeContract type,
         IReadOnlyList<ValueRule> itemRules,
@@ -421,7 +408,7 @@ internal sealed class SchemaBuilder
             _ => true,
         };
 
-        // A value of any kind, as an untyped member or a converter takes it, is null only when the member takes null.
+        // Excludes `null`, because a schema that takes any value would take it too.
         if (schema is JsonValue && !isNullable)
         {
             schema = new JsonObject { ["not"] = new JsonObject { ["type"] = "null" } };

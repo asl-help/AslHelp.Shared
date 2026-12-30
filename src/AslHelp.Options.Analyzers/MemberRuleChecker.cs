@@ -8,14 +8,10 @@ using System.Text.RegularExpressions;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     Reports the validation attributes and the key of an option that the reader throws for, as <c>MemberRules</c> and
-///     <c>ContractBuilder.CreateMember</c> of the reader check them.
+///     Reports <c>ASLOPT001</c> to <c>ASLOPT005</c> for the validation attributes and the key of an option.
 /// </summary>
 internal static class MemberRuleChecker
 {
-    /// <summary>
-    ///     Reports <c>ASLOPT001</c> to <c>ASLOPT005</c> for 1 option.
-    /// </summary>
     public static void Check(
         SymbolAnalysisContext context,
         KnownSymbols symbols,
@@ -58,7 +54,7 @@ internal static class MemberRuleChecker
             {
                 bool fits = CheckFit(context, location, "MaxLength", hasLength, ownKind, ownKind, type);
 
-                // MaxLength without an argument has the length -1, which means the largest length allowed.
+                // Treats -1 as no limit, because that is the length of a `MaxLength` without an argument.
                 int length = attribute.ConstructorArguments is [{ Value: int value }] && value != -1 ? value : int.MaxValue;
 
                 if (KnownSymbols.Is(attribute, symbols.MaxLengthAttribute) && CheckLengths(context, location, "MaxLength", 0, length) && fits)
@@ -82,7 +78,7 @@ internal static class MemberRuleChecker
                 int maximum = attribute.ConstructorArguments is [{ Value: int value }] ? value : 0;
                 int minimum = KnownSymbols.FindNamed(attribute, "MinimumLength")?.Value is int named ? named : 0;
 
-                // Adds the lengths of a string member to the counts, because both apply to the member's own value.
+                // Adds the lengths of a string, because they apply to the same value as the counts.
                 if (KnownSymbols.Is(attribute, symbols.StringLengthAttribute)
                     && CheckLengths(context, location, "StringLength", minimum, maximum)
                     && fits
@@ -110,9 +106,6 @@ internal static class MemberRuleChecker
         }
     }
 
-    // Returns whether the rule fits. A kind that the declarations don't show counts as fitting, because only a read
-    // shows whether the rule fits. A type that the reader doesn't read counts too, because the reader throws for the
-    // type first. The message comes from the kind of the member's own value, as MemberRules.ThrowIfNotFitting picks it.
     private static bool CheckFit(
         SymbolAnalysisContext context,
         Location location,
@@ -122,6 +115,7 @@ internal static class MemberRuleChecker
         ShapeKind ownKind,
         ITypeSymbol type)
     {
+        // Takes an unknown kind, because only a read shows it, and an unsupported type, because `OptionTypeChecker` reports it.
         if (fits || kind is ShapeKind.Unknown or ShapeKind.Unsupported)
         {
             return true;
@@ -155,7 +149,6 @@ internal static class MemberRuleChecker
         }
     }
 
-    // Returns whether the lengths are valid.
     private static bool CheckLengths(
         SymbolAnalysisContext context,
         Location location,
@@ -172,9 +165,6 @@ internal static class MemberRuleChecker
         return false;
     }
 
-    // Checks a pattern in the order the reader does: empty, then a construct that JavaScript reads differently, then
-    // a pattern that the regular expressions of .NET can't parse. The message leaves out the parse error, because its
-    // text depends on the runtime that hosts the compiler.
     private static void CheckPattern(
         SymbolAnalysisContext context,
         Location location,
@@ -186,6 +176,7 @@ internal static class MemberRuleChecker
             return;
         }
 
+        // Runs before the parse, because the reader looks for this error first.
         if (JavaScriptPattern.FindDotNetOnly(pattern) is { } construct)
         {
             context.ReportDiagnostic(Diagnostic.Create(OptionsDescriptors.PatternDialect, location, pattern, construct));
@@ -198,6 +189,7 @@ internal static class MemberRuleChecker
         }
         catch (ArgumentException)
         {
+            // Leaves out the parse error, because its text depends on the runtime that hosts the compiler.
             context.ReportDiagnostic(Diagnostic.Create(OptionsDescriptors.PatternInvalid, location, pattern));
         }
     }
@@ -207,8 +199,8 @@ internal static class MemberRuleChecker
         Location location,
         AttributeData attribute)
     {
-        // Range(int, int) and Range(double, double) pass the bounds first, Range(Type, string, string) after the type.
         var arguments = attribute.ConstructorArguments;
+        // Skips the first argument of `Range(Type, string, string)`, because the bounds come after the type.
         int first = arguments.Length == 3 ? 1 : 0;
 
         if (arguments.Length < 2)

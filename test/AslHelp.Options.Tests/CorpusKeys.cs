@@ -8,15 +8,7 @@ using System.Text.Json;
 
 namespace AslHelp.Options.Tests;
 
-/// <summary>
-///     Rewrites the keys of a test document from the keys of 1 settings to the keys of another.
-/// </summary>
-/// <remarks>
-///     It follows the contracts of both settings, so each key of a member and each name of a colon key gets the key of
-///     the same C# member. The rest of a colon key into a dictionary, a dictionary key and a key that isn't an option
-///     stay. The new keys are spliced into the text, so comments, repeated keys and the spelling of every other token
-///     stay too.
-/// </remarks>
+// Splices the new keys into the text, so comments, repeated keys and the spelling of every other token stay.
 internal static class CorpusKeys
 {
     private static readonly JsonReaderOptions _readerOptions = new()
@@ -26,10 +18,7 @@ internal static class CorpusKeys
         MaxDepth = 1000,
     };
 
-    /// <summary>
-    ///     Returns the document with the keys of <paramref name="to"/>. It returns the text unchanged when it isn't JSON or
-    ///     the contract of the type can't be built.
-    /// </summary>
+    // Returns the text unchanged when it isn't JSON or the contract of the type can't be built.
     public static string Rename(
         string json,
         Type type,
@@ -103,13 +92,11 @@ internal static class CorpusKeys
         return Encoding.UTF8.GetString([.. renamedUtf8]);
     }
 
-    // Returns the contracts of the items when the container is a list. Otherwise it returns default.
     private static (TypeContract? From, TypeContract? To) ItemOf((TypeContract? From, TypeContract? To) container)
     {
         return (container.From, container.To) is (ListContract from, ListContract to) ? (from.Item, to.Item) : default;
     }
 
-    // Returns the key under the other settings and the contracts of its value.
     private static (string Key, (TypeContract? From, TypeContract? To) Value) Map(
         (TypeContract? From, TypeContract? To) container,
         string key)
@@ -147,7 +134,7 @@ internal static class CorpusKeys
                 continue;
             }
 
-            // Keeps the rest as it is, because it's 1 key of a dictionary or reaches nothing.
+            // Keeps the rest, because it's 1 key of the dictionary or doesn't reach a member.
             return (fromMember.Type, toMember.Type) is (DictionaryContract fromEntries, DictionaryContract toEntries)
                 ? (string.Join(":", names), (fromEntries.Value, toEntries.Value))
                 : (string.Join(":", names), default);

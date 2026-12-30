@@ -21,8 +21,7 @@ public partial class ReaderParityTests
 
     private static readonly MethodInfo _export = typeof(OptionsSchemaExporter).GetMethod(nameof(OptionsSchemaExporter.Export), [typeof(string)])!;
 
-    // The analyzer messages that differ from the reader messages on purpose. ChoiceNameEmpty and EnumWithoutMembers name
-    // the enum member or enum that the label of the reader names. PatternInvalid leaves out the parse error of the host.
+    // Lists the messages that differ on purpose, because they name the enum or member themselves or leave out the parse error.
     private static readonly string[] _ownMessages =
     [
         nameof(SR.ChoiceNameEmpty),
@@ -30,7 +29,7 @@ public partial class ReaderParityTests
         nameof(SR.PatternInvalid),
     ];
 
-    // The descriptors whose reader error uses a key other than the descriptor name with the reader prefix.
+    // Maps the descriptors whose reader message has another key than `ReaderPrefix` followed by the name of the descriptor.
     private static readonly Dictionary<string, string> _readerKeys = new(StringComparer.Ordinal)
     {
         [nameof(OptionsDescriptors.PopulatedArray)] = "ContractRefusedBySerializer",
@@ -41,15 +40,12 @@ public partial class ReaderParityTests
 
     private static IEnumerable<TestCaseData> Cases => AnalyzerCase.All.Select(static @case => new TestCaseData(@case).SetName(@case.Name));
 
-    // The reader throws the error of each diagnostic of the case. A type that the reader throws a different error for
-    // fails the test.
     [TestCaseSource(nameof(Cases))]
     public void Export_MarkedTypesOfACase_ThrowTheErrorsOfTheDiagnostics(object testCase)
     {
         var @case = (AnalyzerCase)testCase;
 
-        // Loads each case into a context of its own, because every case declares types of the same names. The context
-        // isn't collectible, because the contract cache of OptionsReaderSettings.Default keeps the types.
+        // Loads each case into its own context, because the cases reuse type names. The contract cache keeps the types, so it can't be collectible.
         var assembly = new AssemblyLoadContext(@case.Name).LoadFromStream(Compile(@case));
 
         string[] thrown =
@@ -67,7 +63,7 @@ public partial class ReaderParityTests
         Assert.That(thrown, Is.EqualTo(expected));
     }
 
-    // Each analyzer message is the reader message of the same key without its label.
+    // An analyzer message is the reader message without its label.
     [Test]
     public void Messages_SharedKeys_MatchTheReader()
     {
@@ -86,7 +82,6 @@ public partial class ReaderParityTests
         }
     }
 
-    // The name of each descriptor field is the key of its message.
     [Test]
     public void Descriptors_EveryField_IsNamedAfterItsMessage()
     {
@@ -126,11 +121,11 @@ public partial class ReaderParityTests
             .Where(static field => field.FieldType == typeof(DiagnosticDescriptor));
     }
 
-    // Matches a placeholder that Regex.Escape escaped, such as \{1}.
+    // Matches a placeholder after `Regex.Escape`, such as `\{1}`.
     [GeneratedRegex(@"\\\{\d+}")]
     private static partial Regex EscapedPlaceholder();
 
-    // Matches a placeholder such as {1} and captures its number.
+    // Matches a placeholder such as `{1}` and captures its number.
     [GeneratedRegex(@"\{(\d+)}")]
     private static partial Regex Placeholder();
 
@@ -149,8 +144,7 @@ public partial class ReaderParityTests
         return _readerKeys.TryGetValue(name, out string? key) ? key : ReaderPrefix + name;
     }
 
-    // Returns the key of the reader message that matches a thrown message, or the message itself. The longest format
-    // wins, because a placeholder at the end of a shorter format matches the rest of a longer format.
+    // Takes the longest format that matches, because a placeholder at the end of a shorter format also matches a longer message.
     private static string ReaderKeyOf(string message)
     {
         return _readerMessages
@@ -160,7 +154,7 @@ public partial class ReaderParityTests
             .FirstOrDefault() ?? message;
     }
 
-    // Returns the message of the contract error of a type, or null when the reader takes the type.
+    // Returns `null` when the reader takes the type.
     private static string? Refusal(Type type)
     {
         try
@@ -174,13 +168,12 @@ public partial class ReaderParityTests
         }
     }
 
-    // Turns a format into a pattern that matches the whole message, with any text in place of each placeholder.
     private static string ToPattern(string format)
     {
         return $"^{EscapedPlaceholder().Replace(Regex.Escape(format), ".*")}$";
     }
 
-    // Drops the "{0}: " label, moves the other placeholders down by 1 and starts the text with a capital letter.
+    // Removes the `{0}: ` label, lowers the other placeholders by 1 and capitalizes the first letter.
     private static string WithoutLabel(string format)
     {
         string text = Placeholder().Replace(

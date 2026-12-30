@@ -8,8 +8,8 @@ using System.Text.Json.Serialization.Metadata;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     The attributes of 1 option, from its property or field, including inherited attributes, and from the constructor
-///     parameter it binds through, such as <c>[Range]</c> on a record parameter.
+///     Provides the attributes of an option, from its property or field and from the constructor parameter it binds
+///     through.
 /// </summary>
 internal readonly struct MemberAttributes(JsonPropertyInfo property)
 {
@@ -32,8 +32,7 @@ internal readonly struct MemberAttributes(JsonPropertyInfo property)
 
     private IEnumerable<Attribute> GetAll(Type attributeType)
     {
-        // Attribute.GetCustomAttributes reads the attributes of the overridden properties in the base types, which
-        // MemberInfo.GetCustomAttributes doesn't do for a property.
+        // Reads through `Attribute`, because `MemberInfo.GetCustomAttributes` skips the attributes of overridden properties.
         var onMember = property.AttributeProvider is MemberInfo member
             ? Attribute.GetCustomAttributes(member, attributeType, inherit: true)
             : [];

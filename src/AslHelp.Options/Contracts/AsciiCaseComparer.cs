@@ -4,12 +4,8 @@ using System.Collections.Generic;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Compares text with the ASCII letters <c>A</c> to <c>Z</c> equal to <c>a</c> to <c>z</c> and every other character exact.
+///     Compares text without regard to the case of ASCII letters.
 /// </summary>
-/// <remarks>
-///     The folding doesn't depend on a culture, an operating system or a framework, so a choice reads the same
-///     everywhere and a schema pattern can state exactly which spellings match.
-/// </remarks>
 internal sealed class AsciiCaseComparer : IEqualityComparer<string>
 {
     public static AsciiCaseComparer Instance { get; } = new();
@@ -55,6 +51,7 @@ internal sealed class AsciiCaseComparer : IEqualityComparer<string>
 
     public static char ToLower(char c)
     {
+        // Folds only ASCII letters, so a name matches the same spellings in every culture and on every framework.
         return c is >= 'A' and <= 'Z' ? (char)(c | 0x20) : c;
     }
 }

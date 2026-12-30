@@ -11,7 +11,8 @@ namespace AslHelp.Options.Schema;
 internal abstract class SchemaKeys
 {
     /// <summary>
-    ///     Adds the schema of a member under its key, where the pointer leads to the properties of the object.
+    ///     Adds the schema of a member, with <paramref name="propertiesPointer"/> as the JSON pointer to
+    ///     <paramref name="properties"/>.
     /// </summary>
     public abstract void AddProperty(
         JsonObject properties,
@@ -20,30 +21,24 @@ internal abstract class SchemaKeys
         JsonNode schema,
         string propertiesPointer);
 
-    /// <summary>
-    ///     Requires the key, through the list of required keys or a rule.
-    /// </summary>
     public abstract void AddRequired(
         string key,
         List<string> required,
         List<JsonNode> rules);
 
     /// <summary>
-    ///     Returns a schema that matches an object whose value under the key matches the value schema. With
-    ///     <paramref name="mustBePresent"/> set, the object also has to contain the key.
+    ///     Returns a schema that matches an object whose value under the key matches <paramref name="valueSchema"/>, or
+    ///     an object without the key unless <paramref name="mustBePresent"/> is set.
     /// </summary>
     public abstract JsonObject Condition(
         string key,
         JsonNode valueSchema,
         bool mustBePresent);
 
-    /// <summary>
-    ///     Returns a schema that matches an object with the key.
-    /// </summary>
     public abstract JsonObject HasKey(string key);
 
     /// <summary>
-    ///     Returns the text of a pattern that matches the keys the reader reads as the key, without anchors.
+    ///     Returns a pattern without anchors that matches the key in the letter cases the reader matches.
     /// </summary>
     public abstract string Pattern(string key);
 
@@ -55,13 +50,11 @@ internal abstract class SchemaKeys
         string key,
         bool notNull);
 
-    /// <summary>
-    ///     Appends a character to a pattern, with a backslash before a character that a pattern reads as syntax.
-    /// </summary>
     public static void AppendEscaped(
         StringBuilder builder,
         char c)
     {
+        // Escapes the syntax characters of ECMA-262, because JSON Schema patterns use its syntax.
         if (c is '\\' or '^' or '$' or '.' or '|' or '?' or '*' or '+' or '(' or ')' or '[' or ']' or '{' or '}')
         {
             builder.Append('\\');
@@ -70,17 +63,11 @@ internal abstract class SchemaKeys
         builder.Append(c);
     }
 
-    /// <summary>
-    ///     Creates the keys that match as the settings match a key.
-    /// </summary>
     public static SchemaKeys Create(OptionsReaderSettings settings)
     {
         return settings.Json.PropertyNameCaseInsensitive ? new AnyCaseSchemaKeys() : new ExactSchemaKeys();
     }
 
-    /// <summary>
-    ///     Returns the text as a pattern that matches exactly the text.
-    /// </summary>
     public static string Escape(string text)
     {
         StringBuilder builder = new(text.Length);
@@ -94,9 +81,6 @@ internal abstract class SchemaKeys
     }
 }
 
-/// <summary>
-///     Writes keys that match exactly, with <c>properties</c> and <c>required</c>.
-/// </summary>
 file sealed class ExactSchemaKeys : SchemaKeys
 {
     public override void AddProperty(
@@ -158,22 +142,11 @@ file sealed class ExactSchemaKeys : SchemaKeys
 }
 
 /// <summary>
-///     Writes keys that match in any letter case, by the comparer System.Text.Json matches them with.
+///     Matches keys in any letter case with patterns, because JSON Schema only compares keys exactly.
 /// </summary>
-/// <remarks>
-///     <para>
-///         JSON Schema can't compare keys in any letter case. Its patterns don't take flags either, so each letter is a
-///         class of the letters <see cref="StringComparer.OrdinalIgnoreCase"/> equates with it, such as <c>[sS]</c>.
-///         A pattern refers to the entry of a key in <c>properties</c>, which stays there for an editor to complete.
-///     </para>
-///     <para>
-///         The classes come from the framework that exports the schema. The frameworks fold some letters outside ASCII
-///         differently, so a schema exported on 1 framework can disagree with a reader on another framework for such a key.
-///     </para>
-/// </remarks>
 file sealed class AnyCaseSchemaKeys : SchemaKeys
 {
-    // Maps each UTF-16 unit that folds to another one to its class, without the brackets.
+    // Maps each letter with several forms to all of them, such as `sS`, because JSON Schema patterns don't take flags.
     private static readonly Dictionary<char, string> _classes = CreateClasses();
 
     public override void AddProperty(
@@ -210,7 +183,6 @@ file sealed class AnyCaseSchemaKeys : SchemaKeys
         return condition;
     }
 
-    // Matches an object with a key that matches the pattern, by negating NoKey.
     public override JsonObject HasKey(string key)
     {
         return new() { ["not"] = NoKey(key) };
@@ -254,8 +226,7 @@ file sealed class AnyCaseSchemaKeys : SchemaKeys
         return presence;
     }
 
-    // Appends a character outside the Basic Multilingual Plane as an alternation of its forms, because a class can't
-    // take a surrogate pair in a pattern without the u flag.
+    // Uses an alternation, because a class can't contain a surrogate pair in a pattern without the `u` flag.
     private static void AppendPair(
         StringBuilder builder,
         string pair)
@@ -276,8 +247,8 @@ file sealed class AnyCaseSchemaKeys : SchemaKeys
         builder.Append(forms.Count == 1 ? pair : "(?:" + string.Join("|", forms) + ")");
     }
 
-    // Groups the units with the comparer of the reader, because a class has to match exactly the units the reader
-    // equates. The comparer equates 2 units when their upper cases are equal, so every unit is in exactly 1 group.
+    // Groups with the comparer of the reader, so a class matches exactly the letters that the reader equates on the
+    // exporting framework.
     private static Dictionary<char, string> CreateClasses()
     {
         Dictionary<string, List<char>> groups = [with(StringComparer.OrdinalIgnoreCase)];
@@ -310,7 +281,7 @@ file sealed class AnyCaseSchemaKeys : SchemaKeys
                 continue;
             }
 
-            // Sorts the small letters first, as in [sS].
+            // Sorts the small letters first, as in `[sS]`.
             group.Sort(static (left, right) => char.IsLower(left) == char.IsLower(right) ? left.CompareTo(right) : char.IsLower(left) ? -1 : 1);
             string letters = new([.. group]);
 
@@ -323,8 +294,7 @@ file sealed class AnyCaseSchemaKeys : SchemaKeys
         return classes;
     }
 
-    // Escapes a key for a JSON pointer in a URI fragment: ~ and / as RFC 6901 escapes them, then the rest as section 6
-    // of RFC 6901 percent-encodes it.
+    // Escapes a key for a JSON pointer in a URI fragment, as in RFC 6901, section 6.
     private static string PointerSegment(string key)
     {
         return Uri.EscapeDataString(key.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal));
@@ -335,7 +305,6 @@ file sealed class AnyCaseSchemaKeys : SchemaKeys
         return "^" + Pattern(key) + "$";
     }
 
-    // Matches an object where no key matches the pattern.
     private JsonObject NoKey(string key)
     {
         return new() { ["propertyNames"] = new JsonObject { ["not"] = new JsonObject { ["pattern"] = Anchored(key) } } };

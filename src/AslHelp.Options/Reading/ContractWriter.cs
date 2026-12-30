@@ -19,13 +19,9 @@ namespace AslHelp.Options.Reading;
 internal static class ContractWriter
 {
     /// <summary>
-    ///     Writes a bool, number, string or plain enum value, or returns <see langword="null"/> for any other contract.
+    ///     Writes a bool, number, string or plain enum value, or returns <see langword="null"/> for another contract or
+    ///     a value without a JSON form.
     /// </summary>
-    /// <remarks>
-    ///     The method also returns <see langword="null"/> for a value without a JSON form: an enum value without a name of
-    ///     its own, such as a combination of members, a number that isn't finite and a string with an unpaired surrogate. A
-    ///     <see cref="float"/> is written with the digits of the float, not of the double it widens to.
-    /// </remarks>
     public static JsonNode? WriteScalar(
         object value,
         TypeContract type)
@@ -49,19 +45,9 @@ internal static class ContractWriter
     }
 
     /// <summary>
-    ///     Writes the members of an instance that are set, as the document of an object source.
+    ///     Writes the set members of an instance as a document, or adds an error and returns <see langword="null"/> for
+    ///     a value without a JSON form.
     /// </summary>
-    /// <remarks>
-    ///     A member is set when it isn't <see langword="null"/> or a struct collection at its default. A section is
-    ///     written with its own set members. A value without a JSON form adds an error and the method returns
-    ///     <see langword="null"/>: a number such as <see cref="double.NaN"/>, a string with half of a surrogate pair, a
-    ///     value that nests deeper than <see cref="OptionsReaderSettings.MaxDepth"/> levels or contains itself, and a
-    ///     value System.Text.Json can't write, such as a <see cref="Type"/>.
-    /// </remarks>
-    /// <exception cref="InvalidOperationException">
-    ///     A member can't be <see langword="null"/>, so its default can't be told apart from a set value, or it doesn't
-    ///     have a setter and starts with items on a new instance, so those items can't be told apart from set items.
-    /// </exception>
     public static byte[]? WriteSetMembers(
         object instance,
         ObjectContract section,
@@ -94,13 +80,13 @@ internal static class ContractWriter
         {
             var type = member.Property.PropertyType;
 
+            // Throws for a member that can't be `null`, because its default can't be told apart from a set value.
             if (type.IsValueType && Nullable.GetUnderlyingType(type) is null)
             {
                 throw new InvalidOperationException(SR.FormatContractObjectSourceValueMember(member.Label));
             }
 
-            // The object a getter-only collection returns starts with the items of a new instance, and the read
-            // would add them a second time.
+            // Throws, because the read would add the items that a new instance starts with a second time.
             if (member.IsPopulated && member.Type is CollectionContract && member.StartsWithItems)
             {
                 throw new InvalidOperationException(SR.FormatContractObjectSourcePopulatedMember(member.Label));
@@ -120,8 +106,7 @@ internal static class ContractWriter
         writer.WriteEndObject();
     }
 
-    // A collection that is a struct, such as an ImmutableArray<T>, can be its default, which doesn't have items to
-    // enumerate, so it counts as not set like null.
+    // Finds a default struct collection, such as an `ImmutableArray<T>`, because it doesn't have items to enumerate.
     private static bool IsDefaultStruct(object collection)
     {
         var type = collection.GetType();
@@ -129,8 +114,6 @@ internal static class ContractWriter
         return type.IsValueType && collection.Equals(Activator.CreateInstance(type));
     }
 
-    // Writes a value at the depth of the object or list it's in. A section, list or dictionary past the depth limit or
-    // past the stack of the thread is an error, which a collection that contains itself reaches too.
     private static void WriteValue(
         Utf8JsonWriter writer,
         object? value,
@@ -146,6 +129,7 @@ internal static class ContractWriter
             return;
         }
 
+        // Also stops a collection that contains itself, because it reaches the depth limit or the end of the stack.
         if (type is ObjectContract or CollectionContract && (depth >= settings.MaxDepth || !ExecutionStack.IsSufficient()))
         {
             if (!errors.Exists(static error => error.Kind == OptionsErrorKind.TooDeep))
@@ -182,8 +166,7 @@ internal static class ContractWriter
 
                 foreach (DictionaryEntry entry in (IDictionary)value)
                 {
-                    // Reports a key System.Text.Json can't write, such as an infinite double, as WriteSerialized reports
-                    // such a value.
+                    // Reports a key that System.Text.Json can't write, such as an infinite double.
                     if (KeyText(entry.Key, dictionary.Key) is not { } key)
                     {
                         errors.Add(OptionsError.InvalidValue(path.ToString(), message: null));
@@ -229,8 +212,7 @@ internal static class ContractWriter
                 }
                 else
                 {
-                    // Writes a value without a name or alias as its number, which the pass reads when the settings take
-                    // numbers and reports when they don't.
+                    // Writes a value without a name as its number, which the check reads or reports depending on the settings.
                     choice.Names.WriteNumber(writer, bits);
                 }
 
@@ -249,9 +231,6 @@ internal static class ContractWriter
         }
     }
 
-    // Writes an untyped or leaf value through System.Text.Json. A value without a JSON form is an error of the source:
-    // System.Text.Json writes half of a surrogate pair as U+FFFD, so it's looked for first, and it throws for a value
-    // that nests too deep or contains itself, and for a value it can't write, such as double.NaN or a Type.
     private static void WriteSerialized(
         Utf8JsonWriter writer,
         object value,
@@ -260,6 +239,7 @@ internal static class ContractWriter
         OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
+        // Looks for an unpaired surrogate first, because System.Text.Json writes it as U+FFFD without an error.
         if (HasUnpairedSurrogate(value, depth: 0, settings))
         {
             errors.Add(OptionsError.Syntax(path.ToString(), SR.UnpairedSurrogate));
@@ -288,14 +268,12 @@ internal static class ContractWriter
         writer.WriteRawValue(utf8, skipInputValidation: true);
     }
 
-    // Looks through the values a JSON value can be made of: strings, characters, elements, nodes and collections. It
-    // stops at the depth limit, where System.Text.Json throws anyway. It also stops where the stack of the thread runs
-    // out, because a MaxDepth up to int.MaxValue doesn't bound the recursion.
     private static bool HasUnpairedSurrogate(
         object? value,
         int depth,
         OptionsReaderSettings settings)
     {
+        // Checks the stack too, because a `MaxDepth` up to `int.MaxValue` doesn't bound the recursion.
         if (depth > settings.MaxDepth || !ExecutionStack.IsSufficient())
         {
             return false;
@@ -358,9 +336,6 @@ internal static class ContractWriter
         }
     }
 
-    // Writes a flags value as the names of its members: a named combination by its name or alias, else each set flag.
-    // Writes the bits without a name as a number of the underlying type after the names, which the pass reads when the
-    // settings take numbers and reports when they don't.
     private static void WriteFlags(
         Utf8JsonWriter writer,
         ChoiceNames names,
@@ -382,6 +357,7 @@ internal static class ContractWriter
                 named |= entry.Bits;
             }
 
+            // Writes the bits without a name as a number, which the check reads or reports depending on the settings.
             if ((bits & ~named) != 0)
             {
                 names.WriteNumber(writer, bits & ~named);
@@ -391,7 +367,7 @@ internal static class ContractWriter
         writer.WriteEndArray();
     }
 
-    // Returns the members of 1 flag each that are set in the bits.
+    // Returns the members with exactly 1 flag that are set in the bits.
     private static IEnumerable<ChoiceName> SetFlags(
         ChoiceNames names,
         ulong bits)
@@ -400,8 +376,7 @@ internal static class ContractWriter
             !entry.IsAlias && entry.Bits != 0 && (entry.Bits & (entry.Bits - 1)) == 0 && (bits & entry.Bits) == entry.Bits);
     }
 
-    // Returns the member of an enum key or the members of its flags joined by commas. A key with a bit outside every
-    // member becomes its number, because System.Text.Json fails to read a number after members in 1 key.
+    // Returns a number for a bit without a member, because System.Text.Json can't read names and a number in 1 key.
     private static string ChoiceKeyText(
         ChoiceNames names,
         ulong bits)

@@ -10,23 +10,10 @@ namespace AslHelp.Options.Reading.Checks;
 /// <summary>
 ///     Checks and writes the merged keys of a section, then runs the rules of the section on them.
 /// </summary>
-/// <param name="context">The state of the check, which the checker shares with <paramref name="valueChecker"/>.</param>
-/// <param name="valueChecker">Checks the value of each member, which can be of any type, including a section.</param>
 internal sealed class SectionChecker(
     CheckContext context,
     DocumentChecker valueChecker)
 {
-    /// <summary>
-    ///     Checks and writes the merged keys of a section, then reports the missing members and runs the rules on the
-    ///     bound section.
-    /// </summary>
-    /// <param name="entries">The keys of every source, in source order.</param>
-    /// <param name="section">The contract of the section.</param>
-    /// <param name="path">The path of the section.</param>
-    /// <param name="anchor">The place an error about the whole section points at.</param>
-    /// <param name="depth">The depth of the section keys.</param>
-    /// <param name="isRoot">Whether the section is the root, which takes the <c>$schema</c> key.</param>
-    /// <param name="start">The object that System.Text.Json fills for a populated section, or <see langword="null"/>.</param>
     public void CheckSection(
         List<Entry> entries,
         ObjectContract section,
@@ -39,8 +26,7 @@ internal sealed class SectionChecker(
         var grouping = new SectionEntries(section, path, isRoot, context.AllowsDuplicateKeys);
         grouping.Add(entries);
 
-        // The rules of a bound section only run on a complete section, which a value that another source replaces
-        // isn't.
+        // Skips the rules of the bound section while a member could be missing, because they need a complete section.
         if (!section.IsValidated || !context.ChecksPresence)
         {
             WriteSection(section, grouping, path, depth);
@@ -60,7 +46,6 @@ internal sealed class SectionChecker(
         var member = group.Member;
         var values = group.All;
 
-        // A section is written one way in each source: spelled out, or through colon keys.
         if (values.Count > 1 && values.Exists(static value => value.IsColon))
         {
             values = WithoutConflicts(values, memberPath);
@@ -71,8 +56,7 @@ internal sealed class SectionChecker(
             }
         }
 
-        // Only the rules of a bound section and the places of the items of a list need the start object, because the
-        // check of a value doesn't depend on it.
+        // Gets the start object only for what depends on it, the rules of a bound section and the places of list items.
         bool needsStart = member.Type is ObjectContract { IsValidated: true }
             || (context.Places is not null && member is { StartsWithItems: true, Type: ListContract });
         object? start = needsStart && member.Property.ObjectCreationHandling == JsonObjectCreationHandling.Populate
@@ -83,9 +67,6 @@ internal sealed class SectionChecker(
         valueChecker.CheckSlot(values, member.Type, member.IsNullable, ValueRules.Of(member), member, memberPath, depth, start: start);
     }
 
-    // An unknown key of an open object takes any value, which goes into the extension data unless it's dropped. The
-    // pass doesn't check a value that a later source replaces. The keys inside a dropped value can repeat, because
-    // System.Text.Json doesn't read them.
     private void CheckOpenKey(
         OpenKey open,
         int depth)
@@ -102,6 +83,7 @@ internal sealed class SectionChecker(
         {
             using (context.Discard())
             {
+                // Doesn't report repeated keys, because System.Text.Json doesn't read the value of a key that the type drops.
                 _ = SerializerValueChecker.CheckAny(context, entry.Value, entry.KeyPath, entry.Place, depth, reportsDuplicateKeys: false);
             }
 
@@ -116,8 +98,6 @@ internal sealed class SectionChecker(
         }
     }
 
-    // Reports the members that are required and missing: [Required], required members, [RequiredWhen] and
-    // [RequiredAnyOf].
     private void CheckPresence(
         ObjectContract section,
         SectionEntries grouping,
@@ -171,7 +151,6 @@ internal sealed class SectionChecker(
         }
     }
 
-    // Writes the section into a buffer, binds it for its rules when it doesn't have an error and then writes it.
     private void CheckValidated(
         ObjectContract section,
         SectionEntries grouping,
@@ -250,20 +229,18 @@ internal sealed class SectionChecker(
         return value is not null && rule.Values.Contains(value);
     }
 
-    // Returns the object that the getter of a populated member returns on a new owner. System.Text.Json fills that
-    // object instead of a new object. The root of several types doesn't have a JsonTypeInfo of its own. There the type
-    // that declares the member creates the owner.
+    // Returns the object that the member has on a new owner, because System.Text.Json fills that object.
     private object? StartOf(
         MemberContract member,
         ObjectContract owner)
     {
+        // Creates the declaring type for the root of several types, because that root doesn't have type info.
         var ownerTypeInfo = owner.TypeInfo ?? context.Settings.BindOptions.GetTypeInfo(member.Property.DeclaringType);
 
         return ownerTypeInfo.CreateObject?.Invoke() is { } instance ? member.Property.Get?.Invoke(instance) : null;
     }
 
-    // Reports the first colon key of each source that writes the member both ways and returns the values without those
-    // sources. Returns the same list when every source writes the member 1 way.
+    // Reports the first colon key of each source that sets the member both ways, and drops the values of that source.
     private List<Entry> WithoutConflicts(
         List<Entry> values,
         OptionsPath memberPath)

@@ -13,13 +13,9 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class OptionsReaderRepeatedKeyTests
 {
-    // Repeats a key 20,000 times, so a check that compares each repeat with every earlier one would take seconds.
+    // Repeats the key so often that comparing each occurrence with every earlier occurrence would take seconds.
     private const int ManyRepeats = 20_000;
 
-    /// <summary>
-    ///     Gets each document with a repeated key that the parity cases of <see cref="OptionsReaderSettingsTests"/> don't
-    ///     cover, under both values of <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>.
-    /// </summary>
     public static IEnumerable<TestCaseData> RepeatedKeyCases
     {
         get
@@ -81,7 +77,6 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // A document with a repeated key reads only when System.Text.Json reads it with the same options, into the same value.
     [TestCaseSource(nameof(RepeatedKeyCases))]
     public void Read_RepeatedKey_AgreesWithSystemTextJson(string json, bool allowsRepeats, bool anyCase)
     {
@@ -99,7 +94,7 @@ public class OptionsReaderRepeatedKeyTests
         Assert.That(bound, Is.EqualTo(Rebind(json, settings.Json)), errors?.Message);
     }
 
-    // Neither occurrence of an extension data key twice in the base is checked when an override sets the key.
+    // An override replaces every occurrence of the key, so the base value that nests too deep isn't checked.
     [Test]
     public void Layers_ExtensionDataKeyTwiceInBase_ReplacedByOverride_NoneIsChecked()
     {
@@ -111,7 +106,7 @@ public class OptionsReaderRepeatedKeyTests
         Assert.That(open.Rest["zz"].GetInt32(), Is.EqualTo(2));
     }
 
-    // A key of extension data twice in 1 source is a duplicate with the origin of that source when the settings refuse repeated keys.
+    // A repeated key belongs to its source, and the same key in 2 sources isn't a repeated key.
     [Test]
     public void Layers_ExtensionDataKeyTwice_Refused_IsADuplicateOfItsSource()
     {
@@ -129,7 +124,6 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // A colon key twice into a dictionary checks both values and takes the last.
     [Test]
     public void Read_ColonKeyTwiceIntoADictionary_ChecksBothAndTakesTheLast()
     {
@@ -147,7 +141,6 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // A colon key twice into a section checks both values and takes the last.
     [Test]
     public void Read_ColonKeyTwiceIntoASection_ChecksBothAndTakesTheLast()
     {
@@ -163,7 +156,7 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // A section spelled out twice and also reached by a colon key in the same source is a conflict, also when repeated keys are on.
+    // The section and the colon key conflict, even if repeated keys are allowed.
     [TestCase("""{"size":1,"output":{"kind":"console"},"output":{"kind":"console"},"output:path":"p"}""")]
     [TestCase("""{"size":1,"output":{"kind":"console"},"output:path":"p","output":{"kind":"console"}}""")]
     public void Read_SectionTwiceAndAColonKeyIn1Source_IsAConflict(string json)
@@ -171,7 +164,6 @@ public class OptionsReaderRepeatedKeyTests
         Assert.That(PathsOf(OptionsReader.Read<Widget>(json, "a.jsonc")), Is.EqualTo([(OptionsErrorKind.ColonKeyConflict, "output")]));
     }
 
-    // Only the last occurrence of a section twice in an override merges with the base.
     [TestCase("""{"child":{"name":"b"},"child":{"kids":[]}}""")]
     [TestCase("""{"child":null,"child":{"kids":[]}}""")]
     public void Layers_SectionTwiceInOverride_OnlyTheLastMergesWithTheBase(string overrideJson)
@@ -181,7 +173,6 @@ public class OptionsReaderRepeatedKeyTests
         Assert.That(child?.Name, Is.EqualTo("a"));
     }
 
-    // A dictionary entry twice in a base is checked unless the override sets the same entry.
     [Test]
     public void Layers_DictionaryEntryTwiceInBase_IsCheckedUnlessTheOverrideSetsIt()
     {
@@ -196,7 +187,6 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // $schema twice takes a string for each occurrence.
     [Test]
     public void Read_SchemaKeyTwice_ChecksEachOccurrence()
     {
@@ -211,7 +201,6 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // A member given twice in text under any-case keys takes the last text or is a duplicate when repeated keys are off.
     [Test]
     public void Read_TextKeyTwiceIn2Cases_TakesTheLastOrIsADuplicate()
     {
@@ -226,7 +215,6 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // A key repeated many times takes the last value, in a section and in a dictionary.
     [Test]
     public void Read_KeyRepeatedManyTimes_TakesTheLast()
     {
@@ -240,7 +228,7 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // A getter-only section or dictionary set twice fills the same object, so the keys of both occurrences stay.
+    // Each occurrence fills the same object, so the keys of both occurrences stay.
     [Test]
     public void Read_GetterOnlyMemberTwice_MergesBothOccurrences()
     {
@@ -269,8 +257,7 @@ public class OptionsReaderRepeatedKeyTests
         return [.. ((OptionsErrors)result.UnwrapErr()).Errors.Select(static error => (error.Kind, error.Path))];
     }
 
-    // Returns the value that System.Text.Json binds from the document as JSON text. Returns null when it refuses the document.
-    // Catches ArgumentException too, because a JsonNode throws it for a repeated key when repeated keys are refused.
+    // Returns `null` when System.Text.Json fails to read the document. A `JsonNode` throws an `ArgumentException` for a repeated key.
     private static string? Rebind(string json, JsonSerializerOptions options)
     {
         try
@@ -283,7 +270,7 @@ public class OptionsReaderRepeatedKeyTests
         }
     }
 
-    // Returns a document that sets the key to 0, 1 and so on, up to the last repeat.
+    // Sets the key to 0, 1 and so on, up to the last repeat.
     private static string Repeated(string start, string key, string end)
     {
         StringBuilder builder = new(start);

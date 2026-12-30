@@ -8,7 +8,7 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class OptionsErrorTests
 {
-    // An error from a path and a message is an invalid value that a read places later.
+    // An error without a kind is an invalid value. The read adds the origin and position later.
     [Test]
     public void Create_PathAndMessage_IsAnInvalidValueWithoutOrigin()
     {
@@ -19,7 +19,6 @@ public class OptionsErrorTests
             Is.EqualTo((OptionsErrorKind.InvalidValue, "size", "'size' must be even.", "", (int?)null, (int?)null)));
     }
 
-    // An error from every part keeps each of them.
     [Test]
     public void Create_EveryPart_KeepsEachPart()
     {
@@ -30,7 +29,7 @@ public class OptionsErrorTests
             Is.EqualTo((OptionsErrorKind.OutOfRange, "size", "'size' is too big.", "a.jsonc", (int?)3, (int?)11)));
     }
 
-    // The message of the errors has 1 line per error, with the origin and the position when the error has them.
+    // Each error is 1 line, with its origin and position if it has them.
     [Test]
     public void ErrorsCreate_Errors_JoinsALinePerError()
     {
@@ -46,14 +45,13 @@ public class OptionsErrorTests
             Is.EqualTo("a.jsonc(3,11): 'size' must be even.\ncommand line: 'name' is taken.\n'level' is too low."));
     }
 
-    // An empty list throws because a failed read has at least 1 problem.
+    // A failed read has at least 1 error.
     [Test]
     public void ErrorsCreate_EmptyList_Throws()
     {
         Assert.That(() => OptionsErrors.Create([]), Throws.TypeOf<ArgumentException>());
     }
 
-    // The errors are copied, so a later change to the caller's list doesn't change them.
     [Test]
     public void ErrorsCreate_ListChangedLater_KeepsTheErrors()
     {

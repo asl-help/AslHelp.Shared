@@ -7,24 +7,10 @@ using System.Text.Json.Nodes;
 namespace AslHelp.Options.Schema;
 
 /// <summary>
-///     Builds the parts of a schema that require members: required members, a section set only one way,
-///     <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/>.
+///     Builds the parts of a schema that require members.
 /// </summary>
-/// <param name="keys">The keys of the schema, which match the keys the reader matches.</param>
 internal sealed class PresenceSchema(SchemaKeys keys)
 {
-    /// <summary>
-    ///     Adds the rules of an object whose keys start with the prefix.
-    /// </summary>
-    /// <param name="section">The contract of the object.</param>
-    /// <param name="prefix">The start of every key, empty for the object itself or a colon key prefix for a section in it.</param>
-    /// <param name="entered">The types on the path of the colon keys, which a colon key can't enter again.</param>
-    /// <param name="required">The list that takes the keys that are always required.</param>
-    /// <param name="rules">The list to add every other rule to.</param>
-    /// <remarks>
-    ///     The rules of a section that colon keys reach are lifted into the object, so they apply when a key starts with
-    ///     the name of the section and a colon.
-    /// </remarks>
     public void AddObjectRules(
         ObjectContract section,
         string prefix,
@@ -65,8 +51,7 @@ internal sealed class PresenceSchema(SchemaKeys keys)
                 continue;
             }
 
-            // A decider the document leaves out has its default, so the member is required then too when the default
-            // is one of the values.
+            // Also matches a document without the decider when the default of the decider is one of the values.
             var condition = keys.Condition(prefix + rule.Decider.Key, DeciderMatch(rule), mustBePresent: !rule.DefaultMatches);
 
             rules.Add(new JsonObject { ["if"] = condition, ["then"] = Presence(prefix + member.Key, member, notNull: true, entered) });
@@ -86,6 +71,7 @@ internal sealed class PresenceSchema(SchemaKeys keys)
             }
 
             string targetPrefix = prefix + member.Key + ":";
+            // Lifts the rules of the section into the object, because colon keys set the members of the section there.
             List<string> liftedRequired = [];
             List<JsonNode> lifted = [];
             AddObjectRules(target, targetPrefix, [.. entered, target.Type], liftedRequired, lifted);
@@ -106,7 +92,6 @@ internal sealed class PresenceSchema(SchemaKeys keys)
         }
     }
 
-    // The value of the decider that makes a [RequiredWhen] member required.
     private static JsonObject DeciderMatch(RequiredWhenRule rule)
     {
         JsonArray values = rule.Decider.Type is ChoiceContract choice
@@ -116,19 +101,16 @@ internal sealed class PresenceSchema(SchemaKeys keys)
         return new() { ["enum"] = values };
     }
 
-    // Matches a document that has a key starting with the prefix, which a colon key into a section or a dictionary has.
     private JsonObject HasKeyStartingWith(string prefix)
     {
         return new() { ["not"] = NoKeyStartingWith(prefix) };
     }
 
-    // Matches a document without a key that starts with the prefix.
     private JsonObject NoKeyStartingWith(string prefix)
     {
         return new() { ["propertyNames"] = new JsonObject { ["not"] = new JsonObject { ["pattern"] = "^" + keys.Pattern(prefix) } } };
     }
 
-    // Matches a document that sets the member through its key or through a colon key into it.
     private JsonObject Presence(
         string key,
         MemberContract member,

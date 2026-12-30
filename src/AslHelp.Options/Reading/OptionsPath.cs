@@ -6,12 +6,9 @@ using System.Text;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     The path of a value as errors write it, such as <c>versions[0].hash</c> or <c>settings["C:\\Games"]</c>.
+///     Represents the path of a value as errors write it, such as <c>versions[0].hash</c> or
+///     <c>settings["C:\\Games"]</c>.
 /// </summary>
-/// <remarks>
-///     A plain key is written after a dot. Every other key is written in brackets as a JSON string. A key made only of
-///     digits is too, so <c>ports[80]</c> is always a list index and <c>ports["80"]</c> always a dictionary key.
-/// </remarks>
 internal sealed class OptionsPath
 {
     private readonly string? _key;
@@ -42,9 +39,6 @@ internal sealed class OptionsPath
         return new(this, null, index);
     }
 
-    /// <summary>
-    ///     Returns the path of the value at <paramref name="relative"/> inside the value at this path.
-    /// </summary>
     public OptionsPath Append(OptionsPath relative)
     {
         if (relative.Parent is null)
@@ -57,8 +51,7 @@ internal sealed class OptionsPath
     }
 
     /// <summary>
-    ///     Returns the path of the value at <paramref name="relative"/> inside the list at this path, when the first index
-    ///     of <paramref name="relative"/> counts from <paramref name="firstIndex"/> of the list.
+    ///     Appends a path inside the list at this path, with <paramref name="firstIndex"/> added to its first index.
     /// </summary>
     public OptionsPath Append(
         OptionsPath relative,
@@ -131,6 +124,7 @@ internal sealed class OptionsPath
             hasNonDigit |= c is < '0' or > '9';
         }
 
+        // Quotes a key made only of digits, so digits in brackets without quotes are always a list index.
         return hasNonDigit;
     }
 
@@ -159,7 +153,7 @@ internal sealed class OptionsPath
 }
 
 /// <summary>
-///     Which token of a physical place an error points at.
+///     Specifies the token of a place that an error points at.
 /// </summary>
 internal enum PlaceToken
 {
@@ -169,12 +163,8 @@ internal enum PlaceToken
 }
 
 /// <summary>
-///     Where a value sits in the source as written: the ordinal of each property or item from the root.
+///     Represents the place of a value in a source, as the ordinal of each property or item from the root.
 /// </summary>
-/// <remarks>
-///     A colon key stays one property here, so the position of an error points at the key in the file. Ordinals
-///     distinguish two equal keys of one object, which a key name couldn't.
-/// </remarks>
 internal sealed class SourcePlace : IEquatable<SourcePlace>
 {
     private SourcePlace(
@@ -190,6 +180,7 @@ internal sealed class SourcePlace : IEquatable<SourcePlace>
 
     public int Depth { get; }
 
+    // Counts the properties instead of comparing keys, because an object can have the same key twice.
     public int Ordinal { get; }
 
     public SourcePlace? Parent { get; }
@@ -200,14 +191,8 @@ internal sealed class SourcePlace : IEquatable<SourcePlace>
     }
 
     /// <summary>
-    ///     Returns the ordinals from the root and a last number for the token, which compare in the order the tokens
-    ///     are written.
+    ///     Returns the ordinals from the root and a number for the token, which sort in the order of the document.
     /// </summary>
-    /// <remarks>
-    ///     A key comes before its value and a value comes before the values inside it. The container comes after them,
-    ///     because an error there is about the object or list as a whole, which the pass reports once it has checked
-    ///     the values inside.
-    /// </remarks>
     public int[] DocumentOrder(PlaceToken token)
     {
         int[] ordinals = new int[Depth + 1];
@@ -216,6 +201,7 @@ internal sealed class SourcePlace : IEquatable<SourcePlace>
         {
             PlaceToken.Key => -2,
             PlaceToken.Value => -1,
+            // Comes last, because an error about the whole object or list follows the errors inside it.
             _ => int.MaxValue,
         };
 

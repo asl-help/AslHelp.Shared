@@ -6,7 +6,6 @@ namespace AslHelp.Results.Tests;
 [TestFixture]
 public class ExceptionErrorTests
 {
-    // The error takes the exception's own message.
     [Test]
     public void Message_FromException_IsTheExceptionsMessage()
     {
@@ -23,7 +22,7 @@ public class ExceptionErrorTests
         Assert.That(error.Message, Is.EqualTo("Couldn't read the level."));
     }
 
-    // The wrapped exception stays reachable, so a throw later can keep its stack trace.
+    // The error keeps the exception itself, so a later throw can keep its stack trace.
     [Test]
     public void Exception_Always_IsTheWrappedException()
     {
@@ -36,7 +35,6 @@ public class ExceptionErrorTests
         }
     }
 
-    // FromException refuses a null exception.
     [Test]
     public void FromException_WithNullException_Throws()
     {
@@ -60,7 +58,7 @@ public class ExceptionErrorTests
         Assert.That(error.Message, Is.EqualTo("kaboom"));
     }
 
-    // A library derives from ExceptionError to add its own context to the message and to the error.
+    // A library derives from `ExceptionError` to add context to the message and the error.
     [Test]
     public void DerivedError_WithContext_KeepsTheContextTheExceptionAndTheMessage()
     {
@@ -84,7 +82,6 @@ public class ExceptionErrorTests
         Assert.That(error.Message, Is.EqualTo("kaboom"));
     }
 
-    // ToString prints the error's own full type name with the exception's message.
     [Test]
     public void ToString_Always_PrintsErrorTypeAndMessage()
     {

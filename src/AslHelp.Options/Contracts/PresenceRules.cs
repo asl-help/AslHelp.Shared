@@ -6,12 +6,10 @@ using System.Reflection;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Builds the <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/> rules on the members of
-///     an object.
+///     Builds the rules of <see cref="RequiredWhenAttribute"/> and <see cref="RequiredAnyOfAttribute"/>.
 /// </summary>
 internal static class PresenceRules
 {
-    // Returns 1 group per [RequiredAnyOf]. A group without members is left out, because it doesn't require anything.
     public static List<IReadOnlyList<MemberContract>> CreateAnyOfGroups(
         Type type,
         List<MemberContract> members)
@@ -33,6 +31,7 @@ internal static class PresenceRules
                 }
             }
 
+            // Leaves out a group without members, because it doesn't require anything.
             if (group.Count > 0)
             {
                 groups.Add(group);
@@ -72,7 +71,7 @@ internal static class PresenceRules
             throw ContractRefusal.Create(SR.FormatContractRequiredWhenNoValues(label));
         }
 
-        // Without a parameterless constructor there's no new instance to read the sibling's default from.
+        // Throws without an instance, because the default of the sibling has to be read from it.
         if (instance is null && !decider.IsRequired && decider.Property.AssociatedParameter is not { HasDefaultValue: true })
         {
             throw ContractRefusal.Create(SR.FormatContractRequiredWhenDefaultUnknown(label, decider.Key));
@@ -129,7 +128,7 @@ internal static class PresenceRules
             : value is bool flag ? (flag ? "true" : "false") : $"\"{value}\"";
     }
 
-    // Returns the value in the form the pass compares, or null when it doesn't have the decider's type.
+    // Returns `null` for a value that doesn't have the type of the decider.
     private static object? Normalize(
         MemberContract decider,
         object? value)

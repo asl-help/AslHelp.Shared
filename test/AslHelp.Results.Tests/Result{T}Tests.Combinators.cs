@@ -6,14 +6,13 @@ namespace AslHelp.Results.Tests;
 
 public partial class ResultOfTTests
 {
-    // Expect returns the value of a success.
     [Test]
     public void Expect_OnOk_ReturnsTheValue()
     {
         Assert.That(Result.Ok(42).Expect("unused"), Is.EqualTo(42));
     }
 
-    // Expect on a failure throws with the caller's message and the error's message after it.
+    // The message of the error follows the message of the caller.
     [Test]
     public void Expect_OnErr_ThrowsWithTheGivenMessage()
     {
@@ -22,7 +21,7 @@ public partial class ResultOfTTests
             Throws.InvalidOperationException.With.Message.EqualTo("The level was not read: boom"));
     }
 
-    // Expect keeps the exception of an ExceptionError as the inner exception, like Unwrap.
+    // The exception of an `ExceptionError` becomes the inner exception, as in `Unwrap`.
     [Test]
     public void Expect_OnExceptionError_KeepsTheException()
     {
@@ -36,7 +35,6 @@ public partial class ResultOfTTests
                 .And.InnerException.SameAs(exception));
     }
 
-    // UnwrapOrDefault returns the value of a success and the type's default on a failure.
     [Test]
     public void UnwrapOrDefault_ForEitherState_FallsBackOnlyOnErr()
     {
@@ -47,28 +45,26 @@ public partial class ResultOfTTests
         }
     }
 
-    // UnwrapOrElse returns the value of a success without calling the function.
+    // `UnwrapOrElse` doesn't call the function on a success.
     [Test]
     public void UnwrapOrElse_OnOk_ReturnsTheValue()
     {
         Assert.That(Result.Ok(42).UnwrapOrElse(NotCalled.Function<ResultError, int>), Is.EqualTo(42));
     }
 
-    // UnwrapOrElse converts the error of a failure to a value.
     [Test]
     public void UnwrapOrElse_OnErr_ConvertsTheError()
     {
         Assert.That(_failure.UnwrapOrElse(static e => e.Message.Length), Is.EqualTo(4));
     }
 
-    // ExpectErr returns the error of a failure.
     [Test]
     public void ExpectErr_OnErr_ReturnsTheError()
     {
         Assert.That(_failure.ExpectErr("unused").Message, Is.EqualTo("boom"));
     }
 
-    // ExpectErr on a success throws with the caller's message and the value after it.
+    // The value follows the message of the caller.
     [Test]
     public void ExpectErr_OnOk_ThrowsWithTheGivenMessage()
     {
@@ -77,7 +73,7 @@ public partial class ResultOfTTests
             Throws.InvalidOperationException.With.Message.EqualTo("The level was read: 42"));
     }
 
-    // MapErr converts the error of a failure, also when one function returns errors of different types.
+    // A function can return errors of different types.
     [Test]
     public void MapErr_OnErr_ConvertsTheError()
     {
@@ -88,14 +84,13 @@ public partial class ResultOfTTests
         Assert.That(result.Error!.Message, Is.EqualTo("long"));
     }
 
-    // MapErr keeps a success without calling the function.
+    // `MapErr` doesn't call the function on a success.
     [Test]
     public void MapErr_OnOk_KeepsTheValue()
     {
         Assert.That(Result.Ok(42).MapErr(NotCalled.Function<ResultError, ResultError>).Value, Is.EqualTo(42));
     }
 
-    // MapOr converts the value of a success and returns the default value on a failure.
     [Test]
     public void MapOr_ForEitherState_FallsBackOnlyOnErr()
     {
@@ -106,7 +101,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // Match calls the function for the result's state.
     [Test]
     public void Match_ForEitherState_CallsTheMatchingFunction()
     {
@@ -117,7 +111,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // AndThen calls the continuation with the value of a success.
     [Test]
     public void AndThen_OnOk_ReturnsTheContinuationsResult()
     {
@@ -128,7 +121,7 @@ public partial class ResultOfTTests
         }
     }
 
-    // AndThen keeps a failure without calling the continuation.
+    // `AndThen` doesn't call the continuation on a failure.
     [Test]
     public void AndThen_OnErr_KeepsTheError()
     {
@@ -139,7 +132,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // Or keeps a success and returns the other result after a failure.
     [Test]
     public void Or_ForEitherState_ReplacesOnlyAFailure()
     {
@@ -150,21 +142,19 @@ public partial class ResultOfTTests
         }
     }
 
-    // OrElse calls the recovery with the error of a failure.
     [Test]
     public void OrElse_OnErr_ReturnsTheRecoverysResult()
     {
         Assert.That(_failure.OrElse(static e => Result.Ok(e.Message.Length)).Value, Is.EqualTo(4));
     }
 
-    // OrElse keeps a success without calling the recovery.
+    // `OrElse` doesn't call the recovery on a success.
     [Test]
     public void OrElse_OnOk_KeepsTheValue()
     {
         Assert.That(Result.Ok(42).OrElse(NotCalled.Function<ResultError, Result<int>>).Value, Is.EqualTo(42));
     }
 
-    // Inspect calls the action with the value of a success and returns the same result.
     [Test]
     public void Inspect_OnOk_CallsTheActionAndReturnsTheResult()
     {
@@ -178,14 +168,12 @@ public partial class ResultOfTTests
         }
     }
 
-    // Inspect skips the action on a failure.
     [Test]
     public void Inspect_OnErr_SkipsTheAction()
     {
         Assert.That(_failure.Inspect(NotCalled.Action), Is.EqualTo(_failure));
     }
 
-    // InspectErr calls the action with the error of a failure and returns the same result.
     [Test]
     public void InspectErr_OnErr_CallsTheActionAndReturnsTheResult()
     {
@@ -198,7 +186,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // InspectErr skips the action on a success.
     [Test]
     public void InspectErr_OnOk_SkipsTheAction()
     {
@@ -207,8 +194,7 @@ public partial class ResultOfTTests
         Assert.That(ok.InspectErr(NotCalled.Action), Is.EqualTo(ok));
     }
 
-    // Every method checks its delegate or message before it reads the state, so null throws on a success and on a
-    // failure alike.
+    // Each method checks its argument before it reads the state, so `null` throws on a success too.
     [TestCaseSource(nameof(NullArgumentCalls))]
     public void Method_WithNullArgument_ThrowsOnEitherState(Action call, string paramName)
     {

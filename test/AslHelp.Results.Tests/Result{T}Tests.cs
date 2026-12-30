@@ -8,7 +8,6 @@ public partial class ResultOfTTests
 {
     private static readonly Result<int> _failure = TestError.Failed("boom");
 
-    // A success may have a null value where the type allows one.
     [Test]
     public void Ok_WithNullValue_IsOkWithNull()
     {
@@ -21,7 +20,7 @@ public partial class ResultOfTTests
         }
     }
 
-    // A default Result<T> is a success whose value is the type's default.
+    // Only an error makes a failure, so a default `Result<T>` is a success.
     [Test]
     public void Default_Always_IsOkWithDefaultValue()
     {
@@ -34,7 +33,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // A value converts to a success on its own.
     [Test]
     public void ImplicitConversion_FromValue_IsOk()
     {
@@ -47,7 +45,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // An error converts to a failure whose value is the type's default.
     [Test]
     public void ImplicitConversion_FromError_IsErrWithDefaultValue()
     {
@@ -59,7 +56,7 @@ public partial class ResultOfTTests
         }
     }
 
-    // The implicit conversion refuses a null error instead of building a failure that reports nothing.
+    // The conversion throws for `null`, because a failure always has an error.
     [Test]
     public void ImplicitConversion_FromNullError_Throws()
     {
@@ -68,7 +65,7 @@ public partial class ResultOfTTests
         Assert.That(() => (Result<int>)error, Throws.ArgumentNullException.With.Property(nameof(ArgumentNullException.ParamName)).EqualTo("error"));
     }
 
-    // An exception is a value like any other, so Result<Exception> is a success with the exception as its value.
+    // An exception isn't a `ResultError`, so it converts to a success like any other value.
     [Test]
     public void ImplicitConversion_FromException_IsOkWithTheExceptionAsValue()
     {
@@ -82,21 +79,19 @@ public partial class ResultOfTTests
         }
     }
 
-    // Unwrap returns the value of a success.
     [Test]
     public void Unwrap_OnOk_ReturnsTheValue()
     {
         Assert.That(Result.Ok(42).Unwrap(), Is.EqualTo(42));
     }
 
-    // Unwrap on a failure throws with the error's own message.
     [Test]
     public void Unwrap_OnErr_ThrowsWithTheErrorMessage()
     {
         Assert.That(static () => _failure.Unwrap(), Throws.InvalidOperationException.With.Message.EqualTo("boom"));
     }
 
-    // Unwrap keeps the exception of an ExceptionError as the inner exception, so its stack trace survives.
+    // The exception of an `ExceptionError` becomes the inner exception, so its stack trace isn't lost.
     [Test]
     public void Unwrap_OnExceptionError_KeepsTheException()
     {
@@ -134,7 +129,6 @@ public partial class ResultOfTTests
                 .And.InnerException.SameAs(error.Exception));
     }
 
-    // UnwrapOr returns the value of a success and the fallback on a failure.
     [Test]
     public void UnwrapOr_ForEitherState_FallsBackOnlyOnErr()
     {
@@ -145,7 +139,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // TryUnwrap hands out the value of a success.
     [Test]
     public void TryUnwrap_OnOk_HandsOutTheValue()
     {
@@ -159,7 +152,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // TryUnwrap hands out the error of a failure.
     [Test]
     public void TryUnwrap_OnErr_HandsOutTheError()
     {
@@ -171,14 +163,12 @@ public partial class ResultOfTTests
         }
     }
 
-    // UnwrapErr returns the error of a failure.
     [Test]
     public void UnwrapErr_OnErr_ReturnsTheError()
     {
         Assert.That(_failure.UnwrapErr().Message, Is.EqualTo("boom"));
     }
 
-    // UnwrapErr on a success throws, because a success has no error to return.
     [Test]
     public void UnwrapErr_OnOk_Throws()
     {
@@ -187,7 +177,6 @@ public partial class ResultOfTTests
             Throws.InvalidOperationException.With.Message.EqualTo("Cannot unwrap error on successful result."));
     }
 
-    // TryUnwrapErr hands out the error only on a failure.
     [Test]
     public void TryUnwrapErr_ForEitherState_HandsOutTheErrorOnErr()
     {
@@ -199,21 +188,19 @@ public partial class ResultOfTTests
         }
     }
 
-    // Map converts the value of a success.
     [Test]
     public void Map_OnOk_ConvertsTheValue()
     {
         Assert.That(Result.Ok(42).Map(static v => v * 2).Value, Is.EqualTo(84));
     }
 
-    // Map keeps a failure without calling the function.
+    // `Map` doesn't call the function on a failure.
     [Test]
     public void Map_OnErr_KeepsTheError()
     {
         Assert.That(_failure.Map(NotCalled.Function<int, string>).Error!.Message, Is.EqualTo("boom"));
     }
 
-    // And returns the other result after a success.
     [Test]
     public void And_OnOk_ReturnsTheOtherResult()
     {
@@ -224,7 +211,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // And keeps the first failure.
     [Test]
     public void And_OnErr_KeepsTheFirstError()
     {
@@ -235,7 +221,6 @@ public partial class ResultOfTTests
         }
     }
 
-    // ToString prints the state with the value or the message.
     [Test]
     public void ToString_ForEitherState_PrintsTheStateAndTheContent()
     {
@@ -246,7 +231,7 @@ public partial class ResultOfTTests
         }
     }
 
-    // Results are equal when their values or their errors are equal, through IEquatable so nothing boxes.
+    // `Result<T>` implements `IEquatable<Result<T>>`, so a comparison doesn't box it.
     [Test]
     public void Equals_ForEqualContent_IsTrue()
     {

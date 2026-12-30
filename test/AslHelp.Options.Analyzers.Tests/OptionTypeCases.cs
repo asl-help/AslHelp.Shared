@@ -4,9 +4,6 @@ using D = AslHelp.Options.Analyzers.OptionsDescriptors;
 
 namespace AslHelp.Options.Analyzers.Tests;
 
-/// <summary>
-///     The cases for the types of the options and the marked type itself: <c>ASLOPT010</c>.
-/// </summary>
 internal static class OptionTypeCases
 {
     public static IEnumerable<AnalyzerCase> All { get; } =
@@ -215,7 +212,7 @@ internal static class OptionTypeCases
             }
             """),
 
-        // The type rules run on the marked type itself too.
+        // The rules for option types also apply to the marked type itself.
         Flagged("Analyze_MarkedAbstractType_ReportsAslopt010AtTheType", """
             [Options]
             public abstract class {|#0:Base|}
@@ -238,7 +235,7 @@ internal static class OptionTypeCases
             """,
             At(0, D.PolymorphicType, "Poly")),
 
-        // The reader finds a [JsonConverter] of a base type too, so it reads the derived type as 1 value.
+        // The reader also finds a `[JsonConverter]` on a base type, so it reads the derived type as 1 value.
         Clean("Analyze_TypeWithConverterOnItsBase_ReportsNothing", """
             [JsonConverter(typeof(ShapeConverter))]
             public abstract class ShapeBase
@@ -263,7 +260,6 @@ internal static class OptionTypeCases
             }
             """),
 
-        // An attribute that derives from JsonConverterAttribute is a converter too.
         Clean("Analyze_DerivedConverterAttribute_ReportsNothing", """
             public interface IThing
             {
@@ -291,7 +287,7 @@ internal static class OptionTypeCases
             }
             """),
 
-        // A converter on the member doesn't change the number handling, which the reader checks first.
+        // The reader checks the number handling before the converter of a member.
         Flagged("Analyze_LooseNumberHandlingUnderMemberConverter_ReportsAslopt010", """
             public sealed class SizeConverter : JsonConverter<int>
             {
@@ -310,7 +306,7 @@ internal static class OptionTypeCases
             """,
             At(0, D.NumberHandling)),
 
-        // System.Text.Json reads IAsyncEnumerable<T> as a list.
+        // System.Text.Json reads `IAsyncEnumerable<T>` as a list.
         Clean("Analyze_AsyncEnumerable_ReportsNothing", """
             [Options]
             public sealed class Stream
@@ -339,7 +335,6 @@ internal static class OptionTypeCases
             At(0, D.TupleType, "(int, int)"),
             At(1, D.DictionaryKeyType, "object")),
 
-        // A recursive collection ends the check without a report.
         Clean("Analyze_RecursiveCollections_ReportsNothing", """
             public sealed class Tree : Dictionary<string, Tree>
             {
@@ -360,8 +355,7 @@ internal static class OptionTypeCases
             }
             """),
 
-        // System.Text.Json reads these types as 1 value that the reader doesn't have a form for. It doesn't read a
-        // multi-dimensional array at all.
+        // The reader doesn't have a form for these types. System.Text.Json doesn't read a multi-dimensional array at all.
         Flagged("Analyze_TypeTheReaderDoesNotRead_ReportsAslopt010", """
             [Options]
             public sealed class A
@@ -406,7 +400,7 @@ internal static class OptionTypeCases
             At(4, D.UnsupportedType, "JsonDocument"),
             At(5, D.UnsupportedType, "int[,]")),
 
-        // System.Text.Json reads Memory<T> and ReadOnlyMemory<T> as a list, and a Memory<byte> as base64 text.
+        // System.Text.Json reads `Memory<T>` and `ReadOnlyMemory<T>` as a list, but `Memory<byte>` as base64 text.
         Clean("Analyze_MemoryOfItems_ReadsAsAList", """
             [Options]
             public sealed class Buffers
@@ -445,7 +439,6 @@ internal static class OptionTypeCases
             At(1, D.UnsupportedType, "ReadOnlyMemory<byte>"),
             At(2, D.UnsupportedType, "DateOnly")),
 
-        // A converter on the member reads a type that the reader doesn't read otherwise.
         Clean("Analyze_TypeTheReaderDoesNotReadUnderConverter_ReportsNothing", """
             public sealed class DayConverter : JsonConverter<DateOnly>
             {
@@ -472,7 +465,6 @@ internal static class OptionTypeCases
             """,
             At(0, D.PopulatedArray)),
 
-        // A list can take the items of a document.
         Clean("Analyze_PopulateOnAList_ReportsNothing", """
             [Options]
             public sealed class Items

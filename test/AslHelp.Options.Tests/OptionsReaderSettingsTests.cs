@@ -23,10 +23,6 @@ public class OptionsReaderSettingsTests
 
     private static readonly ReferenceHandler[] _referenceHandlers = [ReferenceHandler.Preserve, ReferenceHandler.IgnoreCycles];
 
-    /// <summary>
-    ///     Gets each document with a repeated key under both values of <see cref="JsonSerializerOptions.AllowDuplicateProperties"/>,
-    ///     with keys that match exactly and in any letter case.
-    /// </summary>
     public static IEnumerable<TestCaseData> RepeatedKeyCases
     {
         get
@@ -71,7 +67,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // The preset matches camel case keys exactly, reads JSONC and takes the last value of a repeated key, as System.Text.Json does.
     [Test]
     public void Default_Json_HasCamelCaseJsoncOptions()
     {
@@ -92,7 +87,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A new instance copies the preset but doesn't share the instance or its options.
     [Test]
     public void Constructor_NoArguments_HasTheValuesOfDefault()
     {
@@ -107,7 +101,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // The settings copy the caller's options, so a later change of the caller's instance doesn't reach them.
+    // The settings copy the options, so a later change by the caller doesn't affect them.
     [Test]
     public void Constructor_Json_CopiesTheCallersOptions()
     {
@@ -126,7 +120,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // The copy is read-only, so nothing changes it after a contract is built from it.
+    // The options are read-only, because the cached contracts depend on them.
     [Test]
     public void Json_Changed_Throws()
     {
@@ -135,7 +129,7 @@ public class OptionsReaderSettingsTests
         Assert.That(() => settings.Json.AllowTrailingCommas = false, Throws.InvalidOperationException);
     }
 
-    // The checker doesn't read $id and $ref metadata, so a reference handler is refused.
+    // The reader doesn't support `$id` and `$ref`.
     [TestCaseSource(nameof(_referenceHandlers))]
     public void Constructor_ReferenceHandler_Throws(ReferenceHandler handler)
     {
@@ -147,7 +141,7 @@ public class OptionsReaderSettingsTests
                 .And.Message.StartsWith(SR.SettingsReferenceHandler));
     }
 
-    // The checker reads numbers strictly, so options that read numbers from strings or write them as strings are refused.
+    // The reader only reads and writes strict numbers.
     [TestCase(JsonNumberHandling.AllowReadingFromString)]
     [TestCase(JsonNumberHandling.WriteAsString)]
     [TestCase(JsonNumberHandling.AllowNamedFloatingPointLiterals)]
@@ -161,14 +155,14 @@ public class OptionsReaderSettingsTests
                 .And.Message.StartsWith(SR.FormatSettingsNumberHandling(handling)));
     }
 
-    // The web preset reads numbers from strings, so it's refused too.
+    // `JsonSerializerOptions.Web` reads numbers from strings.
     [Test]
     public void Constructor_WebOptions_Throws()
     {
         Assert.That(() => new OptionsReaderSettings(JsonSerializerOptions.Web), Throws.ArgumentException);
     }
 
-    // A converter of the settings reads its type as a whole value, while the preset reads the same type as a section.
+    // A converter reads the type as 1 value, while the default settings read it as a section.
     [Test]
     public void Read_ConverterOfTheSettings_BindsThroughIt()
     {
@@ -184,7 +178,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A JsonException of the caller's converter is an error of the document at the value, not an exception.
     [Test]
     public void Read_ConverterOfTheSettingsRefusesAValue_ReturnsInvalidValueAtItsPosition()
     {
@@ -197,7 +190,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // Each part of a read of several types binds through the type info of the settings.
     [Test]
     public void Read_SeveralTypesWithSettings_BindsEachPartThroughItsConverter()
     {
@@ -212,7 +204,6 @@ public class OptionsReaderSettingsTests
         Assert.That((drawing.Origin!.X, drawing.Origin.Y, marker.At!.X, marker.At.Y), Is.EqualTo((1, 2, 3, 4)));
     }
 
-    // An untyped member of an object source is written through the converter of the settings, not as a section.
     [Test]
     public void Read_ObjectSourceWithSettings_WritesUntypedValuesThroughTheConverter()
     {
@@ -228,7 +219,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A validation attribute gets the list the caller's converter reads, so it checks Point values.
     [Test]
     public void Read_ValidationAttributeWithSettings_GetsTheValueTheConverterReads()
     {
@@ -245,7 +235,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A converter decides the form of its value, so the schema takes any value for the member.
+    // The form of a converted value depends on the converter, so the schema takes any value.
     [Test]
     public void Export_ConverterOfTheSettings_ExportsTheMemberAsAnyValue()
     {
@@ -263,7 +253,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // The timeout of the settings reaches a plain attribute only on .NET Framework, where the attribute starts at 0.
+    // A plain `[RegularExpression]` only has its own timeout on .NET, so the settings apply to it on .NET Framework.
     [Test]
     public void Get_RegexMatchTimeout_AppliesOnlyWithoutATimeoutOnTheMember()
     {
@@ -288,7 +278,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A pattern that backtracks fails after the timeout of the settings, well before the 2 seconds of the preset.
+    // The limit of 1 second is below the default timeout of 2 seconds, so the timeout of the settings has to apply.
     [Test]
     public void Read_RegexMatchTimeoutOfTheSettings_ReportsPatternTimeout()
     {
@@ -308,7 +298,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // The ArgumentOutOfRangeException of Regex for a timeout of 0 reaches the caller, not the error for an invalid pattern.
+    // `Regex` throws for a timeout of 0, which isn't an error in the pattern.
     [Test]
     public void Read_RegexMatchTimeoutZero_ThrowsArgumentOutOfRange()
     {
@@ -317,7 +307,6 @@ public class OptionsReaderSettingsTests
         Assert.That(() => OptionsReader.Read<Slow>("{}", "a.jsonc", settings), Throws.TypeOf<ArgumentOutOfRangeException>());
     }
 
-    // Each settings instance builds and caches contracts of its own.
     [Test]
     public void Get_TwoSettings_BuildAContractEach()
     {
@@ -338,7 +327,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // Reads through settings with and without the converter keep their own outcome in either order.
+    // The result doesn't depend on which settings read the type first.
     [TestCase(true)]
     [TestCase(false)]
     public void Read_TwoSettingsWithDifferentConverters_EachKeepsItsOwnContract(bool converterFirst)
@@ -365,7 +354,6 @@ public class OptionsReaderSettingsTests
         Assert.That((readsWithConverter, readsWithout), Is.EqualTo((true, false)));
     }
 
-    // Settings with the values of the preset read like the overloads without settings, for every form of the read.
     [Test]
     public void Read_EveryOverloadWithNewSettings_MatchesTheOverloadWithout()
     {
@@ -400,7 +388,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // Settings with the values of the preset export the schema the overloads without settings export.
     [Test]
     public void Export_BothOverloadsWithNewSettings_MatchTheOverloadsWithout()
     {
@@ -417,7 +404,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A key twice is a duplicate at the 2nd key when the settings refuse repeated keys. The 1st value is still checked.
+    // The first value is still checked when the key repeats.
     [Test]
     public void Read_RepeatedKeysRefused_ReturnsDuplicateKey()
     {
@@ -437,7 +424,7 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // Keys of a member in 2 letter cases are 1 key under any-case keys, also when the settings refuse repeated keys.
+    // 2 letter cases of a key are the same key for a member, but not for a dictionary.
     [Test]
     public void Read_CaseInsensitiveAndRepeatedKeysRefused_SameKeyIn2Cases_ReturnsDuplicateKey()
     {
@@ -452,7 +439,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A key that the type drops can repeat when the settings refuse repeated keys, as System.Text.Json reads it.
     [TestCase("""{"Size":1,"zz":1,"zz":2}""")]
     [TestCase("""{"$schema":"a","$schema":"b","Size":1}""")]
     [TestCase("""{"Size":1,"zz":{"a":1,"a":2}}""")]
@@ -468,7 +454,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A key of extension data twice is a duplicate when the settings refuse repeated keys.
     [Test]
     public void Read_RepeatedKeysRefused_ExtensionDataKeyTwice_ReturnsDuplicateKey()
     {
@@ -482,7 +467,6 @@ public class OptionsReaderSettingsTests
         }
     }
 
-    // A document with a repeated key reads only when System.Text.Json also reads it with the same options, into the same value.
     [TestCaseSource(nameof(RepeatedKeyCases))]
     public void Read_RepeatedKey_AgreesWithSystemTextJson(Type type, string json, bool allowsRepeats, bool anyCase)
     {
@@ -495,7 +479,7 @@ public class OptionsReaderSettingsTests
         Assert.That(bound, Is.EqualTo(Rebind(type, json, settings.Json)), errors?.Message);
     }
 
-    // A JsonObject member keeps a repeated key twice, as in System.Text.Json, so reading that key from the JsonObject throws.
+    // A `JsonObject` only throws for a repeated key when something reads it, as in System.Text.Json.
     [Test]
     public void Read_JsonObjectWithARepeatedKey_BindsLikeSystemTextJson()
     {
@@ -520,7 +504,7 @@ public class OptionsReaderSettingsTests
         return [.. errors.Select(static error => (error.Kind, error.Path))];
     }
 
-    // Returns the value that System.Text.Json binds from the document as JSON text. Returns null when it refuses the document.
+    // Returns `null` when System.Text.Json fails to read the document.
     private static string? Rebind(Type type, string json, JsonSerializerOptions options)
     {
         try

@@ -29,7 +29,7 @@ public class OptionsReaderChoiceTests
 
     private static readonly OptionsReaderSettings _withoutNumbers = new() { AllowChoiceNumbers = false };
 
-    // Spellings that JsonStringEnumConverter reads under both naming policies, for a flags enum and for any other enum.
+    // Lists spellings that `JsonStringEnumConverter` reads under both naming policies, with and without `[Flags]`.
     private static readonly string[] _stringConverterReads =
     [
         "\"Read, Write\"", "\"read,write\"", "\"Read ,  Write\"", "\" Read \"", "\"Read,\"", "\"Read, \"", "\"Read,Write,\"",
@@ -37,7 +37,7 @@ public class OptionsReaderChoiceTests
         "\" 3\"", "\"3 \"", "\"+3\"", "\" +3 \"", "\"-1\"", "\"01\"", "\"0\"", "\"-0\"", "\"99\"", "3", "99", "-1", "0",
     ];
 
-    // Spellings that JsonStringEnumConverter fails to read under both naming policies and the reader fails to read too.
+    // Lists spellings that fail in `JsonStringEnumConverter` and in the reader under both naming policies.
     private static readonly string[] _stringConverterRefuses =
     [
         "\",Read\"", "\"Read,,Write\"", "\" , Read\"", "\"0x3\"", "\"Read, 2\"", "\"3, Read\"", "\"3,\"", "\"1 2\"", "\"- 1\"",
@@ -45,7 +45,7 @@ public class OptionsReaderChoiceTests
         "99999999999", "1.5", "true", "null",
     ];
 
-    // Spellings at the edges of the underlying types, of white space and of names that look like other names.
+    // Covers the limits of the underlying types, white space and names that look like other names.
     private static readonly (Type EnumType, string Spelling)[] _edgeSpellings =
     [
         (typeof(Wide), "-9223372036854775808"), (typeof(Wide), "9223372036854775807"), (typeof(Wide), "-9223372036854775809"),
@@ -65,36 +65,23 @@ public class OptionsReaderChoiceTests
         (typeof(Access), "\"\\u0663\""), (typeof(Access), "\"r\\u0131ad\""), (typeof(Access), "\"READ\\u017F\""),
     ];
 
-    // Spellings for the reader without numbers, against JsonStringEnumConverter without integer values.
+    // Lists spellings for the reader without numbers and `JsonStringEnumConverter` without integer values.
     private static readonly string[] _withoutNumbersSpellings =
     [
         "\"Read\"", "\"read\"", "\"Read, Write\"", "\"Read, ReadOnly\"", "\"Read,\"", "\"None\"", "\"3\"", "\" 1 \"", "\"99\"",
         "3", "0", "\"Read, 2\"",
     ];
 
-    /// <summary>
-    ///     Gets each spelling that the string converter reads, for both enums and both naming policies.
-    /// </summary>
     public static IEnumerable<TestCaseData> StringConverterReads
         => Cases(_stringConverterReads).Append(Case(typeof(Access), JsonNamingPolicy.KebabCaseLower, "\"read-only, write\""));
 
-    /// <summary>
-    ///     Gets each spelling that the string converter and the reader fail to read, for both enums and both naming policies.
-    /// </summary>
     public static IEnumerable<TestCaseData> StringConverterRefuses => Cases(_stringConverterRefuses);
 
-    /// <summary>
-    ///     Gets each spelling at an edge, with its enum.
-    /// </summary>
     public static IEnumerable<TestCaseData> EdgeSpellings
         => _edgeSpellings.Select(static edge => new TestCaseData(edge.EnumType, edge.Spelling).SetArgDisplayNames(edge.EnumType.Name, edge.Spelling));
 
-    /// <summary>
-    ///     Gets each spelling for the reader without numbers, for both enums and both naming policies.
-    /// </summary>
     public static IEnumerable<TestCaseData> WithoutNumbersSpellings => Cases(_withoutNumbersSpellings);
 
-    // The preset reads kebab case names, C# names and numbers, as the string converter of System.Text.Json reads them.
     [Test]
     public void Default_ChoiceSettings_ReadNamesMemberNamesAndNumbers()
     {
@@ -108,7 +95,6 @@ public class OptionsReaderChoiceTests
         }
     }
 
-    // Every spelling that JsonStringEnumConverter reads, the reader reads as the same value, on every framework.
     [TestCaseSource(nameof(StringConverterReads))]
     public void Read_SpellingTheStringConverterReads_ReadsTheSameValue(Type enumType, JsonNamingPolicy? policy, string spelling)
     {
@@ -121,7 +107,6 @@ public class OptionsReaderChoiceTests
         }
     }
 
-    // A spelling that JsonStringEnumConverter fails to read fails in the reader too, unless the reader adds it on purpose.
     [TestCaseSource(nameof(StringConverterRefuses))]
     public void Read_SpellingTheStringConverterFailsToRead_Fails(Type enumType, JsonNamingPolicy? policy, string spelling)
     {
@@ -132,7 +117,6 @@ public class OptionsReaderChoiceTests
         }
     }
 
-    // Every number that the default enum converter of System.Text.Json reads, the reader reads under plain options.
     [TestCase("0")]
     [TestCase("3")]
     [TestCase("99")]
@@ -145,7 +129,6 @@ public class OptionsReaderChoiceTests
         Assert.That(ReadValue(typeof(Access), spelling, OptionsProfiles.Stj.Settings), Is.EqualTo(converted).And.Not.Null);
     }
 
-    // A number past the underlying type is out of range, with the bounds of that type.
     [Test]
     public void Read_NumberPastTheUnderlyingType_ReturnsOutOfRange()
     {
@@ -154,7 +137,6 @@ public class OptionsReaderChoiceTests
         Assert.That((error.Kind, error.Message), Is.EqualTo((OptionsErrorKind.OutOfRange, "'tiny' must be between 0 and 255, not 256.")));
     }
 
-    // A number with a fraction isn't a value of the underlying type.
     [Test]
     public void Read_NumberWithAFraction_ReturnsInvalidNumber()
     {
@@ -163,14 +145,14 @@ public class OptionsReaderChoiceTests
         Assert.That((error.Kind, error.Message), Is.EqualTo((OptionsErrorKind.InvalidNumber, "'level' must be a whole number, not 1.5.")));
     }
 
-    // A number without a member reads, as System.Text.Json reads it.
+    // A number doesn't need a member, as in System.Text.Json.
     [Test]
     public void Read_NumberWithoutAMember_BindsIt()
     {
         Assert.That(OptionsReader.Read<Choices>("""{"level":99}""", "a.jsonc").Unwrap().Level, Is.EqualTo((Mode)99));
     }
 
-    // Without numbers, a JSON number is a mismatch and a string of digits is an unknown name.
+    // Without numbers, a JSON number has the wrong type and a string of digits is an unknown name.
     [TestCase("""{"level":1}""", OptionsErrorKind.TypeMismatch)]
     [TestCase("""{"level":"1"}""", OptionsErrorKind.UnknownChoice)]
     [TestCase("""{"sinks":1}""", OptionsErrorKind.TypeMismatch)]
@@ -180,14 +162,12 @@ public class OptionsReaderChoiceTests
         Assert.That(SingleError<Choices>(json, _withoutNumbers).Kind, Is.EqualTo(kind));
     }
 
-    // Without member names, only the names of the policy and the aliases read.
     [Test]
     public void Read_MemberNameWithAllowChoiceMemberNamesOff_ReturnsUnknownChoice()
     {
         Assert.That(SingleError<Choices>("""{"level":"DebugGame"}""", _withoutMemberNames).Kind, Is.EqualTo(OptionsErrorKind.UnknownChoice));
     }
 
-    // A C# name reads in any ASCII letter case.
     [TestCase("DebugGame")]
     [TestCase("DEBUGGAME")]
     [TestCase("debuggame")]
@@ -196,7 +176,6 @@ public class OptionsReaderChoiceTests
         Assert.That(OptionsReader.Read<Choices>($$"""{"level":"{{name}}"}""", "a.jsonc").Unwrap().Level, Is.EqualTo(Mode.DebugGame));
     }
 
-    // Without a policy the names are the C# names, which the message lists.
     [Test]
     public void Read_ChoiceNamingPolicyNull_ListsTheCSharpNames()
     {
@@ -205,7 +184,6 @@ public class OptionsReaderChoiceTests
         Assert.That(error.Message, Is.EqualTo("""'level' must be one of Trace, Debug, Information, DebugGame, info, not "verbose"."""));
     }
 
-    // Another policy converts every name. The message lists the converted names.
     [Test]
     public void Read_SnakeCaseUpperPolicy_ReadsTheConvertedName()
     {
@@ -218,7 +196,6 @@ public class OptionsReaderChoiceTests
         }
     }
 
-    // A flags enum takes 1 string with the names joined by commas, a number, or a list of names and numbers.
     [TestCase("""{"sinks":"console, pipe"}""")]
     [TestCase("""{"sinks":"CONSOLE,Pipe"}""")]
     [TestCase("""{"sinks":5}""")]
@@ -230,7 +207,7 @@ public class OptionsReaderChoiceTests
         Assert.That(OptionsReader.Read<Choices>(json, "a.jsonc").Unwrap().Sinks, Is.EqualTo(Sinks.Console | Sinks.Pipe));
     }
 
-    // A name that doesn't read fails with the whole text, because the text is 1 value.
+    // The text is 1 value, so the message shows all of it.
     [Test]
     public void Read_FlagsWithAnUnknownName_ReturnsTheWholeText()
     {
@@ -239,7 +216,6 @@ public class OptionsReaderChoiceTests
         Assert.That(error.Message, Is.EqualTo("""'sinks' must be one of none, console, file, both, pipe, not "file, disk"."""));
     }
 
-    // A flags enum only refuses a value that is neither a string, a number nor a list.
     [Test]
     public void Read_FlagsWithABoolean_ReturnsTypeMismatch()
     {
@@ -248,7 +224,6 @@ public class OptionsReaderChoiceTests
         Assert.That(error.Message, Is.EqualTo("'sinks' must be a name, a list of names or names separated by commas, not a boolean."));
     }
 
-    // A text source reads a flags text with commas and a number text like a document does.
     [Test]
     public void Read_TextSourceWithCommasAndANumber_BindsBoth()
     {
@@ -258,7 +233,7 @@ public class OptionsReaderChoiceTests
         Assert.That((choices.Sinks, choices.Level), Is.EqualTo((Sinks.Console | Sinks.Pipe, Mode.DebugGame)));
     }
 
-    // An object source writes a value without a member as a number, which reads when the settings take numbers.
+    // An object source writes a value without a member as a number, which only reads if the settings allow numbers.
     [Test]
     public void Read_ObjectSourceWithAValueWithoutAMember_ReadsItOnlyWithNumbers()
     {
@@ -271,7 +246,6 @@ public class OptionsReaderChoiceTests
         }
     }
 
-    // A decider written as a number or a C# name makes the member required, like its name.
     [TestCase("1")]
     [TestCase("\"1\"")]
     [TestCase("\"File\"")]
@@ -285,7 +259,6 @@ public class OptionsReaderChoiceTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.MissingRequired, "output.path")));
     }
 
-    // The schema makes the member required for the name and the number of the decider's value, as the reader does.
     [TestCase("\"file\"")]
     [TestCase("1")]
     [TestCase("1.0")]
@@ -298,7 +271,7 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, json), OptionsReader.Read<Widget>(json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
     }
 
-    // The schema leaves the member optional for a decider in any other spelling, which only the reader reads as its value.
+    // The schema only lists the name and the number of the value, so it doesn't require the member for other spellings.
     [TestCase("\"1\"")]
     [TestCase("\"File\"")]
     [TestCase("\" file \"")]
@@ -312,7 +285,6 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, json), OptionsReader.Read<Widget>(json, "a.jsonc").IsOk), Is.EqualTo((true, false)));
     }
 
-    // The schema leaves the member optional for each spelling of the decider that the reader reads as another value.
     [TestCase("0")]
     [TestCase("\"-0\"")]
     [TestCase("\"Console\"")]
@@ -327,7 +299,6 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, json), OptionsReader.Read<Widget>(json, "a.jsonc").IsOk), Is.EqualTo((true, true)));
     }
 
-    // The schema matches a decider of a combination by the name and the number of the combination, as the reader does.
     [TestCase("\"both\"", false)]
     [TestCase("3", false)]
     [TestCase("\"read\"", true)]
@@ -343,7 +314,6 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, json), OptionsReader.Read<CombinedDecider>(json, "a.jsonc").IsOk), Is.EqualTo((isOptional, isOptional)));
     }
 
-    // The schema matches a decider of a negative value by its name and its number, as the reader does.
     [TestCase("\"low\"")]
     [TestCase("-128")]
     public void Export_DeciderOfANegativeValue_MakesTheMemberRequired(string shift)
@@ -355,7 +325,6 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, json), OptionsReader.Read<NegativeDecider>(json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
     }
 
-    // The schema matches a decider of the largest ulong value by its name and its number, as the reader does.
     [TestCase("\"high\"")]
     [TestCase("18446744073709551615")]
     public void Export_DeciderOfTheLargestULong_MakesTheMemberRequired(string value)
@@ -367,7 +336,6 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, json), OptionsReader.Read<HugeDecider>(json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
     }
 
-    // The schema matches a decider by an alias that the option adds, as the reader does.
     [Test]
     public void Export_DeciderAsAnOptionAlias_MakesTheMemberRequired()
     {
@@ -378,7 +346,6 @@ public class OptionsReaderChoiceTests
         Assert.That((Accepts(schema, Json), OptionsReader.Read<OptionAliasDecider>(Json, "a.jsonc").IsOk), Is.EqualTo((false, false)));
     }
 
-    // Without numbers, the schema of a decider lists only the names and aliases of its value.
     [Test]
     public void Export_DeciderWithoutNumbers_ListsOnlyTheNames()
     {
@@ -387,35 +354,30 @@ public class OptionsReaderChoiceTests
         Assert.That(schema["allOf"]![0]!["if"]!["properties"]!["kind"]!.ToJsonString(), Is.EqualTo("""{"enum":["file","disk"]}"""));
     }
 
-    // A dictionary key reads from the C# name of a member too.
     [Test]
     public void Read_DictionaryKeyByMemberName_BindsTheMember()
     {
         Assert.That(OptionsReader.Read<Keys>("""{"levels":{"DebugGame":1}}""", "a.jsonc").Unwrap().Levels[Mode.DebugGame], Is.EqualTo(1));
     }
 
-    // An alias on an enum member can stand for another member of the same enum.
     [Test]
     public void Read_AliasOnAMemberForAnotherMember_BindsTheOtherMember()
     {
         Assert.That(OptionsReader.Read<Redirected>("""{"value":"former"}""", "a.jsonc").Unwrap().Value, Is.EqualTo(Moved.New));
     }
 
-    // An alias on a member of a flags enum can stand for a combination that no member has.
     [Test]
     public void Read_AliasOnAFlagsMemberForACombination_BindsTheCombination()
     {
         Assert.That(OptionsReader.Read<Redirected>("""{"rights":"all"}""", "a.jsonc").Unwrap().Rights, Is.EqualTo(Rights.Read | Rights.Write));
     }
 
-    // An alias on an option of a flags enum can stand for a combination that no member has.
     [Test]
     public void Read_OptionAliasOnAFlagsEnumForACombination_BindsTheCombination()
     {
         Assert.That(OptionsReader.Read<Redirected>("""{"sinks":"cp"}""", "a.jsonc").Unwrap().Sinks, Is.EqualTo(Sinks.Console | Sinks.Pipe));
     }
 
-    // An alias on an enum member that stands for a value of another enum throws.
     [Test]
     public void GetNames_AliasOnAMemberForAnotherEnum_Throws()
     {
@@ -424,14 +386,14 @@ public class OptionsReaderChoiceTests
             Throws.InvalidOperationException.With.Message.Contains(": the alias stands for 'Trace', which isn't a value of "));
     }
 
-    // An alias can stand for a value that no member has, also in an enum without [Flags].
+    // An alias can stand for a value without a member, even in an enum without `[Flags]`.
     [Test]
     public void Read_AliasForAValueWithoutAMember_BindsTheValue()
     {
         Assert.That(OptionsReader.Read<Holder<Unnamed>>("""{"value":"five"}""", "a.jsonc").Unwrap().Value, Is.EqualTo((Unnamed)5));
     }
 
-    // An object source writes a value that only an alias has as that alias, so the value reads back also without numbers.
+    // An object source writes the alias of a value without a member, so the value reads back without numbers.
     [Test]
     public void Read_ObjectSourceWithAValueOfAnAlias_ReadsItWithoutNumbers()
     {
@@ -442,7 +404,7 @@ public class OptionsReaderChoiceTests
         Assert.That(holder.Value, Is.EqualTo((Unnamed)5));
     }
 
-    // The schema takes any string for an enum. It fails a JSON number when the settings don't take numbers.
+    // The schema takes any string for an enum, but only takes a number if the settings allow numbers.
     [TestCase("""{"level":"DebugGame"}""", true, true)]
     [TestCase("""{"level":" info "}""", true, true)]
     [TestCase("""{"level":3}""", true, false)]
@@ -465,14 +427,12 @@ public class OptionsReaderChoiceTests
         }
     }
 
-    // The schema of a dictionary key takes the C# names, as the reader does.
     [Test]
     public void Export_DictionaryKeyByMemberName_SchemaTakesIt()
     {
         Assert.That(Accepts(OptionsSchemaExporter.Export<Keys>("Keys"), """{"levels":{"DebugGame":1}}"""), Is.True);
     }
 
-    // The bounds of a number are the bounds of the underlying type.
     [Test]
     public void Export_ByteBackedEnum_StatesTheBoundsOfByte()
     {
@@ -482,14 +442,12 @@ public class OptionsReaderChoiceTests
         Assert.That((number["minimum"]!.GetValue<long>(), number["maximum"]!.GetValue<ulong>()), Is.EqualTo((0L, 255UL)));
     }
 
-    // At an edge, the reader reads what JsonStringEnumConverter reads as the same value and fails where it fails.
     [TestCaseSource(nameof(EdgeSpellings))]
     public void Read_EdgeSpelling_MatchesTheStringConverter(Type enumType, string spelling)
     {
         Assert.That(ReadValue(enumType, spelling, OptionsReaderSettings.Default), Is.EqualTo(Deserialize(enumType, spelling, _kebabConverter)));
     }
 
-    // At an edge, the schema takes every spelling that the reader reads.
     [TestCaseSource(nameof(EdgeSpellings))]
     public void Export_EdgeSpellingTheReaderReads_SchemaTakesIt(Type enumType, string spelling)
     {
@@ -502,7 +460,7 @@ public class OptionsReaderChoiceTests
         Assert.That(Accepts(schema, $$"""{"value":{{spelling}}}"""), Is.True);
     }
 
-    // The reader trims exactly the characters where char.IsWhiteSpace is true around a number, on every framework.
+    // The reader trims exactly the characters that `char.IsWhiteSpace` returns `true` for, on every framework.
     [Test]
     public void Read_WhiteSpaceAroundANumber_TrimsTheCharactersOfIsWhiteSpace()
     {
@@ -523,7 +481,6 @@ public class OptionsReaderChoiceTests
         Assert.That(mismatches, Is.Empty);
     }
 
-    // Without numbers, the reader reads what JsonStringEnumConverter reads without integer values, as the same value.
     [TestCaseSource(nameof(WithoutNumbersSpellings))]
     public void Read_WithoutNumbers_MatchesTheStringConverterWithoutIntegers(Type enumType, JsonNamingPolicy? policy, string spelling)
     {
@@ -533,7 +490,7 @@ public class OptionsReaderChoiceTests
         Assert.That(ReadValue(enumType, spelling, settings), Is.EqualTo(Deserialize(enumType, spelling, options)));
     }
 
-    // A name comes before a C# name that matches it in another letter case, so the C# name of 1 member can read as another.
+    // A name takes precedence over a C# name, so the C# name of a member can read as another member.
     [TestCase("First", Swapped.Second)]
     [TestCase("SECOND", Swapped.First)]
     public void Read_CSharpNameEqualToTheNameOfAnotherMember_ReadsTheOtherMember(string name, object expected)
@@ -541,7 +498,7 @@ public class OptionsReaderChoiceTests
         Assert.That(ReadValue(typeof(Swapped), $"\"{name}\"", OptionsReaderSettings.Default), Is.EqualTo(expected));
     }
 
-    // A JSON number reads for an enum as it reads for an integer of the underlying type, also where System.Text.Json fails.
+    // A number reads for an enum as it does for its underlying type, even where System.Text.Json fails.
     [TestCase("1.0")]
     [TestCase("1e0")]
     [TestCase("-0")]
@@ -554,7 +511,7 @@ public class OptionsReaderChoiceTests
         Assert.That(choice, Is.EqualTo(integer));
     }
 
-    // [RequiredWhen] takes a value that only an alias has. It fires for each spelling of the value with a message that shows the alias.
+    // The message shows the alias for every spelling, because the value doesn't have a member.
     [TestCase("\"five\"")]
     [TestCase("5")]
     public void Read_RequiredWhenValueOfAnAlias_NamesTheAlias(string value)
@@ -564,7 +521,7 @@ public class OptionsReaderChoiceTests
         Assert.That((error.Kind, error.Message), Is.EqualTo((OptionsErrorKind.MissingRequired, "'note' is required when 'value' is \"five\".")));
     }
 
-    // Without a policy and without member names, the C# names still read, because they are the names of the members.
+    // Without a policy the C# names are the names of the members, so they still read without `AllowChoiceMemberNames`.
     [Test]
     public void Read_ChoiceNamingPolicyNullWithoutMemberNames_ReadsTheCSharpNames()
     {
@@ -573,7 +530,7 @@ public class OptionsReaderChoiceTests
         Assert.That(OptionsReader.Read<Choices>("""{"level":"debuggame"}""", "a.jsonc", settings).Unwrap().Level, Is.EqualTo(Mode.DebugGame));
     }
 
-    // An object source writes a negative flags value by its name, which reads back without numbers.
+    // An object source writes a negative flags value by its name, so it reads back without numbers.
     [Test]
     public void Read_ObjectSourceWithANegativeFlagsValue_ReadsItWithoutNumbers()
     {
@@ -584,7 +541,7 @@ public class OptionsReaderChoiceTests
         Assert.That(holder.Value, Is.EqualTo(Masks.All));
     }
 
-    // An object source writes the bits of a negative flags value that no member has as a number of the underlying type.
+    // An object source writes flags that no member has as a number of the underlying type.
     [Test]
     public void Read_ObjectSourceWithANegativeFlagsValueWithoutAName_ReadsItBack()
     {
@@ -593,7 +550,6 @@ public class OptionsReaderChoiceTests
         Assert.That(OptionsReader.Read<NullableHolder<Masks>>(OptionsSource.Object(instance, "code")).Unwrap().Value, Is.EqualTo((Masks)(-2)));
     }
 
-    // An object source writes the largest value of an unsigned 64-bit enum as a number that reads back.
     [Test]
     public void Read_ObjectSourceWithTheLargestUnsignedValue_ReadsItBack()
     {
@@ -602,7 +558,6 @@ public class OptionsReaderChoiceTests
         Assert.That(OptionsReader.Read<NullableHolder<Huge>>(OptionsSource.Object(instance, "code")).Unwrap().Value, Is.EqualTo(instance.Value));
     }
 
-    // An object source writes the smallest value of a signed 64-bit enum as a number that reads back.
     [Test]
     public void Read_ObjectSourceWithTheSmallestSignedValue_ReadsItBack()
     {
@@ -640,7 +595,7 @@ public class OptionsReaderChoiceTests
         return policy is null ? _csharpNamesConverter : _kebabConverter;
     }
 
-    // Returns the value System.Text.Json reads, or null when it fails to read the spelling.
+    // Returns `null` when System.Text.Json fails to read the spelling.
     private static object? Deserialize(Type enumType, string spelling, JsonSerializerOptions options)
     {
         try
@@ -653,7 +608,7 @@ public class OptionsReaderChoiceTests
         }
     }
 
-    // Returns the value the reader reads for the spelling as the value of a member, or null when the read fails.
+    // Returns `null` when the reader fails to read the spelling.
     private static object? ReadValue(Type enumType, string spelling, OptionsReaderSettings settings)
     {
         return typeof(OptionsReaderChoiceTests).GetMethod(nameof(ReadHolder), BindingFlags.NonPublic | BindingFlags.Static)!
@@ -694,7 +649,7 @@ file enum Access
     ReadOnly = 4,
 }
 
-// The members of Access without [Flags], because System.Text.Json reads both alike.
+// Has the members of `Access` without `[Flags]`, because System.Text.Json reads both the same way.
 file enum Day
 {
     None = 0,
@@ -706,7 +661,7 @@ file enum Day
     ReadOnly = 4,
 }
 
-// A name that's a number of another member.
+// Uses the number of a member as the name of another member.
 file enum Digits
 {
     [JsonStringEnumMemberName("2")]
@@ -775,7 +730,7 @@ file enum Stray
     First,
 }
 
-// Names that swap the C# names, so a C# name in another letter case matches the name of the other member.
+// Swaps the names of 2 members, so each C# name matches the name of the other member in another letter case.
 file enum Swapped
 {
     [JsonStringEnumMemberName("second")]

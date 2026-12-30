@@ -7,20 +7,17 @@ using System.Text.Json;
 namespace AslHelp.Options.Json;
 
 /// <summary>
-///     Reads the messages and paths of a <see cref="JsonException"/> and turns them into options errors.
+///     Reads the messages and paths of a <see cref="JsonException"/>.
 /// </summary>
-/// <remarks>
-///     System.Text.Json ends its own messages with the position, such as
-///     <c> Path: $.a | LineNumber: 0 | BytePositionInLine: 9.</c>, which a message of a converter's author doesn't have.
-/// </remarks>
 internal static class StjErrors
 {
+    // The parts of the position that System.Text.Json appends, such as ` Path: $.a | LineNumber: 0 | BytePositionInLine: 9.`
     private const string BytePositionPart = " | BytePositionInLine: ";
     private const string LineNumberPart = " LineNumber: ";
     private const string PathPart = " Path: ";
 
     /// <summary>
-    ///     Returns whether System.Text.Json wrote the message, which it ends with the path and the position.
+    ///     Determines whether System.Text.Json wrote the message, which then ends with the position.
     /// </summary>
     public static bool IsFromSerializer(string message)
     {
@@ -32,15 +29,6 @@ internal static class StjErrors
             && message.LastIndexOf(PathPart, lineNumber, StringComparison.Ordinal) >= 0;
     }
 
-    /// <summary>
-    ///     Turns a bind exception into an options error.
-    /// </summary>
-    /// <param name="exception">The exception the bind threw.</param>
-    /// <param name="path">The path of the value the bind read.</param>
-    /// <returns>
-    ///     An <see cref="OptionsErrorKind.InvalidValue"/> error at the path of the exception inside the value, with the
-    ///     message of a converter's author as its reason, or without a reason for a message of System.Text.Json.
-    /// </returns>
     public static OptionsError ToError(
         JsonException exception,
         OptionsPath path)
@@ -51,15 +39,9 @@ internal static class StjErrors
     }
 
     /// <summary>
-    ///     Translates the path of a <see cref="JsonException"/>, such as <c>$.a['b'][0]</c>, to the grammar of
-    ///     <see cref="OptionsPath"/>.
+    ///     Translates a path such as <c>$.a['b'][0]</c>, or returns <see cref="OptionsPath.Document"/> when it doesn't
+    ///     parse.
     /// </summary>
-    /// <returns>
-    ///     The path, or <see cref="OptionsPath.Document"/> for a path that doesn't parse.
-    /// </returns>
-    /// <remarks>
-    ///     It's only used for an exception of a bind, which the pass is meant to rule out.
-    /// </remarks>
     public static OptionsPath TranslatePath(string? path)
     {
         if (path is null || !path.StartsWith('$', StringComparison.Ordinal))
@@ -90,8 +72,7 @@ internal static class StjErrors
 
                 if (inner.StartsWith('\'', StringComparison.Ordinal))
                 {
-                    // STJ quotes a key with ['…'], and .NET escapes a quote inside it while .NET Framework doesn't, so
-                    // the key runs to the last "']" before the next segment.
+                    // Ends the key at `']`, because .NET escapes a quote inside it and .NET Framework doesn't.
                     close = path.IndexOf("']", position, StringComparison.Ordinal);
 
                     if (close < 0)
@@ -121,9 +102,6 @@ internal static class StjErrors
         return result;
     }
 
-    /// <summary>
-    ///     Returns the message without the path and position that System.Text.Json appends to it.
-    /// </summary>
     public static string WithoutPosition(string message)
     {
         int lineNumber = message.LastIndexOf(LineNumberPart, StringComparison.Ordinal);

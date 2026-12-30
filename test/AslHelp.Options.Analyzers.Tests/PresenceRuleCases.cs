@@ -4,9 +4,6 @@ using D = AslHelp.Options.Analyzers.OptionsDescriptors;
 
 namespace AslHelp.Options.Analyzers.Tests;
 
-/// <summary>
-///     The cases for <c>[RequiredWhen]</c> and <c>[RequiredAnyOf]</c>: <c>ASLOPT008</c> and <c>ASLOPT009</c>.
-/// </summary>
 internal static class PresenceRuleCases
 {
     private const string Enums = """
@@ -106,7 +103,7 @@ internal static class PresenceRuleCases
             At(6, D.RequiredWhenValueType, "null", "Kind"),
             At(7, D.RequiredWhenValueNotMember, "7", "Mode")),
 
-        // An array that doesn't convert to object[] passes as 1 value, which doesn't have the type of the sibling.
+        // An array that doesn't convert to `object[]` passes as 1 value, which doesn't have the type of the sibling.
         Flagged("Analyze_RequiredWhenWithArrayValue_ReportsAslopt008", """
             [Options]
             public sealed class A
@@ -159,7 +156,7 @@ internal static class PresenceRuleCases
             At(3, D.RequiredWhenValueType, "Mode[]", "Kind"),
             At(4, D.RequiredWhenValueType, "null", "Kind")),
 
-        // [RequiredWhen] takes the C# name of a sibling. A value that only an alias of the sibling stands for counts as a member.
+        // A value that only has an alias on the sibling counts as a member too.
         Clean("Analyze_RequiredWhenValid_ReportsNothing", """
             [Options]
             public sealed class Rules
@@ -219,7 +216,7 @@ internal static class PresenceRuleCases
             At(0, D.RequiredAnyOfUnknownMember, "Missing"),
             At(1, D.RequiredAnyOfUnknownMember, "hash")),
 
-        // An inherited member counts, and each [RequiredAnyOf] can name 1 member or more.
+        // An inherited member counts. `[RequiredAnyOf]` can name a single member.
         Clean("Analyze_RequiredAnyOfValid_ReportsNothing", """
             public class Base
             {
@@ -235,7 +232,7 @@ internal static class PresenceRuleCases
             }
             """),
 
-        // The reader skips [RequiredAnyOf] without a member. Only the analyzer points it out.
+        // The reader ignores `[RequiredAnyOf]` without members, so only the analyzer reports it.
         Flagged("Analyze_RequiredAnyOfWithoutMembers_ReportsAslopt009", """
             [Options]
             [{|#0:RequiredAnyOf|}]
@@ -248,7 +245,6 @@ internal static class PresenceRuleCases
             At(0, D.RequiredAnyOfWithoutMembers),
             At(1, D.RequiredAnyOfWithoutMembers)) with { Refusals = [] },
 
-        // [RequiredWhen] takes a sibling of a nullable enum type like a sibling of the enum type.
         Clean("Analyze_RequiredWhenWithNullableEnumSibling_ReportsNothing", """
             [Options]
             public sealed class Rules
@@ -260,7 +256,7 @@ internal static class PresenceRuleCases
             }
             """ + Enums),
 
-        // A null for the values passes a null array, which the attribute reads as no values.
+        // A single `null` passes a `null` array, which the attribute reads as no values.
         Flagged("Analyze_RequiredWhenWithNullValues_ReportsAslopt008", """
             [Options]
             public sealed class Rules
@@ -273,7 +269,7 @@ internal static class PresenceRuleCases
             """,
             At(0, D.RequiredWhenNoValues)),
 
-        // The reader reads [RequiredAnyOf] of a base type too.
+        // The reader also reads `[RequiredAnyOf]` on a base type.
         Flagged("Analyze_RequiredAnyOfOnBaseType_ReportsAslopt009", """
             [{|#0:RequiredAnyOf("Missing")|}]
             public class Base
@@ -286,8 +282,7 @@ internal static class PresenceRuleCases
             """,
             At(0, D.RequiredAnyOfUnknownMember, "Missing")),
 
-        // A type that System.Text.Json creates through a constructor with parameters doesn't have a new instance to read
-        // the default of a sibling from.
+        // A type without a parameterless constructor doesn't have an instance to read the default of a sibling from.
         Flagged("Analyze_RequiredWhenWithoutADefault_ReportsAslopt008", """
             [Options]
             public sealed class Rules
@@ -305,7 +300,7 @@ internal static class PresenceRuleCases
             """,
             At(0, D.RequiredWhenDefaultUnknown, "On")),
 
-        // A sibling that the constructor takes with a default, or a required sibling, doesn't need a default from an instance.
+        // A sibling that is required or a constructor parameter with a default doesn't need an instance for its default.
         Clean("Analyze_RequiredWhenWithAKnownDefault_ReportsNothing", """
             [Options]
             public sealed record Bound([RequiredWhen(nameof(Bound.On), true)] string Path, bool On = false);

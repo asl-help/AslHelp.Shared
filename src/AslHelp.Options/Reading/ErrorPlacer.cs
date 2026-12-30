@@ -11,26 +11,15 @@ namespace AslHelp.Options.Reading;
 /// </summary>
 internal static class ErrorPlacer
 {
-    /// <summary>
-    ///     Returns the origins of every source joined by commas, for an error that belongs to all of them.
-    /// </summary>
     public static string JoinOrigins(OptionsSource[] sources)
     {
         return string.Join(", ", sources.Select(static source => source.Origin));
     }
 
     /// <summary>
-    ///     Sets the origin and position of the source errors and the check errors.
+    ///     Sets the origin and position of each error and orders the errors by source and position, with the errors
+    ///     that belong to every source last.
     /// </summary>
-    /// <param name="errors">The errors from the check.</param>
-    /// <param name="sourceErrors">The errors found in each source before the check, such as a syntax error.</param>
-    /// <param name="sources">The sources of the read.</param>
-    /// <param name="parsed">The parsed form of each source, with its bytes for a source with positions.</param>
-    /// <param name="settings">The settings that parsed the sources.</param>
-    /// <returns>
-    ///     The errors ordered by source and then by position in the source. In a read of several sources, the errors
-    ///     about members that no source sets come last.
-    /// </returns>
     public static List<OptionsError> Place(
         IReadOnlyList<PlacedError> errors,
         List<(int Source, OptionsError Error)> sourceErrors,
@@ -58,9 +47,8 @@ internal static class ErrorPlacer
                 : error.Error.At(origin, null, null);
         }
 
-        // The pass reports the values of a member together, such as the colon keys of a section or the items of a list
-        // before the count of the list, so the errors of the pass are sorted by where they are in their source. The
-        // errors a source has before the pass, such as a syntax error, come first.
+        // Sorts by place, because the check reports the values of a member together. The errors of a source
+        // itself have an empty place, which sorts first.
         var fromSources = sourceErrors.Select(static pair => (Order: pair.Source, Place: (int[])[], pair.Error));
         var fromCheck = errors.Select(error => error.IsAbsence
             ? (Order: sources.Length, Place: [], Error: placeOne(error))
@@ -76,15 +64,9 @@ internal static class ErrorPlacer
     }
 
     /// <summary>
-    ///     Places each error from the check of the bound value at the value its path points to.
+    ///     Places each error from the check of the bound value at the value its path points to, unless it already has
+    ///     an origin or a line.
     /// </summary>
-    /// <param name="errors">The errors the check returned.</param>
-    /// <param name="places">The place of the value at each path, from a second check of the sources.</param>
-    /// <param name="sources">The sources of the read.</param>
-    /// <param name="settings">The settings that parsed the sources.</param>
-    /// <returns>
-    ///     The errors in the order of <paramref name="errors"/>. An error with an origin or a line stays as it is.
-    /// </returns>
     public static OptionsError[] PlaceChecked(
         List<OptionsError> errors,
         Dictionary<string, Anchor> places,
@@ -127,8 +109,7 @@ internal static class ErrorPlacer
         return placed;
     }
 
-    // Returns the place of the value at a path. A path that no source sets is placed like a missing option. It gets the
-    // place of the nearest object around it when there's 1 source and null for every source otherwise.
+    // Returns the place of the value or of the nearest value around it, or `null` when several sources leave it out.
     private static Anchor? FindAnchor(
         string path,
         Dictionary<string, Anchor> places,
@@ -144,8 +125,7 @@ internal static class ErrorPlacer
             return null;
         }
 
-        // Cuts the path before each dot or bracket from the end. A cut inside a quoted key doesn't match any path the pass
-        // writes, because its quote isn't closed.
+        // Can cut inside a quoted key, because no path of the check matches a prefix with an open quote.
         for (int i = path.Length - 1; i > 0; i--)
         {
             if ((path[i] is '.' or '[') && places.TryGetValue(path[..i], out anchor))
@@ -159,8 +139,7 @@ internal static class ErrorPlacer
 }
 
 /// <summary>
-///     Compares the numbers of <see cref="SourcePlace.DocumentOrder"/> in order. A list that's the start of a longer
-///     list comes first.
+///     Compares the numbers of <see cref="SourcePlace.DocumentOrder"/> in order, with the start of a longer list first.
 /// </summary>
 file sealed class DocumentOrderComparer : IComparer<int[]>
 {

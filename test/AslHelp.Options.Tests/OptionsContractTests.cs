@@ -17,7 +17,7 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class OptionsContractTests
 {
-    // A getter-only section, list or dictionary is an option the document fills; a computed or fixed member isn't.
+    // A document can fill a getter-only section, list or dictionary, but not a computed or fixed member.
     [Test]
     public void Get_GetterOnlyMembers_OnlyFillableOnesAreOptions()
     {
@@ -26,7 +26,7 @@ public class OptionsContractTests
         Assert.That(root.Members.Select(static member => member.Key), Is.EqualTo(["section", "numbers", "map", "preset"]));
     }
 
-    // Presence is read from the document, so `required`, [JsonRequired] and a constructor parameter all count.
+    // `required` and a constructor parameter without a default make a member required, but `[SetsRequiredMembers]` turns `required` off.
     [Test]
     public void Get_RequiredMembers_AreMarkedRequired()
     {
@@ -42,7 +42,6 @@ public class OptionsContractTests
         }
     }
 
-    // The contract is built once per type and cached.
     [Test]
     public void Get_Twice_ReturnsTheSameContract()
     {
@@ -52,7 +51,7 @@ public class OptionsContractTests
         Assert.That(second, Is.SameAs(first));
     }
 
-    // Threads that build the same recursive contract at once each get a complete one.
+    // Threads that build the same recursive contract at once all get the same complete contract.
     [Test]
     public void Get_FromManyThreads_BuildsOneUsableContract()
     {
@@ -85,8 +84,7 @@ public class OptionsContractTests
         }
     }
 
-    // Threads that build the contracts of several fresh types at once, of one type and of several types in one read,
-    // each get a contract that reads.
+    // Threads that build several contracts at once all get a contract that reads, for 1 type and for several types in a read.
     [Test]
     public void Get_FromManyThreads_SeveralTypes_EachReads()
     {
@@ -121,7 +119,6 @@ public class OptionsContractTests
         Assert.That(results, Is.All.True);
     }
 
-    // A list or dictionary that contains itself resolves to itself, as a recursive section does.
     [Test]
     public void Get_RecursiveCollections_ResolveToThemselves()
     {
@@ -136,7 +133,7 @@ public class OptionsContractTests
         }
     }
 
-    // A type nested in a generic type is generic, but its own name has no tick.
+    // A type nested in a generic type is generic, but its own name doesn't have a backtick.
     [Test]
     public void Get_TypeNestedInAGenericType_Builds()
     {
@@ -145,7 +142,6 @@ public class OptionsContractTests
         Assert.That(root.Members[0].Key, Is.EqualTo("a"));
     }
 
-    // Messages spell a type the way C# does.
     [TestCase(typeof(int), "int")]
     [TestCase(typeof(int?), "int?")]
     [TestCase(typeof(byte[]), "byte[]")]
@@ -159,8 +155,7 @@ public class OptionsContractTests
         Assert.That(TypeNames.Display(type), Is.EqualTo(name));
     }
 
-    // A double bound keeps the text the author wrote on every framework, a number is compared against it exactly,
-    // and an infinite bound leaves its side open.
+    // A `double` bound keeps the text from the source on every framework, and an infinite bound leaves its side open.
     [Test]
     public void Range_Bounds_AreComparedExactly()
     {
@@ -180,28 +175,28 @@ public class OptionsContractTests
         }
     }
 
-    // An infinite minimum above every number admits nothing.
+    // A minimum of positive infinity doesn't allow any number.
     [Test]
     public void Range_PositiveInfiniteMinimum_Throws()
     {
         AssertThrows<RangeAboveEverything>("RangeAboveEverything.Size: the minimum of [Range] is above its maximum.");
     }
 
-    // A recursive collection has no innermost values, so [Range] fits none of it.
+    // A list that contains itself doesn't have innermost values for `[Range]`.
     [Test]
     public void Range_OnARecursiveList_Throws()
     {
         AssertThrows<RangeOnSelfList>("RangeOnSelfList.Items: [Range] doesn't fit an option of type SelfList.");
     }
 
-    // Two names that only differ in letter case would read as one.
+    // 2 names that only differ in letter case would read as the same name.
     [Test]
     public void Enum_NamesEqualIgnoringCase_Throws()
     {
         AssertThrows<HoldsClashingEnum>("ClashingEnum: the name 'http-server' clashes with 'http-server'");
     }
 
-    // Two members whose kebab-case names are equal can't both be named.
+    // 2 members can't share a kebab-case name.
     [Test]
     public void Enum_TwoMembersOneName_Throws()
     {
@@ -215,105 +210,98 @@ public class OptionsContractTests
         AssertThrows<HoldsAliasClash>("AliasClashEnum: the name 'First'");
     }
 
-    // An empty alias could never be written.
     [Test]
     public void Alias_Empty_Throws()
     {
         AssertThrows<HoldsEmptyAlias>("EmptyAliasEnum.First: ");
     }
 
-    // An option-level alias has to name a member of the option's enum.
+    // An alias on an option has to stand for a member of the option's enum.
     [Test]
     public void ForeignAlias_MemberOfAnotherEnum_Throws()
     {
         AssertThrows<ForeignOtherEnum>("ForeignOtherEnum.Day: the alias stands for 'Low', which isn't a value of DayOfWeek.");
     }
 
-    // An option-level alias equal to a name of the enum would hide the name.
+    // An alias that matches a name in any letter case would hide the name.
     [Test]
     public void ForeignAlias_EqualToAName_Throws()
     {
         AssertThrows<ForeignEqualToName>("ForeignEqualToName.Day: the name 'MONDAY' clashes with 'monday'");
     }
 
-    // The same alias twice on 1 option is a clash too.
+    // 2 members can't share an alias.
     [Test]
     public void ForeignAlias_Twice_Throws()
     {
         AssertThrows<ForeignTwice>("ForeignTwice.Day: the name 'mon' clashes with 'mon'");
     }
 
-    // On an option, the alias has to name the member it stands for.
+    // An alias on an option has to name the member it stands for.
     [Test]
     public void ForeignAlias_OneArgumentFormOnAnOption_Throws()
     {
         AssertThrows<ForeignOneArgument>("ForeignOneArgument.Day: the alias 'mon' needs to name the enum member");
     }
 
-    // An alias on an option whose type isn't an enum has nothing to name.
     [Test]
     public void ForeignAlias_OnANonEnumOption_Throws()
     {
         AssertThrows<ForeignOnString>("ForeignOnString.Text: [ChoiceAlias] needs an option of an enum type");
     }
 
-    // A type with no way to read it from a document is refused when the contract is built.
     [Test]
     public void UnsupportedType_Throws()
     {
         AssertThrows<HoldsDocument>("HoldsDocument.Document: JsonDocument can't be read from an options document.");
     }
 
-    // An interface that isn't a collection can't be created.
+    // System.Text.Json can't create an interface that isn't a collection.
     [Test]
     public void InterfaceMember_Throws()
     {
         AssertThrows<HoldsInterface>("HoldsInterface.Shape: IShape is an interface or an abstract type");
     }
 
-    // Polymorphism isn't supported until a consumer needs it.
     [Test]
     public void PolymorphicType_Throws()
     {
         AssertThrows<HoldsPolymorphic>("HoldsPolymorphic.Animal: Animal is polymorphic");
     }
 
-    // A dictionary key has to be of a type System.Text.Json reads as a key.
     [Test]
     public void DictionaryKeyType_Throws()
     {
         AssertThrows<HoldsObjectKeys>("HoldsObjectKeys.Map: System.Text.Json doesn't read dictionary keys of type object.");
     }
 
-    // A loose number handling would take numbers in strings, which the grammar doesn't.
+    // A loose number handling would take numbers in strings.
     [Test]
     public void NumberHandling_Throws()
     {
         AssertThrows<LooseNumbers>("LooseNumbers.Size: only JsonNumberHandling.Strict is supported.");
     }
 
-    // A member key can't hold a colon, because colon keys are split there.
+    // A member key can't contain a colon, because the reader splits a key there.
     [Test]
     public void MemberKeyWithColon_Throws()
     {
         AssertThrows<ColonKey>("ColonKey.Value: the key 'a:b' can't contain ':'");
     }
 
-    // A getter-only member that returns null has no object for the document to fill.
+    // A getter that returns `null` doesn't have an object for the document to fill.
     [Test]
     public void GetterReturningNull_Throws()
     {
         AssertThrows<NullGetter>("NullGetter.Section: the getter returns null on a new instance");
     }
 
-    // An invalid pattern is found when the contract is built, with .NET's reason.
     [Test]
     public void InvalidPattern_Throws()
     {
         AssertThrows<BadPattern>("BadPattern.Text: '[a' isn't a valid regular expression.");
     }
 
-    // A rule on a member whose type it doesn't fit is refused, for each of the 5 rules with a type to fit.
     [TestCase(typeof(RangeOnString), "RangeOnString.Text: [Range] doesn't fit an option of type string.")]
     [TestCase(typeof(LengthOnInt), "LengthOnInt.Size: [StringLength] doesn't fit an option of type int.")]
     [TestCase(typeof(PatternOnInt), "PatternOnInt.Size: [RegularExpression] doesn't fit an option of type int.")]
@@ -324,84 +312,78 @@ public class OptionsContractTests
         Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
-    // A minimum above the maximum admits no value.
     [Test]
     public void Range_MinAboveMax_Throws()
     {
         AssertThrows<RangeUpsideDown>("RangeUpsideDown.Size: the minimum of [Range] is above its maximum.");
     }
 
-    // Bounds given as text have to be numbers.
     [Test]
     public void Range_NonNumericBounds_Throws()
     {
         AssertThrows<RangeOfText>("RangeOfText.Size: the bounds of [Range] have to be numbers.");
     }
 
-    // Negative lengths admit nothing.
     [Test]
     public void StringLength_MinAboveMax_Throws()
     {
         AssertThrows<LengthUpsideDown>("LengthUpsideDown.Text: [StringLength] needs lengths of 0 or more");
     }
 
-    // The sibling has to exist.
     [Test]
     public void RequiredWhen_UnknownSibling_Throws()
     {
         AssertThrows<WhenUnknown>("WhenUnknown.Path: [RequiredWhen] takes the C# name of an option, but the type doesn't have 'Knd'.");
     }
 
-    // Each value has to have the sibling's type, so a typo can't make the rule never fire.
+    // A value of another type would never match, so the rule would never apply.
     [Test]
     public void RequiredWhen_WrongValueType_Throws()
     {
         AssertThrows<WhenWrongType>("WhenWrongType.Path: the value 'file' of [RequiredWhen] doesn't have the type of 'kind'.");
     }
 
-    // A flags sibling has no single value to compare.
+    // A flags sibling can have several values at once.
     [Test]
     public void RequiredWhen_FlagsDecider_Throws()
     {
         AssertThrows<WhenFlags>("WhenFlags.Path: the sibling 'sinks' that [RequiredWhen] names");
     }
 
-    // Without values the rule could never fire.
+    // A rule without values would never apply.
     [Test]
     public void RequiredWhen_NoValues_Throws()
     {
         AssertThrows<WhenNoValues>("WhenNoValues.Path: [RequiredWhen] needs at least one value.");
     }
 
-    // An option can't decide whether it's required itself.
     [Test]
     public void RequiredWhen_NamingItself_Throws()
     {
         AssertThrows<WhenSelf>("WhenSelf.Path: [RequiredWhen] can't name the option it's placed on.");
     }
 
-    // Each name has to be the C# name of a member of the type.
     [Test]
     public void RequiredAnyOf_UnknownMember_Throws()
     {
         AssertThrows<AnyOfUnknown>("AnyOfUnknown: [RequiredAnyOf] takes the C# names of options, but the type doesn't have 'Hsh'.");
     }
 
-    // The key of the sibling in the document isn't its C# name, so it doesn't point at the sibling.
+    // The rule takes the C# name of the sibling, not its key.
     [Test]
     public void RequiredWhen_DocumentKey_Throws()
     {
         AssertThrows<WhenDocumentKey>("WhenDocumentKey.Path: [RequiredWhen] takes the C# name of an option, but the type doesn't have 'kind'.");
     }
 
-    // The document keys hash and memorySize aren't the C# names of the members, so [RequiredAnyOf] doesn't find them.
+    // The rule takes the C# names of the members, not their keys.
     [Test]
     public void RequiredAnyOf_DocumentKey_Throws()
     {
         AssertThrows<AnyOfDocumentKeys>("AnyOfDocumentKeys: [RequiredAnyOf] takes the C# names of options, but the type doesn't have 'hash'.");
     }
 
-    // A sibling with a key of its own is found as nameof writes it. The error of a document prints the key.
+    // The rule finds the sibling by its C# name, while the error shows its key.
     [Test]
     public void RequiredWhen_SiblingWithJsonPropertyName_PrintsTheDocumentKey()
     {
@@ -410,7 +392,7 @@ public class OptionsContractTests
         Assert.That(error.Message, Is.EqualTo("'path' is required when 'mode' is \"file\"."));
     }
 
-    // The members are found as nameof writes them under any policy. The error prints the keys of the policy.
+    // The rule finds the members by their C# names, while the error shows their keys.
     [Test]
     public void RequiredAnyOf_UnderSnakeCase_PrintsTheKeysOfThePolicy()
     {
@@ -419,7 +401,7 @@ public class OptionsContractTests
         Assert.That(error.Message, Is.EqualTo("The document requires one of hash, memory_size."));
     }
 
-    // A type System.Text.Json can't create is refused before any document sets it.
+    // A type that System.Text.Json can't create throws before a document sets it.
     [TestCase(typeof(HoldsPrivateConstructor), "PrivateConstructor: System.Text.Json can't read the type.")]
     [TestCase(typeof(ParameterWithoutProperty), "ParameterWithoutProperty: System.Text.Json can't read the type.")]
     [TestCase(typeof(TwoConstructors), "TwoConstructors: System.Text.Json can't read the type.")]
@@ -431,7 +413,7 @@ public class OptionsContractTests
             Throws.InvalidOperationException.With.Message.StartsWith(messageStart));
     }
 
-    // A getter-only member whose object a document can't fill is refused before any document sets it.
+    // A getter-only member that can't be filled throws before a document sets it.
     [TestCase(typeof(ArrayGetter), "ArrayGetter.Items: the getter returns an array or a read-only collection, which a document can't fill.")]
     [TestCase(typeof(ReadOnlyGetter), "ReadOnlyGetter.Items: the getter returns an array or a read-only collection, which a document can't fill.")]
     public void Type_GetterOnlyMemberThatCanNotBeFilled_Throws(Type type, string message)
@@ -439,14 +421,14 @@ public class OptionsContractTests
         Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
-    // An enum name the contract refuses gets its own message on every framework, before System.Text.Json sees it.
+    // The contract checks the name first, because System.Text.Json only throws for it on .NET Framework.
     [Test]
     public void Choice_EmptyName_ThrowsTheSameOnEveryFramework()
     {
         AssertThrows<HoldsEmptyName>("EmptyNamed.A: a name can't be empty or white space.");
     }
 
-    // A pattern construct that .NET and JavaScript read differently is refused.
+    // .NET and JavaScript read these constructs differently.
     [TestCase("a\\ab", "\\a")]
     [TestCase("\\e", "\\e")]
     [TestCase("[a-z-[aeiou]]+", "-[")]
@@ -463,7 +445,7 @@ public class OptionsContractTests
         Assert.That(JavaScriptPattern.FindDotNetOnly(pattern), Is.EqualTo(construct));
     }
 
-    // Constructs both read the same way pass, also escaped and inside a class.
+    // .NET and JavaScript read these constructs the same way, and escaped or bracketed text isn't a construct.
     [TestCase("(?<name>x)\\k<name>")]
     [TestCase("(?<=a)b(?<!c)")]
     [TestCase("(?:a)(?=b)(?!c)")]
@@ -476,7 +458,7 @@ public class OptionsContractTests
         Assert.That(JavaScriptPattern.FindDotNetOnly(pattern), Is.Null);
     }
 
-    // \s, \S, . and $ take the characters JavaScript gives them, which .NET with ECMAScript doesn't.
+    // `\s`, `\S`, `.` and `$` match the same characters as in JavaScript, which `RegexOptions.ECMAScript` alone doesn't do.
     [TestCase("\\s", "\u00A0", true)]
     [TestCase("\\s", "\u2028", true)]
     [TestCase("[\\sa]", "\uFEFF", true)]
@@ -497,7 +479,7 @@ public class OptionsContractTests
         Assert.That(regex.IsMatch(text), Is.EqualTo(matches));
     }
 
-    // Code of the type that throws while the contract reads a new instance names the member it belongs to.
+    // An exception from the code of a type gets the name of the type or member it comes from.
     [TestCase(typeof(ConstructorThrows), "ConstructorThrows: the constructor throws on a new instance. broken")]
     [TestCase(typeof(GetterThrows), "GetterThrows.Items: the getter throws on a new instance. broken")]
     [TestCase(typeof(DeciderGetterThrows), "DeciderGetterThrows.Kind: the getter throws on a new instance. broken")]
@@ -506,7 +488,7 @@ public class OptionsContractTests
         Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
-    // A declaration that no document can meet, or that never applies, is a mistake in the declaration.
+    // A declaration that no document can meet, that never applies or that isn't supported throws when the contract is built.
     [TestCase(
         typeof(WhenNoDefault),
         "WhenNoDefault.Path: [RequiredWhen] can't read the default of 'kind', because the type has no parameterless constructor.")]
@@ -525,7 +507,7 @@ public class OptionsContractTests
         Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
-    // A null where the attribute takes a list counts as no values.
+    // A `null` array counts as no values, while `null` in the array is a value of the wrong type.
     [TestCase(typeof(WhenNullValues), "WhenNullValues.Path: [RequiredWhen] needs at least one value.")]
     [TestCase(typeof(WhenNullValue), "WhenNullValue.Path: the value 'null' of [RequiredWhen] doesn't have the type of 'kind'.")]
     public void Attribute_WithNull_Throws(Type type, string message)
@@ -533,7 +515,7 @@ public class OptionsContractTests
         Assert.That(() => RootContract.Get(type, OptionsReaderSettings.Default), Throws.InvalidOperationException.With.Message.EqualTo(message));
     }
 
-    // An invalid declaration throws from the first read and from an export, every time, since a failed build isn't cached.
+    // An invalid declaration throws every time, because a failed build isn't cached.
     [Test]
     public void Throw_HappensOnFirstReadAndOnExport()
     {

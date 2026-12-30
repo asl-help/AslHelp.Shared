@@ -4,7 +4,6 @@ namespace AslHelp.Logging.Tests;
 
 public partial class LoggerTests
 {
-    // Adds a sink and writes a line of its own while it writes its first line.
     private sealed class ReentrantSink(
         Logger logger,
         ILogSink added) : ILogSink

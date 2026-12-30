@@ -5,7 +5,7 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class CorpusKeysTests
 {
-    // A colon key into a dictionary keeps its entry key. The keys inside the entry follow the policy.
+    // The entry key stays, while the keys inside the entry follow the policy.
     [Test]
     public void Rename_ColonKeyIntoADictionary_KeepsTheEntryKey()
     {
@@ -14,7 +14,7 @@ public class CorpusKeysTests
         Assert.That(renamed, Is.EqualTo("""{"named:aB":{"memory_size":1},"output:kind":"file"}"""));
     }
 
-    // Comments, a repeated key and a key that isn't an option stay. Each key of a member becomes the member in C#.
+    // Only the keys of members change, so comments, repeated keys and unknown keys stay.
     [Test]
     public void Rename_TextWithCommentsAndARepeatedKey_KeepsBoth()
     {
@@ -23,7 +23,6 @@ public class CorpusKeysTests
         Assert.That(renamed, Is.EqualTo("{ // c\n\"Size\":1, /* d */ \"Size\":2, \"zz\":3, \"Versions\":[{\"MemorySize\":4}] }"));
     }
 
-    // Text that isn't JSON stays unchanged.
     [Test]
     public void Rename_BrokenText_ReturnsItUnchanged()
     {

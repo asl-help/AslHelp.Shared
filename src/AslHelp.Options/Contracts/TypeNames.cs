@@ -6,7 +6,7 @@ using System.Linq;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Writes type names the way C# spells them, for the messages of contract errors.
+///     Formats type names as C# writes them.
 /// </summary>
 internal static class TypeNames
 {
@@ -51,8 +51,7 @@ internal static class TypeNames
         string name = WithoutFilePrefix(type.Name);
         int tick = name.IndexOf('`', StringComparison.Ordinal);
 
-        // A type nested in a generic type is generic without a tick of its own, and its arguments are the outer
-        // type's, which the name leaves out.
+        // Leaves out the arguments of a type nested in a generic type, because they belong to the outer type.
         if (!type.IsGenericType || tick < 0)
         {
             return name;
@@ -72,7 +71,7 @@ internal static class TypeNames
     }
 
     /// <summary>
-    ///     Returns the name of a type without its generic arguments, for its entry in the <c>$defs</c> of a schema.
+    ///     Returns the name without generic arguments, for the <c>$defs</c> of a schema.
     /// </summary>
     public static string DefinitionName(Type type)
     {
@@ -82,7 +81,7 @@ internal static class TypeNames
         return tick < 0 ? name : name[..tick];
     }
 
-    // A file-local type has a metadata name such as <Widget>F1A2B__Section, of which a person wrote only Section.
+    // Removes the prefix of a file-local type, such as `<Widget>F1A2B__` in `<Widget>F1A2B__Section`.
     private static string WithoutFilePrefix(string name)
     {
         int separator = name.IndexOf("__", StringComparison.Ordinal);

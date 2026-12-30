@@ -5,22 +5,15 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     Finds what makes JSON text unreadable as text: bytes that aren't UTF-8, and escapes of unpaired surrogates.
+///     Finds problems in JSON text before the check, because System.Text.Json only throws for some of them when it
+///     decodes a string.
 /// </summary>
-/// <remarks>
-///     System.Text.Json only decodes a string when something reads it, and then throws for both. These checks run
-///     before the pass, so the read reports them as syntax errors instead, the same way on every framework.
-/// </remarks>
 internal static class TextChecks
 {
 
     /// <summary>
-    ///     Returns the offset of the first byte that doesn't belong to a well-formed UTF-8 sequence, or -1.
+    ///     Returns the offset of the first ill-formed UTF-8 sequence, or -1.
     /// </summary>
-    /// <remarks>
-    ///     The Unicode standard defines the well-formed sequences, so an overlong form, an encoded surrogate and a code
-    ///     point past U+10FFFF are invalid. The offset is where the ill-formed sequence starts.
-    /// </remarks>
     public static int FindInvalidUtf8(ReadOnlySpan<byte> utf8)
     {
         int i = 0;
@@ -35,7 +28,7 @@ internal static class TextChecks
                 continue;
             }
 
-            // The range of the second byte depends on the first, which rules out overlong forms and surrogates.
+            // Limits the second byte by the first, because UTF-8 doesn't allow overlong forms or surrogates.
             (int length, byte low, byte high) = first switch
             {
                 >= 0xC2 and <= 0xDF => (2, (byte)0x80, (byte)0xBF),
@@ -67,16 +60,13 @@ internal static class TextChecks
         return -1;
     }
 
-    /// <summary>
-    ///     Returns whether a .NET string contains half of a surrogate pair, which doesn't have a UTF-8 form.
-    /// </summary>
     public static bool HasUnpairedSurrogate(string text)
     {
         return FindUnpairedSurrogate(text) >= 0;
     }
 
     /// <summary>
-    ///     Returns the index of the first half of a surrogate pair in a .NET string, or -1.
+    ///     Returns the index of the first unpaired surrogate, or -1.
     /// </summary>
     public static int FindUnpairedSurrogate(string text)
     {
@@ -96,18 +86,12 @@ internal static class TextChecks
     }
 
     /// <summary>
-    ///     Returns the start and path of each string or key that escapes an unpaired surrogate, or <see langword="null"/>
-    ///     when there aren't any.
+    ///     Returns the offset and path of each string or key in valid JSON text that escapes an unpaired surrogate, or
+    ///     <see langword="null"/> when there aren't any.
     /// </summary>
-    /// <param name="utf8">The text, which has to be valid JSON.</param>
-    /// <remarks>
-    ///     A key that can't be decoded, and every value under it, takes the path of its object. The text is read with
-    ///     comments, trailing commas and any depth, because it parsed already and an element from a caller may have
-    ///     parsed with other options than the settings.
-    /// </remarks>
     public static List<(int Offset, OptionsPath Path)>? FindUnpairedSurrogates(ReadOnlySpan<byte> utf8)
     {
-        // Without a \u escape there's nothing to find, which is the case for almost every document.
+        // Returns early, because almost no document has a `\u` escape.
         if (utf8.IndexOf("\\u"u8) < 0)
         {
             return null;
@@ -116,6 +100,7 @@ internal static class TextChecks
         List<(int Offset, OptionsPath Path)>? found = null;
         Stack<(OptionsPath Path, bool IsArray, int NextIndex)> containers = [];
         var path = OptionsPath.Document;
+        // Allows everything, because an element from a caller may have parsed with other options than the settings.
         Utf8JsonReader reader = new(utf8, new JsonReaderOptions
         {
             AllowTrailingCommas = true,
@@ -134,6 +119,7 @@ internal static class TextChecks
                     if (HasUnpairedSurrogate(ref reader))
                     {
                         (found ??= []).Add(((int)reader.TokenStartIndex, parent));
+                        // Uses the path of the object, because the key can't be decoded.
                         path = parent;
                     }
                     else
@@ -176,19 +162,10 @@ internal static class TextChecks
     }
 
     /// <summary>
-    ///     Returns the start and path of the first object or array that nests deeper than
-    ///     <see cref="OptionsReaderSettings.MaxDepth"/> levels, when the text nests past <paramref name="limit"/> levels
-    ///     before its first syntax error; otherwise, <see langword="null"/>.
+    ///     Returns the offset and path of the first object or array deeper than
+    ///     <see cref="OptionsReaderSettings.MaxDepth"/>. Returns <see langword="null"/> when the text doesn't nest past
+    ///     <paramref name="limit"/> levels before its first syntax error.
     /// </summary>
-    /// <param name="utf8">The text.</param>
-    /// <param name="settings">The settings, whose comments and trailing commas the text is read with.</param>
-    /// <param name="limit">The depth the text failed to parse at.</param>
-    /// <remarks>
-    ///     A parser with <paramref name="limit"/> as its maximum depth fails for such text, and the result separates
-    ///     that failure from a syntax error. A comment or a trailing comma that the settings don't allow is a syntax
-    ///     error too. The path is the path that the pass reports for a document that nests too deep. The reader stops at
-    ///     the limit, so the time stays linear in the length of the text.
-    /// </remarks>
     public static (int Offset, OptionsPath Path)? FindTooDeep(
         ReadOnlySpan<byte> utf8,
         OptionsReaderSettings settings,
@@ -245,7 +222,7 @@ internal static class TextChecks
         }
         catch (JsonException)
         {
-            // A syntax error comes before the limit.
+            // Returns `null`, because the syntax error comes before the limit.
         }
 
         return null;
@@ -258,7 +235,7 @@ internal static class TextChecks
             return false;
         }
 
-        // The reader reads from one span, so the value is never a sequence.
+        // Uses `ValueSpan`, because a reader over 1 span never has a `ValueSequence`.
         var escaped = reader.ValueSpan;
 
         for (int i = 0; i < escaped.Length; i++)
@@ -302,7 +279,7 @@ internal static class TextChecks
         return false;
     }
 
-    // The reader has checked that each \u escape has 4 hex digits.
+    // Doesn't check the digits, because the reader already did.
     private static int ReadHex(ReadOnlySpan<byte> digits)
     {
         int value = 0;

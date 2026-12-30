@@ -9,13 +9,13 @@ namespace AslHelp.Options.Analyzers.Tests;
 [TestFixture]
 public class CompilerTests
 {
-    // The build of this project writes RoslynTestVersion into its metadata. Roslyn assembly versions end in .0.
+    // Reads the version that the build writes into the metadata, and adds the `.0` that a Roslyn assembly version ends in.
     private static readonly Version _roslynTestVersion = Version.Parse(typeof(CompilerTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(static attribute => attribute.Key == "RoslynTestVersion")
         .Value + ".0");
 
-    // A run with -p:RoslynTestVersion=5.0.0 only checks the oldest compiler when that compiler is the one the tests load.
+    // A run with `-p:RoslynTestVersion=5.0.0` only checks the oldest compiler if the tests load that compiler.
     [Test]
     public void Compiler_InTestRun_IsRoslynTestVersion()
     {

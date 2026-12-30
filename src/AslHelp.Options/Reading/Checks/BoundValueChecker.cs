@@ -15,11 +15,6 @@ internal static class BoundValueChecker
     /// <summary>
     ///     Binds the normalized value of a member and runs the validation attributes of the member on it.
     /// </summary>
-    /// <param name="context">The state of the check, which takes the errors.</param>
-    /// <param name="normalized">The value as the pass wrote it.</param>
-    /// <param name="member">The member with the attributes.</param>
-    /// <param name="path">The path of the value.</param>
-    /// <param name="anchor">The place each error points at.</param>
     public static void CheckAttributes(
         CheckContext context,
         byte[] normalized,
@@ -39,7 +34,7 @@ internal static class BoundValueChecker
         }
         catch (JsonException exception)
         {
-            // Reports the error that the bind reports, as ValidateSection does.
+            // Reports the exception here, as `ValidateSection` does.
             context.Report(StjErrors.ToError(exception, path), anchor.Source, anchor.Place, anchor.Token);
             return;
         }
@@ -56,16 +51,9 @@ internal static class BoundValueChecker
     }
 
     /// <summary>
-    ///     Binds the normalized section and runs the validation attributes on its class and
+    ///     Binds the normalized section and runs its validation attributes and
     ///     <see cref="IValidatableObject.Validate"/> on it.
     /// </summary>
-    /// <param name="context">The state of the check, which takes the errors.</param>
-    /// <param name="normalized">The section as the pass wrote it.</param>
-    /// <param name="section">The contract of the section.</param>
-    /// <param name="grouping">The keys of the section, which place a result that points at a member.</param>
-    /// <param name="path">The path of the section.</param>
-    /// <param name="anchor">The place a result without a member points at.</param>
-    /// <param name="start">The object to fill for a populated section, or <see langword="null"/> to bind a new object.</param>
     public static void ValidateSection(
         CheckContext context,
         byte[] normalized,
@@ -85,8 +73,7 @@ internal static class BoundValueChecker
         }
         catch (JsonException exception)
         {
-            // Reports the error that the bind reports, because the bind doesn't run after an error, and a converter or a
-            // callback with state of its own may not throw there again.
+            // Reports the exception here, because a converter or callback with state may not throw it again in the bind.
             context.Report(StjErrors.ToError(exception, path), anchor.Source, anchor.Place, anchor.Token);
             return;
         }
@@ -109,9 +96,7 @@ internal static class BoundValueChecker
         }
     }
 
-    // Fills the start object of a populated section, as the bind does. System.Text.Json doesn't have a public method
-    // that fills an existing object, so a JsonTypeInfo of its own returns that object from JsonTypeInfo.CreateObject.
-    // The resolver creates a new JsonTypeInfo on each call, which the cache of the options doesn't share.
+    // Uses `CreateObject`, because System.Text.Json doesn't have a public method that fills an existing object.
     private static object Fill(
         CheckContext context,
         byte[] normalized,
@@ -119,6 +104,7 @@ internal static class BoundValueChecker
         object start)
     {
         var options = context.Settings.BindOptions;
+        // Gets new type info from the resolver, because the type info that the options cache is read-only.
         var typeInfo = options.TypeInfoResolver!.GetTypeInfo(section.Type, options)!;
         typeInfo.CreateObject = () => start;
 

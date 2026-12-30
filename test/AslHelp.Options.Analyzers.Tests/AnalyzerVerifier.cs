@@ -10,14 +10,8 @@ using System.Threading.Tasks;
 
 namespace AslHelp.Options.Analyzers.Tests;
 
-/// <summary>
-///     Runs <see cref="OptionsAnalyzer"/> on a test source with the net11.0 reference assemblies and AslHelp.Options.
-/// </summary>
 internal static class AnalyzerVerifier
 {
-    /// <summary>
-    ///     The usings that every test source compiles with. A case then only declares its types.
-    /// </summary>
     public const string GlobalUsings = """
         global using AslHelp.Options;
         global using System;
@@ -28,18 +22,9 @@ internal static class AnalyzerVerifier
         global using System.Text.Json.Serialization;
         """;
 
-    /// <summary>
-    ///     The net11.0 reference assemblies.
-    /// </summary>
-    /// <remarks>
-    ///     They come from the Basic.Reference.Assemblies.Net110 package instead of a reference pack of the testing library,
-    ///     because the testing library downloads its packs and the tests run without the network.
-    /// </remarks>
+    // Uses the package `Basic.Reference.Assemblies.Net110`, because the testing library downloads its packs and the tests run without the network.
     public static ImmutableArray<MetadataReference> FrameworkReferences { get; } = [.. Net110.References.All];
 
-    /// <summary>
-    ///     The framework assemblies, AslHelp.Options and the AslHelp.Results it references.
-    /// </summary>
     public static ImmutableArray<MetadataReference> References { get; } =
     [
         .. FrameworkReferences,
@@ -47,16 +32,6 @@ internal static class AnalyzerVerifier
         MetadataReference.CreateFromFile(typeof(Result).Assembly.Location),
     ];
 
-    /// <summary>
-    ///     Runs the analyzer on a source with <see cref="GlobalUsings"/> and checks that it reports exactly the expected
-    ///     diagnostics.
-    /// </summary>
-    /// <param name="source">The source, with markup such as <c>{|#0:Name|}</c> at the expected locations.</param>
-    /// <param name="expected">The expected diagnostics.</param>
-    /// <param name="referencesOptions">Whether the compilation references AslHelp.Options.</param>
-    /// <param name="librarySource">
-    ///     The source of a library project that the compilation references as a project, or <see langword="null"/>.
-    /// </param>
     public static Task VerifyAsync(
         [StringSyntax("C#-test")] string source,
         IEnumerable<DiagnosticResult> expected,
@@ -75,7 +50,7 @@ internal static class AnalyzerVerifier
         test.TestState.AdditionalReferences.AddRange(referencesOptions ? References : FrameworkReferences);
         test.TestState.ExpectedDiagnostics.AddRange(expected);
 
-        // A project reference passes the library as a compilation, so its symbols have source locations in its own trees.
+        // Adds the library as a project, so its symbols have source locations in a tree of another compilation.
         if (librarySource is not null)
         {
             var library = test.TestState.AdditionalProjects["Library"];

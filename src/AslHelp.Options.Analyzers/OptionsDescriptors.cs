@@ -3,18 +3,12 @@ using System.Collections.Immutable;
 
 namespace AslHelp.Options.Analyzers;
 
-/// <summary>
-///     The diagnostics of <see cref="OptionsAnalyzer"/>, 1 for each message of the reader that a declaration alone can cause.
-/// </summary>
-/// <remarks>
-///     Several descriptors share 1 ID, so a project turns off a rule group with 1 ID. The help link of an ID points at
-///     the heading of that ID in the package readme.
-/// </remarks>
 internal static class OptionsDescriptors
 {
     private const string Category = "AslHelp.Options";
     private const string HelpLink = "https://github.com/asl-help/AslHelp.Shared/blob/main/src/AslHelp.Options/readme.md#";
 
+    // Several descriptors share an ID, so a project can turn off related diagnostics together.
     public static readonly DiagnosticDescriptor AbstractType = Create("ASLOPT010", nameof(SR.TypeTitle), nameof(SR.AbstractType));
     public static readonly DiagnosticDescriptor AliasEmpty = Create("ASLOPT006", nameof(SR.AliasTitle), nameof(SR.AliasEmpty));
     public static readonly DiagnosticDescriptor AliasNeedsMember = Create("ASLOPT006", nameof(SR.AliasTitle), nameof(SR.AliasNeedsMember));
@@ -59,9 +53,6 @@ internal static class OptionsDescriptors
     public static readonly DiagnosticDescriptor TupleType = Create("ASLOPT010", nameof(SR.TypeTitle), nameof(SR.TupleType));
     public static readonly DiagnosticDescriptor UnsupportedType = Create("ASLOPT010", nameof(SR.TypeTitle), nameof(SR.UnsupportedType));
 
-    /// <summary>
-    ///     Every descriptor, in the order of their IDs.
-    /// </summary>
     public static ImmutableArray<DiagnosticDescriptor> All { get; } =
     [
         RuleDoesNotFit,
@@ -105,7 +96,7 @@ internal static class OptionsDescriptors
         string titleKey,
         string messageKey)
     {
-        // Links the ID in small letters, because GitHub builds the anchor of a heading from its text in small letters.
+        // Writes the ID in lower case, because GitHub does too in the anchor of a heading.
 #pragma warning disable CA1308
         string helpLinkUri = HelpLink + id.ToLowerInvariant();
 #pragma warning restore CA1308

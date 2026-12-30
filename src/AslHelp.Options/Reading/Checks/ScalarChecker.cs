@@ -13,12 +13,12 @@ namespace AslHelp.Options.Reading.Checks;
 /// </summary>
 internal static class ScalarChecker
 {
-    // The midpoint between float.MaxValue and 2^128, the least double that rounds to infinity as a float.
+    // The midpoint between `float.MaxValue` and 2^128, the smallest double that rounds to infinity as a float.
     private const double SingleLimit = 3.4028235677973366E+38;
 
     private static readonly ExactNumber.Parsed _decimalLimit = ExactNumber.Parsed.From("79228162514264337593543950335");
 
-    // The exact value of double.MaxValue.
+    // The exact value of `double.MaxValue`.
     private static readonly ExactNumber.Parsed _doubleLimit = ExactNumber.Parsed.From(
         "1797693134862315708145274237317043567980705675258449965989174768031572607800285387605895586327668781715"
         + "4045895351438246423432132688946418276846754670353751698604991057655128207624549009038932894407586850845"
@@ -104,8 +104,7 @@ internal static class ScalarChecker
             return;
         }
 
-        // Digits past the precision of decimal round, but a value past decimal.MaxValue doesn't fit, even when it
-        // would round down to it.
+        // Compares the exact number too, because parsing can round a number past `decimal.MaxValue` down to it.
         if (ExactNumber.CompareMagnitude(in parsed, in _decimalLimit) > 0
             || !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
@@ -139,10 +138,7 @@ internal static class ScalarChecker
             return;
         }
 
-        // A double takes up to double.MaxValue exactly, so the schema can state the same limit. A float takes every
-        // number that rounds to a finite float. System.Text.Json on .NET Framework reads a float as a double first,
-        // and a double at the midpoint between float.MaxValue and 2^128 rounds to infinity, so the limit is that
-        // double on every framework.
+        // Reads a float as a double, because System.Text.Json on .NET Framework does too and can round it to infinity.
         bool fits = number.IsSingle
             ? double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double single) && Math.Abs(single) < SingleLimit
             : ExactNumber.CompareMagnitude(in parsed, in _doubleLimit) <= 0;
@@ -197,7 +193,7 @@ internal static class ScalarChecker
 
                 if (status == WholeNumberStatus.Invalid || (number.IsNegative && !integer.IsSigned))
                 {
-                    // A text source writes every text that isn't a JSON number as a string, so it can be either form.
+                    // Mentions both forms for a text source, because it passes any text that isn't a JSON number as a string.
                     var error = context.IsTextSource
                         ? OptionsError.InvalidWholeText(path.ToString(), text)
                         : OptionsError.InvalidHex(path.ToString(), text);
@@ -254,7 +250,7 @@ internal static class ScalarChecker
         }
     }
 
-    // Names the kind of a value that has the wrong kind, or the text itself for a text source.
+    // Shows the text of a text source instead of the kind, because its author didn't write a JSON string.
     private static string Actual(
         CheckContext context,
         JsonElement value)
@@ -269,7 +265,7 @@ internal static class ScalarChecker
         return SR.FormatBoundsBetween(names.Minimum.ToString(CultureInfo.InvariantCulture), names.Maximum.ToString(CultureInfo.InvariantCulture));
     }
 
-    // A number of a text source that isn't a JSON number arrives as a string, and its error is about the text.
+    // Reports the text of a text source, because it passes any text that isn't a JSON number as a string.
     private static bool ExpectNumber(
         CheckContext context,
         JsonElement value,
@@ -285,8 +281,7 @@ internal static class ScalarChecker
         return context.ExpectKind(value, JsonValueKind.Number, SR.KindNumber, path, place);
     }
 
-    // Reads 1 string or number of an enum, or reports why it doesn't read. The message for a value of another kind also
-    // offers a list when takesList is on, because a flags value can be a list.
+    // Offers a list in the message when `takesList` is on, because a flags value can be a list.
     private static bool TryReadChoice(
         CheckContext context,
         JsonElement value,

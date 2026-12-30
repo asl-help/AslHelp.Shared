@@ -8,15 +8,13 @@ namespace AslHelp.Options.Tests;
 
 public partial class OptionsReaderTests
 {
-    // A later source overrides a value of an earlier one.
     [Test]
     public void Layers_OverrideScalar_Wins()
     {
         Assert.That(Layered<Tool>("""{"output":"D:/players"}""", """{"output":"//nas/share"}""").Unwrap().Output, Is.EqualTo("//nas/share"));
     }
 
-    // A source with a syntax error doesn't hide the problems of the others. What the broken source may set can't be
-    // called missing, so no member is.
+    // A source with a syntax error could set any option, so no option counts as missing.
     [Test]
     public void Layers_SyntaxErrorInOneSource_OthersAreStillChecked()
     {
@@ -30,7 +28,7 @@ public partial class OptionsReaderTests
         ]));
     }
 
-    // A blank string or a null of [Required] in the base passes, because a value that a later source replaces isn't checked.
+    // A later source replaces the value, so the rule only checks the new value.
     [TestCase("""{"title":" "}""")]
     [TestCase("""{"title":null}""")]
     public void Layers_RequiredStringReplaced_Passes(string baseJson)
@@ -38,7 +36,6 @@ public partial class OptionsReaderTests
         Assert.That(Layered<Ruled>(baseJson, """{"title":"x"}""").Unwrap().Title, Is.EqualTo("x"));
     }
 
-    // A section merges member by member.
     [Test]
     public void Layers_Section_MergesByMember()
     {
@@ -47,14 +44,13 @@ public partial class OptionsReaderTests
         Assert.That((log.Level, log.Path), Is.EqualTo(((Mode?)Mode.Debug, "a")));
     }
 
-    // A list is 1 value, which a later source replaces whole.
     [Test]
     public void Layers_List_IsReplaced()
     {
         Assert.That(Layered<Tool>("""{"output":"x","profiles":["a","b"]}""", """{"profiles":["c"]}""").Unwrap().Profiles, Is.EqualTo(["c"]));
     }
 
-    // A dictionary merges entry by entry, and the members of 1 entry merge too.
+    // The members of an entry merge too.
     [Test]
     public void Layers_Dictionary_MergesByEntry()
     {
@@ -69,7 +65,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A key an override leaves out keeps the value of the base.
     [Test]
     public void Layers_Absent_KeepsTheBase()
     {
@@ -78,14 +73,13 @@ public partial class OptionsReaderTests
         Assert.That((tool.Output, tool.Size), Is.EqualTo(("x", (int?)5)));
     }
 
-    // Null is a value, so it replaces the base value.
+    // `null` is a value, so it replaces the value of the base.
     [Test]
     public void Layers_Null_ReplacesANullableValue()
     {
         Assert.That(Layered<Tool>("""{"output":"x","size":5}""", """{"size":null}""").Unwrap().Size, Is.Null);
     }
 
-    // Null for a member that can't be null names the source it's in.
     [Test]
     public void Layers_Null_IntoNonNullable_NamesTheOverride()
     {
@@ -96,14 +90,13 @@ public partial class OptionsReaderTests
         Assert.That((error.Kind, error.Path, error.Origin), Is.EqualTo((OptionsErrorKind.NullNotAllowed, "output", "command line")));
     }
 
-    // A required member that only an override sets is set.
     [Test]
     public void Layers_RequiredOnlyInOverride_Passes()
     {
         Assert.That(Layered<Tool>("{}", """{"output":"x"}""").Unwrap().Output, Is.EqualTo("x"));
     }
 
-    // A required member that no source sets names every source, without a position.
+    // The error names every source and doesn't have a position.
     [Test]
     public void Layers_RequiredNowhere_NamesEverySource()
     {
@@ -118,7 +111,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // [RequiredWhen] reads the decider from the merged result.
     [Test]
     public void Layers_RequiredWhen_ReadsTheMergedSibling()
     {
@@ -127,7 +119,6 @@ public partial class OptionsReaderTests
         Assert.That(errors.Errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.MissingRequired, "output.path")]));
     }
 
-    // [RequiredAnyOf] is satisfied by a member of another source.
     [Test]
     public void Layers_AnyOf_SatisfiedAcrossSources()
     {
@@ -136,7 +127,6 @@ public partial class OptionsReaderTests
         Assert.That(named["a"].MemorySize, Is.EqualTo(2));
     }
 
-    // A broken value that an override replaces isn't checked, so the read takes the value of the override.
     [Test]
     public void Layers_BadValueInBase_ReplacedByOverride_IsNotChecked()
     {
@@ -147,14 +137,12 @@ public partial class OptionsReaderTests
         Assert.That(tool.Size, Is.EqualTo(5));
     }
 
-    // Neither occurrence of a key twice in the base is checked when an override sets the key.
     [Test]
     public void Layers_RepeatedKeyInBase_ReplacedByOverride_NoneIsChecked()
     {
         Assert.That(Layered<Tool>("""{"output":"x","size":"x","size":"y"}""", """{"size":5}""").Unwrap().Size, Is.EqualTo(5));
     }
 
-    // Every occurrence of a key twice in the source that wins is checked, with the origin of that source.
     [Test]
     public void Layers_RepeatedKeyInOverride_EveryOccurrenceIsChecked()
     {
@@ -163,14 +151,12 @@ public partial class OptionsReaderTests
         Assert.That((error.Kind, error.Path, error.Origin), Is.EqualTo((OptionsErrorKind.InvalidNumber, "size", "source1")));
     }
 
-    // A list with a bad item isn't checked when an override replaces the list.
     [Test]
     public void Layers_ReplacedList_IsNotChecked()
     {
         Assert.That(Layered<Tool>("""{"output":"x","profiles":["a",1]}""", """{"profiles":["b"]}""").Unwrap().Profiles, Is.EqualTo(["b"]));
     }
 
-    // A dictionary entry with a bad value isn't checked when an override sets that entry, while the other entries merge.
     [Test]
     public void Layers_ReplacedDictionaryEntry_IsNotChecked()
     {
@@ -179,7 +165,7 @@ public partial class OptionsReaderTests
         Assert.That((counts["a"], counts["b"]), Is.EqualTo(((int?)2, (int?)1)));
     }
 
-    // A section merges, so a bad member of the base that the override doesn't set stays an error.
+    // The override doesn't set the member, so its value in the base is still checked.
     [Test]
     public void Layers_MergedSection_UnreplacedMemberIsStillChecked()
     {
@@ -190,14 +176,13 @@ public partial class OptionsReaderTests
             Is.EqualTo([(OptionsErrorKind.TypeMismatch, "log.path", "source0")]));
     }
 
-    // A section with a bad member isn't checked when an override sets the member to null.
     [Test]
     public void Layers_SectionBeforeANull_IsNotChecked()
     {
         Assert.That(Layered<Tree>("""{"child":{"name":1}}""", """{"child":null}""").Unwrap().Child, Is.Null);
     }
 
-    // A section that an override writes twice checks its 1st occurrence without the rules about presence.
+    // With several sources, a replaced occurrence doesn't need its required members, because another source can set them.
     [Test]
     public void Layers_RepeatedSectionInOverride_ReplacedOccurrenceSkipsPresenceRules()
     {
@@ -207,7 +192,7 @@ public partial class OptionsReaderTests
         Assert.That((output.Kind, output.Path), Is.EqualTo((OutputKind.File, "p")));
     }
 
-    // Key errors of a base stay when an override sets the key, because the reader only skips the check of the value.
+    // An override only replaces a value, so an error in a key of the base stays.
     [Test]
     public void Layers_KeyErrorsOfABase_StayWhenTheOverrideSetsTheKey()
     {
@@ -230,7 +215,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A value of a source without text names its source and has no position.
     [Test]
     public void Layers_BadValueInOverride_NamesTheOverride()
     {
@@ -241,7 +225,6 @@ public partial class OptionsReaderTests
         Assert.That((error.Kind, error.Origin, error.Line), Is.EqualTo((OptionsErrorKind.OutOfRange, "command line", (int?)null)));
     }
 
-    // Unknown keys are reported per source.
     [Test]
     public void Layers_UnknownKey_PerSource()
     {
@@ -254,7 +237,6 @@ public partial class OptionsReaderTests
             Is.EqualTo([("sise", "settings.jsonc"), ("zz", "command line")]));
     }
 
-    // The same key in 2 sources takes the value of the override, also when the settings refuse repeated keys.
     [Test]
     public void Layers_SameKeyIn2Sources_IsNotADuplicate()
     {
@@ -265,14 +247,12 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A key twice in 1 source takes the last value.
     [Test]
     public void Layers_KeyTwiceIn1Source_TakesTheLast()
     {
         Assert.That(Layered<Tool>("""{"output":"a"}""", """{"output":"b","output":"c"}""").Unwrap().Output, Is.EqualTo("c"));
     }
 
-    // A key twice in 1 source is a duplicate with the origin of that source when the settings refuse repeated keys.
     [Test]
     public void Layers_KeyTwiceIn1Source_Refused_IsADuplicate()
     {
@@ -282,7 +262,7 @@ public partial class OptionsReaderTests
         Assert.That((error.Kind, error.Path, error.Origin), Is.EqualTo((OptionsErrorKind.DuplicateKey, "Output", "source1")));
     }
 
-    // A section spelled out in 1 source and set through colon keys in another merges.
+    // A section and its colon keys only conflict in the same source.
     [Test]
     public void Layers_SpelledInBase_ColonInOverride_IsNoConflict()
     {
@@ -291,7 +271,7 @@ public partial class OptionsReaderTests
         Assert.That((log.Level, log.Path), Is.EqualTo(((Mode?)Mode.Debug, "a")));
     }
 
-    // A section set to null in an override and set again in a later one starts over from the later one.
+    // A `null` replaces the section, so the values before it are gone.
     [Test]
     public void Layers_SectionNullThenSet_StartsOver()
     {
@@ -303,7 +283,7 @@ public partial class OptionsReaderTests
         Assert.That((output.Kind, output.Path), Is.EqualTo((OutputKind.Console, (string?)null)));
     }
 
-    // The errors come in source order, each source in document order.
+    // The errors have the order of the sources, then the order of each document.
     [Test]
     public void Layers_ErrorsOfAllSources_InSourceOrder()
     {
@@ -316,14 +296,12 @@ public partial class OptionsReaderTests
             Is.EqualTo([("first", "a"), ("first", "size"), ("second", "b"), ("second", "mode")]));
     }
 
-    // With 3 sources, the last one wins.
     [Test]
     public void Layers_Three_LastWins()
     {
         Assert.That(Layered<Tool>("""{"output":"a"}""", """{"output":"b"}""", """{"output":"c"}""").Unwrap().Output, Is.EqualTo("c"));
     }
 
-    // 1 source reads exactly like the plain read, for every document of the corpus.
     [Test]
     public void Layers_OneSource_EqualsThePlainRead()
     {
@@ -343,8 +321,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A null base or list of overrides throws for that argument, and a null override throws for the list, as a null
-    // item does in the BCL.
+    // A `null` override throws for the list, as a `null` item does in the BCL.
     [Test]
     public void Layers_NullSources_Throw()
     {
