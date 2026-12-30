@@ -334,7 +334,7 @@ public class OptionsReaderKeyTests
 
     // The schema takes any text for an enum key, so it also takes a number outside the range of the enum.
     [Test]
-    public void Read_EnumKeyNumberPastTheRange_IsAnExceptionOfTheSchema()
+    public void Read_EnumKeyNumberPastTheRange_IsASchemaGap()
     {
         const string Json = """{"value":{"4294967296":1}}""";
 

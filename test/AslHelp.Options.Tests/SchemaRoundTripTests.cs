@@ -50,9 +50,9 @@ public class SchemaRoundTripTests
         if (!@case.Profiles.DefaultIfEmpty(OptionsProfiles.Default).Contains(profile))
         {
             var (_, errors) = TypedReader.Read(@case.Type, @case.Json, profile.Settings);
-            bool listed = errors is not null && (errors.Errors.All(IsOnTheList) || @case.Expect is ExpectFail { SchemaAccepts: > 0 });
+            bool isGap = errors is not null && (errors.Errors.All(IsSchemaGap) || @case.Expect is ExpectFail { Gap: not SchemaGap.None });
 
-            Assert.That(schemaAccepts == (errors is null) || (listed && schemaAccepts), Is.True, errors?.Message ?? "The reader takes the document.");
+            Assert.That(schemaAccepts == (errors is null) || (isGap && schemaAccepts), Is.True, errors?.Message ?? "The reader takes the document.");
             return;
         }
 
@@ -63,9 +63,9 @@ public class SchemaRoundTripTests
                 Assert.That(schemaAccepts, Is.True, "The reader takes the document, so the schema has to.");
                 break;
             }
-            case ExpectFail { SchemaAccepts: > 0 } accepted:
+            case ExpectFail { Gap: not SchemaGap.None } accepted:
             {
-                Assert.That(schemaAccepts, Is.True, $"The case is on the list as exception {accepted.SchemaAccepts}, so the schema takes it.");
+                Assert.That(schemaAccepts, Is.True, $"The case has the gap {accepted.Gap}, so the schema has to take the document.");
                 break;
             }
             default:
@@ -76,23 +76,19 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Every rule that the schema can't express needs a case, if a test run can show it.
+    // Every value except `None` needs a case.
     [Test]
-    public void Exceptions_AreAllOnTheList()
+    public void SchemaGap_EachValue_HasACase()
     {
-        int[] named =
-        [
-            .. OptionsCases.Declared
-                .Select(static @case => @case.Expect)
-                .OfType<ExpectFail>()
-                .Select(static fail => fail.SchemaAccepts)
-                .Where(static reason => reason > 0)
-                .Distinct()
-                .OrderBy(static reason => reason),
-        ];
+        var gaps = OptionsCases.Declared
+            .Select(static @case => @case.Expect)
+            .OfType<ExpectFail>()
+            .Select(static fail => fail.Gap)
+            .Where(static gap => gap != SchemaGap.None)
+            .Distinct();
+        var expected = typeof(SchemaGap).GetEnumValues().Cast<SchemaGap>().Where(static gap => gap != SchemaGap.None);
 
-        // Leaves out 5, which needs a 32-bit process, and 9, which needs a reader on another framework than the exporter.
-        Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14]));
+        Assert.That(gaps, Is.EquivalentTo(expected));
     }
 
     // JSON Schema doesn't define a repeated key. JsonSchema.Net 8.0.5 reads the first value and the reader takes the last.
@@ -129,7 +125,7 @@ public class SchemaRoundTripTests
                 var (_, errors) = TypedReader.Read(@case.Type, mutated, profile.Settings);
                 bool schemaAccepts = Validate(@case.Type, profile, mutated);
 
-                if ((errors is null) == schemaAccepts || (errors is not null && schemaAccepts && errors.Errors.All(IsOnTheList)))
+                if ((errors is null) == schemaAccepts || (errors is not null && schemaAccepts && errors.Errors.All(IsSchemaGap)))
                 {
                     continue;
                 }
@@ -146,7 +142,7 @@ public class SchemaRoundTripTests
     }
 
     // Returns `true` for an error that the schema can't express, such as a value that only fails in a converter.
-    private static bool IsOnTheList(OptionsError error)
+    private static bool IsSchemaGap(OptionsError error)
     {
         bool isHexOutOfRange = error.Kind == OptionsErrorKind.OutOfRange
             && (error.Message.Contains(", not 0x", StringComparison.OrdinalIgnoreCase)

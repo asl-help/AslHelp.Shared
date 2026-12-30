@@ -30,10 +30,10 @@ public abstract record OptionsExpectation;
 
 public sealed record ExpectOk(Func<object?, bool> Check) : OptionsExpectation;
 
-// `Errors` has the order of the reader. `SchemaAccepts` numbers the rule the schema can't express, or is 0 if the document fails there too.
+// `Errors` has the order of the reader. `Gap` is why the schema takes the document, or `None` if the document fails there too.
 public sealed record ExpectFail(
     IReadOnlyList<(OptionsErrorKind Kind, string Path)> Errors,
-    int SchemaAccepts = 0) : OptionsExpectation;
+    SchemaGap Gap = SchemaGap.None) : OptionsExpectation;
 
 public static class TypedReader
 {

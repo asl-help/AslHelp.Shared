@@ -55,7 +55,7 @@ public static class OptionsCases
             """{"size":1,"OUTPUT":{},"output:kind":"file"}""",
             (ColonKeyConflict, "output")).In(OptionsProfiles.AnyCase),
         Ok<Shapes>("AnyCase_RenamedKeyInAnotherCase_Binds", """{"RENAMED-KEY":1}""", static s => s.Renamed == 1).In(OptionsProfiles.AnyCase),
-        Fail<Widget>("AnyCase_KeyWithATrailingLineFeed_IsUnknown", """{"size":1,"size\n":1}""", 10, (UnknownKey, "[\"size\\n\"]"))
+        Fail<Widget>("AnyCase_KeyWithATrailingLineFeed_IsUnknown", """{"size":1,"size\n":1}""", SchemaGap.KeyLineFeed, (UnknownKey, "[\"size\\n\"]"))
             .In(OptionsProfiles.AnyCase),
         Ok<Widget>("Stj_UnknownRootKey_IsDropped", """{"Size":1,"zz":1}""", static w => w.Size == 1).In(OptionsProfiles.Stj),
         Ok<Widget>("Stj_UnknownKeyInASection_IsDropped", """{"Size":1,"Output":{"zz":1}}""", static w => w.Size == 1).In(OptionsProfiles.Stj),
@@ -81,18 +81,25 @@ public static class OptionsCases
         Fail<Scalars>("Strict_Comment_IsSyntax", "// c\n{\"I32\":1}", (Syntax, "")).In(OptionsProfiles.Strict),
         Fail<Scalars>("Strict_UnknownKey_IsRefused", """{"I32":1,"zz":1}""", (UnknownKey, "zz")).In(OptionsProfiles.Strict),
         Fail<Scalars>("Strict_CamelCaseKey_IsUnknown", """{"i32":1}""", (UnknownKey, "i32")).In(OptionsProfiles.Strict),
-        Fail<Scalars>("Strict_RepeatedKey_IsADuplicate", """{"I32":1,"I32":2}""", 1, (DuplicateKey, "I32")).In(OptionsProfiles.Strict),
+        Fail<Scalars>("Strict_RepeatedKey_IsADuplicate", """{"I32":1,"I32":2}""", SchemaGap.RepeatedKey, (DuplicateKey, "I32"))
+            .In(OptionsProfiles.Strict),
         Fail<Widget>(
             "Strict_RepeatedKeyNested_IsADuplicate",
             """{"Size":1,"Output":{"Kind":"file","Path":"p","Path":"q"}}""",
-            1,
+            SchemaGap.RepeatedKey,
             (DuplicateKey, "Output.Path")).In(OptionsProfiles.Strict),
-        Fail<Lists>("Strict_RepeatedDictionaryKey_IsADuplicate", """{"Counts":{"a":1,"a":2}}""", 1, (DuplicateKey, "Counts.a"))
+        Fail<Lists>("Strict_RepeatedDictionaryKey_IsADuplicate", """{"Counts":{"a":1,"a":2}}""", SchemaGap.RepeatedKey, (DuplicateKey, "Counts.a"))
             .In(OptionsProfiles.Strict),
-        Fail<Widget>("Strict_RepeatedKeyInUntypedValue_IsADuplicate", """{"Size":1,"Any":{"a":1,"a":2}}""", 1, (DuplicateKey, "Any.a"))
-            .In(OptionsProfiles.Strict),
-        Fail<Scalars>("Strict_RepeatedSchemaKey_IsADuplicate", """{"$schema":"a","$schema":"b","I32":1}""", 1, (DuplicateKey, "$schema"))
-            .In(OptionsProfiles.Strict),
+        Fail<Widget>(
+            "Strict_RepeatedKeyInUntypedValue_IsADuplicate",
+            """{"Size":1,"Any":{"a":1,"a":2}}""",
+            SchemaGap.RepeatedKey,
+            (DuplicateKey, "Any.a")).In(OptionsProfiles.Strict),
+        Fail<Scalars>(
+            "Strict_RepeatedSchemaKey_IsADuplicate",
+            """{"$schema":"a","$schema":"b","I32":1}""",
+            SchemaGap.RepeatedKey,
+            (DuplicateKey, "$schema")).In(OptionsProfiles.Strict),
         Ok<Scalars>(
             "Snake_Keys_BindTheMembers",
             """{"i32_nullable":1,"native_unsigned":"0x1"}""",
@@ -123,7 +130,7 @@ public static class OptionsCases
         Ok<Scalars>("Int_ScaledFraction", """{"i32":100.00e-2}""", static s => s.I32 == 1),
         Ok<Scalars>("Int_NegativeZero", """{"i32":-0}""", static s => s.I32 == 0),
         Fail<Scalars>("Int_Fraction", """{"i32":1.5}""", (InvalidNumber, "i32")),
-        Fail<Scalars>("Int_TinyFraction", """{"i32":1e-400}""", 8, (InvalidNumber, "i32")),
+        Fail<Scalars>("Int_TinyFraction", """{"i32":1e-400}""", SchemaGap.TinyFraction, (InvalidNumber, "i32")),
         Fail<Scalars>("Int_HugeExponent", """{"i32":1e400}""", (OutOfRange, "i32")),
         Ok<Scalars>("Int_Hex", """{"i32":"0x40"}""", static s => s.I32 == 64),
         Ok<Scalars>("Int_HexEitherDigitCase", """{"i32":"0xfF"}""", static s => s.I32 == 255),
@@ -134,8 +141,8 @@ public static class OptionsCases
         Fail<Scalars>("Int_HexPadded", """{"i32":" 0x1"}""", (InvalidNumber, "i32")),
         Fail<Scalars>("Int_HexEmpty", """{"i32":""}""", (InvalidNumber, "i32")),
         Fail<Scalars>("Int_HexDecimal", """{"i32":"64"}""", (InvalidNumber, "i32")),
-        Fail<Scalars>("Int_HexPastSigned", """{"i32":"0xFFFFFFFF"}""", 3, (OutOfRange, "i32")),
-        Fail<Scalars>("Int_Hex17Digits", """{"u64":"0x10000000000000000"}""", 3, (OutOfRange, "u64")),
+        Fail<Scalars>("Int_HexPastSigned", """{"i32":"0xFFFFFFFF"}""", SchemaGap.HexRange, (OutOfRange, "i32")),
+        Fail<Scalars>("Int_Hex17Digits", """{"u64":"0x10000000000000000"}""", SchemaGap.HexRange, (OutOfRange, "u64")),
         .. Widths(),
         Fail<Scalars>("Unsigned_NegativeHex", """{"u32":"-0x1"}""", (InvalidNumber, "u32")),
         Fail<Scalars>("Unsigned_NegativeZeroHex", """{"u8":"-0x0"}""", (InvalidNumber, "u8")),
@@ -153,7 +160,7 @@ public static class OptionsCases
         Ok<Scalars>("Double_Max","""{"ratio":1.7976931348623157E+308}""", static s => s.Ratio == double.MaxValue),
         Fail<Scalars>("Double_Infinite", """{"ratio":1e400}""", (OutOfRange, "ratio")),
         Ok<Scalars>("Double_ExponentAtTheEdgeOfTheRange", """{"ratio":1e-2147483647}""", static s => s.Ratio == 0),
-        Fail<Scalars>("Double_ExponentPastTheRange", """{"ratio":1e-2147483648}""", 13, (InvalidNumber, "ratio")),
+        Fail<Scalars>("Double_ExponentPastTheRange", """{"ratio":1e-2147483648}""", SchemaGap.ExponentRange, (InvalidNumber, "ratio")),
         Fail<Scalars>("Double_String", """{"ratio":"1.5"}""", (TypeMismatch, "ratio")),
         Fail<Scalars>("Double_NaNString", """{"ratio":"NaN"}""", (TypeMismatch, "ratio")),
         Fail<Scalars>("Float_PastMax", """{"single":1e40}""", (OutOfRange, "single")),
@@ -166,7 +173,7 @@ public static class OptionsCases
         Fail<Scalars>("Decimal_PastMaxRoundingDown", """{"money":79228162514264337593543950335.4}""", (OutOfRange, "money")),
         Ok<Scalars>("Decimal_Max", """{"money":-79228162514264337593543950335}""", static s => s.Money == decimal.MinValue),
         Fail<Scalars>("Decimal_PastMax", """{"money":1e30}""", (OutOfRange, "money")),
-        Fail<Scalars>("Decimal_ExponentPastTheRange", """{"money":0e99999999999999999999}""", 13, (InvalidNumber, "money")),
+        Fail<Scalars>("Decimal_ExponentPastTheRange", """{"money":0e99999999999999999999}""", SchemaGap.ExponentRange, (InvalidNumber, "money")),
         Ok<Scalars>("Decimal_Precise", """{"money":0.1234567890123456789012345678}""", static s => s.Money == 0.1234567890123456789012345678m),
         Ok<Scalars>("Bool_True", """{"enabled":true}""", static s => s.Enabled),
         Fail<Scalars>("Bool_String", """{"enabled":"true"}""", (TypeMismatch, "enabled")),
@@ -189,7 +196,7 @@ public static class OptionsCases
         Ok<Leaves>("Leaf_DateTime_Offset", """{"when":"2026-11-29T10:00+01:00"}""", static l => l.When.Year == 2026),
         Fail<Leaves>("Leaf_DateTime_Space", """{"when":"2026-11-29 10:00"}""", (InvalidValue, "when")),
         Fail<Leaves>("Leaf_DateTime_Hour24", """{"when":"2026-11-29T24:00:00"}""", (InvalidValue, "when")),
-        Fail<Leaves>("Leaf_DateTime_PastItsDays", """{"when":"2026-02-30"}""", 6, (InvalidValue, "when")),
+        Fail<Leaves>("Leaf_DateTime_PastItsDays", """{"when":"2026-02-30"}""", SchemaGap.ValueForm, (InvalidValue, "when")),
         Ok<Leaves>("Leaf_Guid_Good", """{"id":"6f9619ff-8b86-d011-b42d-00cf4fc964ff"}""", static l => l.Id != Guid.Empty),
         Fail<Leaves>("Leaf_Guid_Bad", """{"id":"nope"}""", (InvalidValue, "id")),
         Ok<Leaves>("Leaf_Uri_Good", """{"link":"https://example.org"}""", static l => l.Link!.Host == "example.org"),
@@ -204,7 +211,7 @@ public static class OptionsCases
         Fail<Leaves>("Leaf_Number_Bad", """{"id":5}""", (InvalidValue, "id")),
         Fail<Leaves>("Leaf_TimeSpan_ShortParts", """{"span":"1:2:3"}""", (InvalidValue, "span")),
         Fail<Leaves>("Leaf_TimeSpan_DaysOnly", """{"span":"5"}""", (InvalidValue, "span")),
-        Fail<Leaves>("Leaf_TimeSpan_PastItsHours", """{"span":"25:00:00"}""", 6, (InvalidValue, "span")),
+        Fail<Leaves>("Leaf_TimeSpan_PastItsHours", """{"span":"25:00:00"}""", SchemaGap.ValueForm, (InvalidValue, "span")),
         Fail<Leaves>("Leaf_Version_Sign", """{"version":"1.+2"}""", (InvalidValue, "version")),
         Fail<Leaves>("Leaf_Version_Space", """{"version":"1. 2"}""", (InvalidValue, "version")),
         Fail<Leaves>("Leaf_Bytes_Space", """{"bytes":" "}""", (InvalidValue, "bytes")),
@@ -216,8 +223,8 @@ public static class OptionsCases
         Fail<Leaves>("Leaf_Char_Empty", """{"letter":""}""", (InvalidValue, "letter")),
         Fail<Leaves>("Leaf_Guid_Braces", """{"id":"{6f9619ff-8b86-d011-b42d-00cf4fc964ff}"}""", (InvalidValue, "id")),
         Ok<Leaves>("Converter_Good", """{"converted":"fine"}""", static l => l.Converted == "fine"),
-        Fail<Leaves>("Converter_OwnMessage", """{"converted":"bad"}""", 6, (InvalidValue, "converted")),
-        Fail<Leaves>("Converter_DefaultException", """{"converted":5}""", 6, (InvalidValue, "converted")),
+        Fail<Leaves>("Converter_OwnMessage", """{"converted":"bad"}""", SchemaGap.ValueForm, (InvalidValue, "converted")),
+        Fail<Leaves>("Converter_DefaultException", """{"converted":5}""", SchemaGap.ValueForm, (InvalidValue, "converted")),
     ];
 
     public static IEnumerable<OptionsCase> Members
@@ -256,7 +263,7 @@ public static class OptionsCases
             """{"size":1,"any":{"a":1,"a":2}}""",
             static w => w.Any!.Value.EnumerateObject().Select(static pair => pair.Value.GetInt32()).SequenceEqual([1, 2])),
         Fail<Widget>("RepeatedKey_FirstInvalid_IsChecked", """{"size":"x","size":1}""", (InvalidNumber, "size")),
-        Fail<Widget>("RepeatedKey_LastInvalid_IsChecked", """{"size":1,"size":"x"}""", 11, (InvalidNumber, "size")),
+        Fail<Widget>("RepeatedKey_LastInvalid_IsChecked", """{"size":1,"size":"x"}""", SchemaGap.RepeatedKeyValue, (InvalidNumber, "size")),
         Fail<Widget>("RepeatedKey_BothInvalid_ReportsBothInOrder", """{"size":"x","size":true}""", (InvalidNumber, "size"), (TypeMismatch, "size")),
         Ok<Widget>(
             "RepeatedSection_TakesTheLastWhole",
@@ -273,7 +280,7 @@ public static class OptionsCases
         Fail<Widget>(
             "RepeatedDecider_LastRequiresTheMember",
             """{"size":1,"output":{"kind":"console","kind":"file"}}""",
-            11,
+            SchemaGap.RepeatedKeyValue,
             (MissingRequired, "output.path")),
         Ok<Getters>("GetterOnlyList_Twice_AddsBoth", """{"numbers":[2],"numbers":[3]}""", static g => g.Numbers.SequenceEqual([1, 2, 3])),
         Ok<Getters>("GetterOnlySection_Twice_FillsFromTheLast", """{"section":{"a":7},"section":{"a":8}}""", static g => g.Section.A == 8),
@@ -351,7 +358,7 @@ public static class OptionsCases
         Fail<Untyped>(
             "Depth_SixtyFive",
             """{"value":""" + new string('[', 64) + new string(']', 64) + "}",
-            2,
+            SchemaGap.Depth,
             (TooDeep, "value" + string.Concat(Enumerable.Repeat("[0]", 63)))),
     ];
 
@@ -374,13 +381,13 @@ public static class OptionsCases
         Ok<Keys>("Key_Int_Decimal", """{"ports":{"80":"http"}}""", static k => k.Ports[80] == "http"),
         Ok<Keys>("Key_Int_Hex", """{"ports":{"0x10":"x"}}""", static k => k.Ports[16] == "x"),
         Fail<Keys>("Key_Int_Bad", """{"ports":{"http":"x"}}""", (InvalidNumber, "ports.http")),
-        Fail<Keys>("Key_Int_PastRange", """{"ports":{"4294967296":"x"}}""", 4, (OutOfRange, "ports[\"4294967296\"]")),
+        Fail<Keys>("Key_Int_PastRange", """{"ports":{"4294967296":"x"}}""", SchemaGap.IntegerKeyRange, (OutOfRange, "ports[\"4294967296\"]")),
         Ok<Keys>("Key_Int_2Spellings_TakesTheLast", """{"ports":{"1":"a","0x1":"b"}}""", static k => k.Ports.Count == 1 && k.Ports[1] == "b"),
         Ok<Keys>("Key_ULong_Max", """{"big":{"18446744073709551615":"x"}}""", static k => k.Big[ulong.MaxValue] == "x"),
         Ok<Keys>("Key_Enum_Name", """{"levels":{"debug-game":1}}""", static k => k.Levels[Mode.DebugGame] == 1),
         Ok<Keys>("Key_Enum_Alias", """{"levels":{"info":1}}""", static k => k.Levels[Mode.Information] == 1),
         Ok<Keys>("Key_Enum_OtherCase", """{"levels":{"INFO":1}}""", static k => k.Levels[Mode.Information] == 1),
-        Fail<Keys>("Key_Enum_Unknown", """{"levels":{"verbose":1}}""", 14, (UnknownChoice, "levels.verbose")),
+        Fail<Keys>("Key_Enum_Unknown", """{"levels":{"verbose":1}}""", SchemaGap.UnknownChoice, (UnknownChoice, "levels.verbose")),
         Ok<Keys>(
             "Key_Enum_NameAndAlias_TakesTheLast",
             """{"levels":{"information":1,"info":2}}""",
@@ -390,7 +397,7 @@ public static class OptionsCases
         Ok<Keys>("Key_Flags_NamesJoinedByCommas", """{"targets":{"console, pipe":1}}""", static k => k.Targets[Sinks.Console | Sinks.Pipe] == 1),
         Ok<Keys>("Key_Double", """{"ratios":{"1.5":"a"}}""", static k => k.Ratios[1.5] == "a"),
         Ok<Keys>("Key_Double_2Spellings_TakesTheLast", """{"ratios":{"1":"a","1.0":"b"}}""", static k => k.Ratios.Count == 1 && k.Ratios[1] == "b"),
-        Fail<Keys>("Key_Double_Bad", """{"ratios":{"x":"a"}}""", 12, (InvalidValue, "ratios.x")),
+        Fail<Keys>("Key_Double_Bad", """{"ratios":{"x":"a"}}""", SchemaGap.KeyForm, (InvalidValue, "ratios.x")),
         Ok<Keys>(
             "Key_Guid",
             """{"ids":{"0f8fad5b-d9cb-469f-a165-70867728950e":"a"}}""",
@@ -451,8 +458,8 @@ public static class OptionsCases
         Ok<Choices>("Choice_AliasOtherCase", """{"level":"Info"}""", static c => c.Level == Mode.Information),
         Ok<Choices>("Choice_PascalName", """{"level":"DebugGame"}""", static c => c.Level == Mode.DebugGame),
         Ok<Choices>("Choice_NonAsciiLetter_Exact", """{"umlaut":"über"}""", static c => c.Umlaut == Umlaut.Uber),
-        Fail<Choices>("Choice_NonAsciiLetter_OtherCase", """{"umlaut":"ÜBER"}""", 14, (UnknownChoice, "umlaut")),
-        Fail<Choices>("Choice_Unknown", """{"level":"verbose"}""", 14, (UnknownChoice, "level")),
+        Fail<Choices>("Choice_NonAsciiLetter_OtherCase", """{"umlaut":"ÜBER"}""", SchemaGap.UnknownChoice, (UnknownChoice, "umlaut")),
+        Fail<Choices>("Choice_Unknown", """{"level":"verbose"}""", SchemaGap.UnknownChoice, (UnknownChoice, "level")),
         Ok<Choices>("Choice_Number", """{"level":3}""", static c => c.Level == Mode.DebugGame),
         Ok<Choices>("Choice_NumericString", """{"level":"3"}""", static c => c.Level == Mode.DebugGame),
         Ok<Choices>("ChoiceNullable_Null", """{"levelNullable":null}""", static c => c.LevelNullable is null),
@@ -466,13 +473,13 @@ public static class OptionsCases
         Ok<Choices>("Flags_ItemOtherCase", """{"sinks":["FILE"]}""", static c => c.Sinks == Sinks.File),
         Ok<Choices>("Flags_SingleString", """{"sinks":"file"}""", static c => c.Sinks == Sinks.File),
         Ok<Choices>("Flags_CommaString", """{"sinks":"file, pipe"}""", static c => c.Sinks == (Sinks.File | Sinks.Pipe)),
-        Fail<Choices>("Flags_CommaString_UnknownName", """{"sinks":"file, disk"}""", 14, (UnknownChoice, "sinks")),
-        Fail<Choices>("Flags_UnknownItem", """{"sinks":["file","disk"]}""", 14, (UnknownChoice, "sinks[1]")),
+        Fail<Choices>("Flags_CommaString_UnknownName", """{"sinks":"file, disk"}""", SchemaGap.UnknownChoice, (UnknownChoice, "sinks")),
+        Fail<Choices>("Flags_UnknownItem", """{"sinks":["file","disk"]}""", SchemaGap.UnknownChoice, (UnknownChoice, "sinks[1]")),
         Fail<Choices>("Flags_NullItem", """{"sinks":[null]}""", (TypeMismatch, "sinks[0]")),
         Ok<Choices>("Choice_WithOwnConverter", """{"owned":"SecondOwned"}""", static c => c.Owned == Owned.SecondOwned),
         Ok<Foreign>("ForeignAlias_Binds", """{"day":"mon"}""", static f => f.Day == DayOfWeek.Monday),
         Ok<Foreign>("ForeignAlias_NameStillBinds", """{"day":"tuesday"}""", static f => f.Day == DayOfWeek.Tuesday),
-        Fail<Foreign>("ForeignAlias_NotOnTheUnmarkedOption", """{"plain":"mon"}""", 14, (UnknownChoice, "plain")),
+        Fail<Foreign>("ForeignAlias_NotOnTheUnmarkedOption", """{"plain":"mon"}""", SchemaGap.UnknownChoice, (UnknownChoice, "plain")),
         Ok<Foreign>("ForeignAlias_OnNullable", """{"maybe":"mon"}""", static f => f.Maybe == DayOfWeek.Monday),
         Ok<Foreign>(
             "ForeignAlias_OnListItems",
@@ -482,9 +489,9 @@ public static class OptionsCases
         Ok<ForeignRecord>("ForeignAlias_OnARecordParameter", """{"day":"mon"}""", static f => f.Day == DayOfWeek.Monday),
         Ok<Foreign>("ForeignAlias_AddsToTheEnumsOwn", """{"mixed":"dbg"}""", static f => f.Mixed == Mode.Debug),
         Ok<Foreign>("ForeignAlias_EnumsOwnStillBinds", """{"mixed":"info"}""", static f => f.Mixed == Mode.Information),
-        Fail<Foreign>("ForeignAlias_UnknownOnListItem", """{"days":["mon","tue"]}""", 14, (UnknownChoice, "days[1]")),
-        Fail<Foreign>("ForeignAlias_UnknownDictionaryKey", """{"byDay":{"tue":1}}""", 14, (UnknownChoice, "byDay.tue")),
-        Fail<Choices>("Choice_Empty", """{"level":""}""", 14, (UnknownChoice, "level")),
+        Fail<Foreign>("ForeignAlias_UnknownOnListItem", """{"days":["mon","tue"]}""", SchemaGap.UnknownChoice, (UnknownChoice, "days[1]")),
+        Fail<Foreign>("ForeignAlias_UnknownDictionaryKey", """{"byDay":{"tue":1}}""", SchemaGap.UnknownChoice, (UnknownChoice, "byDay.tue")),
+        Fail<Choices>("Choice_Empty", """{"level":""}""", SchemaGap.UnknownChoice, (UnknownChoice, "level")),
         Ok<Choices>("Choice_Padded", """{"level":" trace"}""", static c => c.Level == Mode.Trace),
         Ok<Choices>("Choice_PaddedWithATab", """{"level":"\ttrace"}""", static c => c.Level == Mode.Trace),
         Fail<Choices>("Choice_Array", """{"level":["trace"]}""", (TypeMismatch, "level")),
@@ -493,7 +500,7 @@ public static class OptionsCases
         Ok<Choices>("Flags_NumberItem", """{"sinks":[1]}""", static c => c.Sinks == Sinks.Console),
         Fail<Choices>("Choice_NumberPastTheUnderlyingType", """{"tiny":256}""", (OutOfRange, "tiny")),
         Ok<Choices>("Choice_ByteBacked_OtherCase", """{"tiny":"LOW"}""", static c => c.Tiny == Tiny.Low),
-        Fail<Choices>("Choice_WithOwnConverter_Bad", """{"owned":"third"}""", 6, (InvalidValue, "owned")),
+        Fail<Choices>("Choice_WithOwnConverter_Bad", """{"owned":"third"}""", SchemaGap.ValueForm, (InvalidValue, "owned")),
     ];
 
     public static IEnumerable<OptionsCase> ColonKeys
@@ -536,7 +543,11 @@ public static class OptionsCases
         Fail<Widget>("Colon_SectionMissingItsRequired", """{"size":1,"output:kind":"file"}""", (MissingRequired, "output.path")),
         Ok<Tree>("RecursiveType_ColonOnce", """{"child:name":"a","name":"r"}""", static t => t.Child!.Name == "a"),
         Fail<Tree>("RecursiveType_ColonReenters", """{"child:child:name":"a"}""", (InvalidColonKey, "[\"child:child:name\"]")),
-        Fail<Widget>("Colon_ValueError_PathIsExpanded", """{"size":1,"output:kind":"disk"}""", 14, (UnknownChoice, "output.kind")),
+        Fail<Widget>(
+            "Colon_ValueError_PathIsExpanded",
+            """{"size":1,"output:kind":"disk"}""",
+            SchemaGap.UnknownChoice,
+            (UnknownChoice, "output.kind")),
         Ok<Tree>("Colon_InsideASection", """{"child":{"child:name":"a"}}""", static t => t.Child!.Child!.Name == "a"),
         Ok<Nest>("Colon_InADictionaryValue", """{"map":{"a":{"output:kind":"file","output:path":"p"}}}""", static n => n.Map["a"].Output.Path == "p"),
         Ok<Nest>(
@@ -568,13 +579,13 @@ public static class OptionsCases
     => [
         Ok<Ruled>("Pattern_Match", """{"title":"t","hash":"0af"}""", static r => r.Hash == "0af"),
         Fail<Ruled>("Pattern_Mismatch", """{"title":"t","hash":"xyz"}""", (PatternMismatch, "hash")),
-        Fail<Ruled>("Pattern_TrailingLineBreak", """{"title":"t","hash":"0af\n"}""", 7, (PatternMismatch, "hash")),
+        Fail<Ruled>("Pattern_TrailingLineBreak", """{"title":"t","hash":"0af\n"}""", SchemaGap.PatternMatch, (PatternMismatch, "hash")),
         Fail<Ruled>("Pattern_OnListItems", """{"title":"t","hashes":["0a","x"]}""", (PatternMismatch, "hashes[1]")),
         Ok<Ruled>("Pattern_Null", """{"title":"t","hash":null}""", static r => r.Hash is null),
         Ok<Ruled>("Range_Inside", """{"title":"t","size":5}""", static r => r.Size == 5),
         Ok<Ruled>("Range_AtBounds", """{"title":"t","size":10}""", static r => r.Size == 10),
         Fail<Ruled>("Range_Below", """{"title":"t","size":0}""", (OutOfRange, "size")),
-        Fail<Ruled>("Range_Hex", """{"title":"t","size":"0x0"}""", 3, (OutOfRange, "size")),
+        Fail<Ruled>("Range_Hex", """{"title":"t","size":"0x0"}""", SchemaGap.HexRange, (OutOfRange, "size")),
         Fail<Ruled>("Range_OnDouble", """{"title":"t","ratio":2.6}""", (OutOfRange, "ratio")),
         Ok<Ruled>("StringLength_Inside", """{"title":"t","name":"ab"}""", static r => r.Name == "ab"),
         Fail<Ruled>("StringLength_TooLong", """{"title":"t","name":"abcde"}""", (InvalidLength, "name")),
@@ -590,7 +601,11 @@ public static class OptionsCases
         Ok<Ruled>("Required_NonBreakingSpace", """{"title":"\u00a0"}""", static r => r.Title == "\u00a0"),
         Fail<Widget>("RequiredWhen_Fires", """{"size":1,"output":{"kind":"file"}}""", (MissingRequired, "output.path")),
         Ok<Widget>("RequiredWhen_OtherValue", """{"size":1,"output":{"kind":"console"}}""", static w => w.Output.Path is null),
-        Fail<Widget>("RequiredWhen_DeciderOtherCase_Fires", """{"size":1,"output":{"kind":"FILE"}}""", 14, (MissingRequired, "output.path")),
+        Fail<Widget>(
+            "RequiredWhen_DeciderOtherCase_Fires",
+            """{"size":1,"output":{"kind":"FILE"}}""",
+            SchemaGap.UnknownChoice,
+            (MissingRequired, "output.path")),
         Ok<Widget>("RequiredWhen_DeciderMissing_DefaultDoesNot", """{"size":1,"output":{}}""", static w => w.Output.Kind == OutputKind.Console),
         Fail<Widget>("RequiredWhen_TargetNull", """{"size":1,"output":{"kind":"file","path":null}}""", (MissingRequired, "output.path")),
         Ok<Widget>("AnyOf_OneSet", """{"size":1,"versions":[{"version":"1","memorySize":4}]}""", static w => w.Versions.Count == 1),
@@ -601,21 +616,21 @@ public static class OptionsCases
             (MissingRequired, "versions[0]")),
         Fail<Widget>("AnyOf_InDictionaryValue", """{"size":1,"named":{"a":{"version":"1"}}}""", (MissingRequired, "named.a")),
         Ok<Ruled>("Custom_Valid", """{"title":"t","even":2}""", static r => r.Even == 2),
-        Fail<Ruled>("Custom_Invalid", """{"title":"t","even":3}""", 6, (InvalidValue, "even")),
+        Fail<Ruled>("Custom_Invalid", """{"title":"t","even":3}""", SchemaGap.ValueForm, (InvalidValue, "even")),
         Fail<Ruled>("Custom_NotRunOnABadValue", """{"title":"t","even":"x"}""", (InvalidNumber, "even")),
         Ok<Ruled>("Custom_NotRunOnNull", """{"title":"t","even":null}""", static r => r.Even is null),
         Ok<Refused>("Custom_EveryShape_NotRunWhenAbsent", "{}", static r => r.Map is null),
-        Fail<Refused>("Custom_OnADictionary", """{"map":{"a":1}}""", 6, (InvalidValue, "map")),
-        Fail<Refused>("Custom_OnASection", """{"inner":{"a":1}}""", 6, (InvalidValue, "inner")),
-        Fail<Refused>("Custom_OnASectionThroughColonKeys", """{"inner:a":1}""", 6, (InvalidValue, "inner")),
-        Fail<Refused>("Custom_OnAStruct", """{"point":{"x":1}}""", 6, (InvalidValue, "point")),
-        Fail<Refused>("Custom_OnAList", """{"list":[1]}""", 6, (InvalidValue, "list")),
+        Fail<Refused>("Custom_OnADictionary", """{"map":{"a":1}}""", SchemaGap.ValueForm, (InvalidValue, "map")),
+        Fail<Refused>("Custom_OnASection", """{"inner":{"a":1}}""", SchemaGap.ValueForm, (InvalidValue, "inner")),
+        Fail<Refused>("Custom_OnASectionThroughColonKeys", """{"inner:a":1}""", SchemaGap.ValueForm, (InvalidValue, "inner")),
+        Fail<Refused>("Custom_OnAStruct", """{"point":{"x":1}}""", SchemaGap.ValueForm, (InvalidValue, "point")),
+        Fail<Refused>("Custom_OnAList", """{"list":[1]}""", SchemaGap.ValueForm, (InvalidValue, "list")),
         Fail<Refused>("Custom_NotRunOnABadSection", """{"inner":{"a":"x"}}""", (InvalidNumber, "inner.a")),
         Ok<Bounded>("Pattern_MustCoverTheValue", """{"alternation":"ab"}""", static b => b.Alternation == "ab"),
         Ok<Bounded>("Pattern_AsciiDigits", """{"digits":"042"}""", static b => b.Digits == "042"),
         Fail<Bounded>("Pattern_NonAsciiDigit", """{"digits":"١٢"}""", (PatternMismatch, "digits")),
         Fail<Bounded>("Pattern_CustomErrorMessage", """{"lower":"ABC"}""", (PatternMismatch, "lower")),
-        Fail<Bounded>("Pattern_Timeout_IsItsOwnKind", """{"slow":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}""", 7, (PatternTimeout, "slow")),
+        Fail<Bounded>("Pattern_Timeout_IsItsOwnKind", """{"slow":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}""", (PatternTimeout, "slow")),
         Fail<Ruled>("Range_Above", """{"title":"t","size":11}""", (OutOfRange, "size")),
         Fail<Bounded>("Range_OnULongMax", """{"wide":18446744073709551615}""", (OutOfRange, "wide")),
         Ok<Bounded>("Range_OnULong_Inside", """{"wide":"0xA"}""", static b => b.Wide == 10),
@@ -694,8 +709,8 @@ public static class OptionsCases
         return new(name, typeof(T), json, new ExpectFail(errors));
     }
 
-    private static OptionsCase Fail<T>(string name, string json, int schemaAccepts, params (OptionsErrorKind Kind, string Path)[] errors)
+    private static OptionsCase Fail<T>(string name, string json, SchemaGap gap, params (OptionsErrorKind Kind, string Path)[] errors)
     {
-        return new(name, typeof(T), json, new ExpectFail(errors, schemaAccepts));
+        return new(name, typeof(T), json, new ExpectFail(errors, gap));
     }
 }
