@@ -16,14 +16,13 @@ public class OptionsReaderSettingsEdgeTests
     // Nests deeper than the checks can recurse on a stack of 256 KB.
     private const int StackDepth = 10_000;
 
-    // A string 300 levels down with a \u escape, deeper than the 256 levels the reader parses text with.
+    // Nests an escape 300 levels deep, past the 256 levels that the reader parses text with.
     private static readonly string _deepEscape = "{\"value\":" + new string('[', 299) + "\"\\u00e9\"" + new string(']', 299) + "}";
 
     private static readonly OptionsReaderSettings _depthMax = WithMaxDepth(int.MaxValue);
 
     private static readonly OptionsReaderSettings _depthOne = WithMaxDepth(1);
 
-    // A MaxDepth of int.MaxValue reads text 300 levels deep like System.Text.Json does.
     [Test]
     public void Read_MaxDepthOfIntMaxValue_ReadsDeepTextAsSystemTextJson()
     {
@@ -32,7 +31,6 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That(OptionsReader.Read<Untyped>(json, "a.jsonc", _depthMax).IsOk, Is.EqualTo(Deserializes<Untyped>(json, _depthMax.Json)).And.True);
     }
 
-    // A MaxDepth of 2000 reads an untyped value 1500 levels deep like System.Text.Json does.
     [Test]
     public void Read_MaxDepthOf2000AndAValue1500LevelsDeep_ReadsAsSystemTextJson()
     {
@@ -42,7 +40,7 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That(OptionsReader.Read<Untyped>(json, "a.jsonc", settings).IsOk, Is.EqualTo(Deserializes<Untyped>(json, settings.Json)).And.True);
     }
 
-    // Under the largest MaxDepth, an untyped value past the stack of the thread is nested too deep.
+    // Only the stack of the thread limits the depth here, because `MaxDepth` allows any depth.
     [Test]
     public void Read_MaxDepthOfIntMaxValueAndAValuePastTheStack_ReturnsTooDeep()
     {
@@ -53,7 +51,7 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That(kinds, Is.EqualTo([OptionsErrorKind.TooDeep]));
     }
 
-    // Under the largest MaxDepth, an object source with a chain past the stack of the thread is nested too deep.
+    // Only the stack of the thread limits the depth of the object here.
     [Test]
     public void Read_MaxDepthOfIntMaxValueAndAnObjectPastTheStack_ReturnsTooDeep()
     {
@@ -70,7 +68,6 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That(kinds, Is.EqualTo([OptionsErrorKind.TooDeep]));
     }
 
-    // Under the largest MaxDepth, text that doesn't parse is a syntax error at its position.
     [Test]
     public void Read_MaxDepthOfIntMaxValueAndBrokenText_ReturnsSyntax()
     {
@@ -79,7 +76,7 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That((error.Kind, error.Line, error.Column), Is.EqualTo((OptionsErrorKind.Syntax, (int?)1, (int?)13)));
     }
 
-    // An element of the caller can nest deeper than the reader parses text. The check of its escapes reads it to the end.
+    // A caller can parse an element that nests deeper than the reader parses text.
     [Test]
     public void Read_ElementPastTheReaderDepthWithAnEscape_ReturnsTooDeep()
     {
@@ -90,7 +87,7 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That(errors.Select(static error => error.Kind), Is.EqualTo([OptionsErrorKind.TooDeep]));
     }
 
-    // An object source with such an element in a member gets the same error instead of an exception.
+    // An element in an object source has the same limit.
     [Test]
     public void Read_ObjectSourceWithAnElementPastTheReaderDepth_ReturnsTooDeep()
     {
@@ -102,7 +99,7 @@ public class OptionsReaderSettingsEdgeTests
         Assert.That(errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.TooDeep, "any")]));
     }
 
-    // A colon key into a section counts the section as 1 level, like the spelled-out section in System.Text.Json.
+    // A colon key counts its section as a level, like a section that is spelled out.
     [Test]
     public void Read_MaxDepthOneAndAColonKeyIntoASection_ReturnsTooDeep()
     {
@@ -125,7 +122,6 @@ public class OptionsReaderSettingsEdgeTests
         }
     }
 
-    // The reader and the schema agree on colon keys into a section without members that drops unknown keys.
     [TestCase("""{"Inner::x":1}""", true)]
     [TestCase("""{"Inner:x":1}""", true)]
     [TestCase("""{"Inner:":1}""", false)]
@@ -140,7 +136,7 @@ public class OptionsReaderSettingsEdgeTests
         }
     }
 
-    // The patterns of a nullable root refer to the first branch of its anyOf, so a key in another case gets its member schema.
+    // The schema of a nullable root moves into an `anyOf`, so a reference to a member has to point there.
     [TestCase("""{"X":1}""", true)]
     [TestCase("""{"X":"a"}""", false)]
     [TestCase("""{"x":1,"Y":2}""", true)]
@@ -156,7 +152,6 @@ public class OptionsReaderSettingsEdgeTests
         }
     }
 
-    // The root of several types requires the key of a required member in any letter case, as the reader does.
     [TestCase("""{"COUNT":1}""", true)]
     [TestCase("""{"count":1,"NAME":"a"}""", true)]
     [TestCase("""{"Name":"a"}""", false)]
@@ -173,7 +168,6 @@ public class OptionsReaderSettingsEdgeTests
         }
     }
 
-    // A text pair that isn't an option is dropped under Skip. The JSON text of a pair follows the comment setting.
     [Test]
     public void Read_TextPairsUnderPlainOptions_FollowTheSettings()
     {
@@ -210,13 +204,13 @@ public class OptionsReaderSettingsEdgeTests
         }
     }
 
-    // Returns a document that nests that many levels, counting the root object.
+    // Counts the root object as a level.
     private static string Nested(int levels)
     {
         return "{\"value\":" + new string('[', levels - 1) + "1" + new string(']', levels - 1) + "}";
     }
 
-    // Runs the read on a thread with a stack of 256 KB, so the depth that runs out of stack is the same on every runner.
+    // Uses a stack of 256 KB, so the read runs out of stack at a similar depth on every machine.
     private static OptionsErrorKind[] OnThread(Func<IEnumerable<OptionsErrorKind>> read)
     {
         OptionsErrorKind[] kinds = [];

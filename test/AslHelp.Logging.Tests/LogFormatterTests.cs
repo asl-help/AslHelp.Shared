@@ -44,7 +44,7 @@ public class LogFormatterTests
         Assert.That(Format(LogLevel.Trace, includeTimestamp: true, e), Does.EndWith("[info] hello (startup @ Script.asl:42)"));
     }
 
-    // A host can record a file name with characters that aren't valid in a path, or a path from another system.
+    // A host can record a file name with characters that aren't valid in a path, or a path of another operating system.
     [TestCase(@"C:\scripts\<Script>.asl")]
     [TestCase("/home/runner/scripts/<Script>.asl")]
     [TestCase("<Script>.asl")]
@@ -71,7 +71,7 @@ public class LogFormatterTests
         Assert.That(Format(LogLevel.Trace, includeTimestamp: true, e), Does.EndWith("[info] no caller"));
     }
 
-    // Every name is the same width, so the level column stays aligned.
+    // Every name has the same width, so the level column stays aligned.
     [TestCase(LogLevel.Trace)]
     [TestCase(LogLevel.Debug)]
     [TestCase(LogLevel.Information)]
@@ -99,7 +99,7 @@ public class LogFormatterTests
         Assert.That(Format(LogLevel.Debug, includeTimestamp: false, e), Is.EqualTo($"[{shortName}] line"));
     }
 
-    // A sink on a thread of its own formats later, so the line shows when it was written, not when it was formatted.
+    // A sink can format a line later, so the line shows when the event was written.
     [Test]
     public void Create_WithATimestamp_WritesTheTimeOfTheEventInLocalTime()
     {
@@ -111,7 +111,7 @@ public class LogFormatterTests
             Is.EqualTo($"[{written.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)}] [info] line"));
     }
 
-    // One event stays one line, so a file trim that counts lines erases whole events.
+    // An event stays on 1 line, so a file trim that counts lines erases whole events.
     [Test]
     public void Create_AMessageWithLineBreaks_EscapesThem()
     {
@@ -129,7 +129,7 @@ public class LogFormatterTests
         Assert.That(Format(LogLevel.Debug, includeTimestamp: false, e), Is.EqualTo("[dbug]     => count: 12"));
     }
 
-    // A sink formats on its own thread, where a throw would drop the line, so an event without strings still formats.
+    // An event without strings still formats, because an exception on the thread of a sink would lose the line.
     [TestCase(LogLevel.Trace, true)]
     [TestCase(LogLevel.Trace, false)]
     [TestCase(LogLevel.Debug, true)]
@@ -142,7 +142,7 @@ public class LogFormatterTests
     }
 
 #if NET
-    // A sink formats every line it writes, so the formatter allocates the line and nothing else.
+    // The formatter only allocates the line, because it runs for every line that a sink writes.
     [TestCase(true)]
     [TestCase(false)]
     public void Create_AtTrace_AllocatesOnlyTheLine(bool includeTimestamp)
@@ -156,12 +156,12 @@ public class LogFormatterTests
         string line = format(in e);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        // A string takes its header, two bytes for each character and a terminator, rounded up to eight bytes.
+        // Allows 32 bytes for the header, the terminator and the rounding, and 2 bytes for each character.
         Assert.That(allocated, Is.LessThanOrEqualTo(32 + (2L * line.Length)));
     }
 #endif
 
-    // The parts always come in the same order, and the message is written with every combination.
+    // The parts come in the same order in every combination. The message is always there.
     [TestCase(LogParts.None, "    => found it")]
     [TestCase(LogParts.Timestamp, "    => found it")]
     [TestCase(LogParts.Level, "[warn]     => found it")]
@@ -180,7 +180,6 @@ public class LogFormatterTests
         Assert.That(LogFormatter.Create(parts)(in e), Is.EqualTo(expected));
     }
 
-    // A bit that no member defines is ignored. Every defined bit still applies.
     [TestCase((LogParts)8, "found it")]
     [TestCase((LogParts)(-1), "[warn] found it (Attach @ PluginBase.cs:127)")]
     public void CreateWithParts_UndefinedBits_AreIgnored(LogParts parts, string expectedAfterTimestamp)
@@ -307,7 +306,6 @@ public class LogFormatterTests
         Assert.That(LogLevel.Information.ToShortName(), Is.EqualTo("info"));
     }
 
-    // A custom formatter puts the parts in its own order and adds text of its own.
     [Test]
     public void Parts_ComposedByACustomFormatter_WriteTheCustomLine()
     {
@@ -328,8 +326,7 @@ public class LogFormatterTests
         Assert.That(format(in e), Is.EqualTo(@"[dbug]   | first\nsecond (Attach @ PluginBase.cs:127) #dbug"));
     }
 
-    // Checks the mapping of the level and the timestamp flag to parts: the level always, the timestamp when asked and
-    // the location at trace.
+    // The level is always a part, the timestamp follows the flag and the location needs `LogLevel.Trace`.
     [TestCase(LogLevel.Trace, true, LogParts.Timestamp | LogParts.Level | LogParts.Location)]
     [TestCase(LogLevel.Trace, false, LogParts.Level | LogParts.Location)]
     [TestCase(LogLevel.Debug, true, LogParts.Timestamp | LogParts.Level)]

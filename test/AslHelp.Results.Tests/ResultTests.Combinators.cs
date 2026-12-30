@@ -6,14 +6,13 @@ namespace AslHelp.Results.Tests;
 
 public partial class ResultTests
 {
-    // Expect on a success returns without throwing.
     [Test]
     public void Expect_OnOk_DoesNotThrow()
     {
         Assert.That(static () => Result.Ok().Expect("unused"), Throws.Nothing);
     }
 
-    // Expect on a failure throws with the caller's message and the error's message after it.
+    // The message of the error follows the message of the caller.
     [Test]
     public void Expect_OnErr_ThrowsWithTheGivenMessage()
     {
@@ -22,7 +21,7 @@ public partial class ResultTests
             Throws.InvalidOperationException.With.Message.EqualTo("The level was not written: boom"));
     }
 
-    // Expect keeps the exception of an ExceptionError as the inner exception, like Unwrap.
+    // The exception of an `ExceptionError` becomes the inner exception, as in `Unwrap`.
     [Test]
     public void Expect_OnExceptionError_KeepsTheException()
     {
@@ -36,14 +35,12 @@ public partial class ResultTests
                 .And.InnerException.SameAs(exception));
     }
 
-    // ExpectErr returns the error of a failure.
     [Test]
     public void ExpectErr_OnErr_ReturnsTheError()
     {
         Assert.That(_failure.ExpectErr("unused").Message, Is.EqualTo("boom"));
     }
 
-    // ExpectErr on a success throws with the caller's message.
     [Test]
     public void ExpectErr_OnOk_ThrowsWithTheGivenMessage()
     {
@@ -52,7 +49,6 @@ public partial class ResultTests
             Throws.InvalidOperationException.With.Message.EqualTo("Expected a failure."));
     }
 
-    // MapErr converts the error of a failure.
     [Test]
     public void MapErr_OnErr_ConvertsTheError()
     {
@@ -61,14 +57,13 @@ public partial class ResultTests
         Assert.That(result.Error!.Message, Is.EqualTo("wrapped boom"));
     }
 
-    // MapErr keeps a success without calling the function.
+    // `MapErr` doesn't call the function on a success.
     [Test]
     public void MapErr_OnOk_KeepsTheSuccess()
     {
         Assert.That(Result.Ok().MapErr(NotCalled.Function<ResultError, ResultError>).IsOk, Is.True);
     }
 
-    // Match calls the success function on a success and the error function on a failure.
     [Test]
     public void Match_ForEitherState_CallsTheMatchingFunction()
     {
@@ -79,7 +74,6 @@ public partial class ResultTests
         }
     }
 
-    // AndThen calls the continuation after a success.
     [Test]
     public void AndThen_OnOk_ReturnsTheContinuationsResult()
     {
@@ -90,7 +84,7 @@ public partial class ResultTests
         }
     }
 
-    // AndThen keeps a failure without calling the continuation.
+    // `AndThen` doesn't call the continuation on a failure.
     [Test]
     public void AndThen_OnErr_KeepsTheError()
     {
@@ -101,7 +95,6 @@ public partial class ResultTests
         }
     }
 
-    // Or keeps a success and returns the other result after a failure.
     [Test]
     public void Or_ForEitherState_ReplacesOnlyAFailure()
     {
@@ -115,7 +108,6 @@ public partial class ResultTests
         }
     }
 
-    // OrElse calls the recovery with the error of a failure.
     [Test]
     public void OrElse_OnErr_ReturnsTheRecoverysResult()
     {
@@ -124,14 +116,13 @@ public partial class ResultTests
         Assert.That(result.Error!.Message, Is.EqualTo("wrapped boom"));
     }
 
-    // OrElse keeps a success without calling the recovery.
+    // `OrElse` doesn't call the recovery on a success.
     [Test]
     public void OrElse_OnOk_KeepsTheSuccess()
     {
         Assert.That(Result.Ok().OrElse(NotCalled.Function<ResultError, Result>).IsOk, Is.True);
     }
 
-    // Inspect calls the action after a success and returns the same result.
     [Test]
     public void Inspect_OnOk_CallsTheActionAndReturnsTheResult()
     {
@@ -145,14 +136,12 @@ public partial class ResultTests
         }
     }
 
-    // Inspect skips the action on a failure.
     [Test]
     public void Inspect_OnErr_SkipsTheAction()
     {
         Assert.That(_failure.Inspect(NotCalled.Action), Is.EqualTo(_failure));
     }
 
-    // InspectErr calls the action with the error of a failure and returns the same result.
     [Test]
     public void InspectErr_OnErr_CallsTheActionAndReturnsTheResult()
     {
@@ -165,7 +154,6 @@ public partial class ResultTests
         }
     }
 
-    // InspectErr skips the action on a success.
     [Test]
     public void InspectErr_OnOk_SkipsTheAction()
     {
@@ -174,8 +162,7 @@ public partial class ResultTests
         Assert.That(ok.InspectErr(NotCalled.Action), Is.EqualTo(ok));
     }
 
-    // Every method checks its delegate or message before it reads the state, so null throws on a success and on a
-    // failure alike.
+    // Each method checks its argument before it reads the state, so `null` throws on a success too.
     [TestCaseSource(nameof(NullArgumentCalls))]
     public void Method_WithNullArgument_ThrowsOnEitherState(Action call, string paramName)
     {

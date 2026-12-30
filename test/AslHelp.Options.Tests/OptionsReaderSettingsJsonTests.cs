@@ -22,7 +22,6 @@ public class OptionsReaderSettingsJsonTests
 
     private static readonly OptionsReaderSettings _plainSettings = new(new JsonSerializerOptions());
 
-    // A converter of the settings for a whole number reads the member, as System.Text.Json reads it with the same options.
     [Test]
     public void Read_ConverterOfTheSettingsForAWholeNumber_BindsThroughIt()
     {
@@ -37,7 +36,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // A converter of the settings for a string reads the values of a dictionary, while its keys keep the reader of keys.
+    // A converter for strings reads the values of a dictionary, but not its keys.
     [Test]
     public void Read_ConverterOfTheSettingsForAString_ReadsTheValuesOfAStringKeyedDictionary()
     {
@@ -49,7 +48,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(labels.Names, Is.EqualTo(expected.Names).And.EqualTo(new Dictionary<string, string> { [" a "] = "b" }));
     }
 
-    // A converter of the settings for the type of the read reads the whole document.
     [Test]
     public void Read_ConverterOfTheSettingsForTheRootType_BindsTheWholeDocument()
     {
@@ -60,7 +58,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That((size.Width, size.Height), Is.EqualTo((3, 4)));
     }
 
-    // A converter of the settings for a struct also reads a nullable member of that struct, null included.
+    // A converter for a struct doesn't need to handle `null` for a nullable member.
     [Test]
     public void Read_ConverterOfTheSettingsForAStruct_ReadsANullableMember()
     {
@@ -76,7 +74,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // An object source writes a typed member through the converter of the settings. A later source replaces it.
+    // A converted value is a single value, so a later source replaces it.
     [Test]
     public void Read_ObjectSourceWithAConvertedMember_WritesItThroughTheConverter()
     {
@@ -96,7 +94,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // The string enum converter of the settings reads the C# spelling of a member, which settings without member names don't read.
+    // `JsonStringEnumConverter` reads C# names, which the reader only reads with `AllowChoiceMemberNames`.
     [Test]
     public void Read_StringEnumConverterOfTheSettings_ReadsMemberNames()
     {
@@ -113,7 +111,6 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // Plain options keep the C# spelling of each key in the read and in the schema.
     [Test]
     public void Read_PlainOptions_UsesTheCSharpNames()
     {
@@ -127,7 +124,6 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // Plain options drop an unknown key at every depth and bind the rest, as System.Text.Json does.
     [Test]
     public void Read_SkipUnmappedUnknownKey_IsDroppedAtEveryDepth()
     {
@@ -141,7 +137,7 @@ public class OptionsReaderSettingsJsonTests
             Is.EqualTo((expected.Count, expected.Inner.Count, expected.Items.Single().Count, expected.ByName["a"].Count)).And.EqualTo((2, 3, 4, 5)));
     }
 
-    // A type marked to refuse unknown keys refuses them under plain options too, as System.Text.Json does.
+    // The handling on a type takes precedence over the handling in the settings.
     [Test]
     public void Read_SkipUnmappedTypeMarkedDisallow_ReturnsUnknownKey()
     {
@@ -156,7 +152,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // A colon key into a leaf stays an error when unknown keys are dropped, while an unknown colon key is dropped.
+    // A colon key into a value isn't an unknown key, so it isn't dropped.
     [Test]
     public void Read_SkipUnmappedColonKeyIntoALeaf_StaysInvalidColonKey()
     {
@@ -170,7 +166,6 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // $schema keeps its check for a string when unknown keys are dropped.
     [Test]
     public void Read_SkipUnmappedSchemaKeyNotAString_ReturnsTypeMismatch()
     {
@@ -179,7 +174,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.TypeMismatch, "$schema")));
     }
 
-    // An unknown key is refused or dropped under each handling of the options and of the type, as System.Text.Json does.
     [TestCase(JsonUnmappedMemberHandling.Skip, """{"Count":1,"zz":1}""")]
     [TestCase(JsonUnmappedMemberHandling.Disallow, """{"Count":1,"zz":1}""")]
     [TestCase(JsonUnmappedMemberHandling.Skip, """{"Closed":{"zz":1}}""")]
@@ -194,7 +188,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(readerAccepts, Is.EqualTo(serializerAccepts));
     }
 
-    // A key matches its member in any letter case under the any-case options. Under the preset it only matches exactly.
+    // The default settings only match a key exactly.
     [Test]
     public void Read_CaseInsensitiveKeyInAnotherCase_BindsTheMember()
     {
@@ -208,7 +202,6 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // The keys of a dictionary stay exact when member keys match in any letter case, as System.Text.Json reads them.
     [Test]
     public void Read_CaseInsensitiveDictionaryKeys_StayExact()
     {
@@ -220,7 +213,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(labels.Names, Is.EqualTo(expected.Names).And.Count.EqualTo(2));
     }
 
-    // A key outside ASCII matches in another letter case exactly when System.Text.Json matches it, on every framework.
     [TestCase("ÉCOLE")]
     [TestCase("éCOLE")]
     [TestCase("ſIZE")]
@@ -236,7 +228,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(readerAccepts, Is.EqualTo(Deserializes<Accented>(document, strict)));
     }
 
-    // Layers merge a member whose key each layer writes in another letter case. The later layer wins.
     [Test]
     public void Read_CaseInsensitiveLayers_MergeAcrossCases()
     {
@@ -248,7 +239,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(counter.Count, Is.EqualTo(2));
     }
 
-    // A key in another letter case sets the decider of [RequiredWhen], whose message prints the key of the member.
+    // The message shows the key of the member, not the key in the document.
     [Test]
     public void Read_CaseInsensitiveRequiredWhenDecider_FiresForAnyCaseOfTheKey()
     {
@@ -258,7 +249,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That((error.Path, error.Message), Is.EqualTo(("output.path", "'output.path' is required when 'output.kind' is \"file\".")));
     }
 
-    // A read-only instance such as the default options of System.Text.Json is copied, not refused.
+    // The default options of System.Text.Json are read-only, so the settings have to copy them.
     [Test]
     public void Constructor_ReadOnlyOptions_CopiesThem()
     {
@@ -271,7 +262,6 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // A missing constructor parameter takes its default when the options don't require it, as System.Text.Json reads it.
     [Test]
     public void Read_RespectRequiredConstructorParametersOff_BindsTheDefaultOfAMissingParameter()
     {
@@ -289,7 +279,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // A missing constructor parameter stays an error under the preset, which requires it.
+    // The default settings require every constructor parameter.
     [Test]
     public void Read_RespectRequiredConstructorParametersOn_ReturnsMissingRequired()
     {
@@ -298,7 +288,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.MissingRequired, "right")));
     }
 
-    // A public field is a member when the options include fields and an unknown key otherwise.
     [Test]
     public void Read_IncludeFields_BindsAPublicField()
     {
@@ -314,7 +303,6 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // A public field of an object source is written when the options include fields.
     [Test]
     public void Read_ObjectSourceWithIncludeFields_WritesThePublicField()
     {
@@ -325,7 +313,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(fielded.Count, Is.EqualTo(7));
     }
 
-    // A modifier of the caller's resolver renames a key for the read and the schema alike.
+    // A modifier in the resolver applies to the read and the schema.
     [Test]
     public void Read_ResolverModifierOfTheSettings_RenamesTheKey()
     {
@@ -342,7 +330,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // A length rule on a string that a converter of the settings reads is refused with the converter as the reason.
+    // The message names the converter as the reason, because the rule fits a string otherwise.
     [Test]
     public void Get_StringLengthOnAConvertedString_ThrowsWithTheConverterAsTheReason()
     {
@@ -352,7 +340,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(() => RootContract.Get(typeof(Trimmed), settings), Throws.InvalidOperationException.With.Message.EqualTo(expected));
     }
 
-    // The document replaces the list a settable member starts with, even when the options prefer to populate it.
+    // The reader ignores `PreferredObjectCreationHandling` for a member with a setter.
     [Test]
     public void Read_PreferredPopulate_ReplacesTheList()
     {
@@ -364,7 +352,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(targets.Names, Is.EqualTo(["b"]));
     }
 
-    // System.Text.Json refuses 2 keys that only differ in letter case when keys match in any letter case.
+    // System.Text.Json throws for 2 keys that only differ in letter case if keys match in any letter case.
     [Test]
     public void Get_CaseInsensitiveKeysThatDifferOnlyInCase_ThrowsTheSerializersRefusal()
     {
@@ -380,7 +368,6 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // The reader stops at the MaxDepth of the settings, like System.Text.Json does.
     [TestCase(1)]
     [TestCase(3)]
     [TestCase(0)]
@@ -403,7 +390,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // A MaxDepth above the 256 levels the readers always allow still parses 1 level past it, so the error has its position.
+    // The reader parses 1 level past a large `MaxDepth`, so the error has a position.
     [Test]
     public void Read_MaxDepthAboveTheReaderMinimum_ReportsTooDeepWithItsPosition()
     {
@@ -414,7 +401,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That((error.Kind, error.Line, error.Column), Is.EqualTo((OptionsErrorKind.TooDeep, (int?)1, (int?)309)));
     }
 
-    // A refused comment in front of text that nests too deep is the syntax error of the comment.
+    // The comment comes first, so its error does too.
     [Test]
     public void Read_CommentBeforeDeepNestingUnderDisallow_ReturnsSyntax()
     {
@@ -424,7 +411,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That((error.Kind, error.Line, error.Column), Is.EqualTo((OptionsErrorKind.Syntax, (int?)1, (int?)1)));
     }
 
-    // Comments and trailing commas read or fail like System.Text.Json reads them with the same options.
     [TestCase(JsonCommentHandling.Skip, true, "{\"Count\":1, // c\n}", true)]
     [TestCase(JsonCommentHandling.Skip, false, "{\"Count\":1 // c\n}", true)]
     [TestCase(JsonCommentHandling.Skip, false, "{\"Count\":1,}", false)]
@@ -449,7 +435,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // JsonSerializerOptions throws for JsonCommentHandling.Allow on every framework, so the settings only get Skip or Disallow.
+    // `JsonSerializerOptions` throws for `JsonCommentHandling.Allow`, so the settings don't need to handle it.
     [Test]
     public void JsonSerializerOptions_ReadCommentHandlingAllow_Throws()
     {
@@ -458,7 +444,6 @@ public class OptionsReaderSettingsJsonTests
             Throws.TypeOf<ArgumentOutOfRangeException>());
     }
 
-    // A null JsonSerializerOptions throws an ArgumentNullException for `json`.
     [Test]
     public void Constructor_Null_ThrowsArgumentNull()
     {
@@ -467,7 +452,6 @@ public class OptionsReaderSettingsJsonTests
             Throws.ArgumentNullException.With.Property(nameof(ArgumentException.ParamName)).EqualTo("json"));
     }
 
-    // Every overload that takes settings throws an ArgumentNullException for `settings`.
     [Test]
     public void ReadAndExport_NullSettings_ThrowArgumentNull()
     {
@@ -492,7 +476,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(paramNames, Is.All.EqualTo("settings"));
     }
 
-    // An infinite timeout of the settings reaches a pattern whose attribute sets 0.
+    // The attribute sets a timeout of 0, so the timeout of the settings applies.
     [Test]
     public void Get_RegexMatchTimeoutInfinite_UsesNoLimit()
     {
@@ -504,7 +488,7 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(found ? member.ItemRules.OfType<PatternRule>().Single().Regex.MatchTimeout : default, Is.EqualTo(Regex.InfiniteMatchTimeout));
     }
 
-    // A negative timeout throws on every read and export, because a failed build isn't cached.
+    // An invalid timeout throws every time, because a failed build isn't cached.
     [Test]
     public void ReadAndExport_RegexMatchTimeoutNegative_ThrowEveryTime()
     {
@@ -518,7 +502,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // The timeout of the settings doesn't reach a type without a pattern, so a read with a negative timeout succeeds.
+    // The timeout only applies to a type with a pattern.
     [Test]
     public void Read_RegexMatchTimeoutNegativeWithoutAPattern_Reads()
     {
@@ -527,7 +511,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(OptionsReader.Read<Counter>("""{"count":1}""", "a.jsonc", settings).Unwrap().Count, Is.EqualTo(1));
     }
 
-    // Threads that build the contracts of new settings at once all read the same value.
     [Test]
     public void Read_ManyThreadsOnNewSettings_AllRead()
     {
@@ -539,7 +522,6 @@ public class OptionsReaderSettingsJsonTests
         Assert.That(extents, Is.All.EqualTo(new Size(3, 4)));
     }
 
-    // The read of several types under settings keeps its contract apart from the same read under the preset.
     [Test]
     public void Read_SeveralTypesUnderTwoSettings_EachUsesItsOwnContract()
     {
@@ -580,7 +562,7 @@ public class OptionsReaderSettingsJsonTests
         }
     }
 
-    // Returns a document that nests that many levels, counting the root object.
+    // Counts the root object as a level.
     private static string Nested(int levels)
     {
         return "{\"value\":" + new string('[', levels - 1) + "1" + new string(']', levels - 1) + "}";

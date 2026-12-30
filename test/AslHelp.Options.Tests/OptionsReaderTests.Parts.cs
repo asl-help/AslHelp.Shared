@@ -15,7 +15,7 @@ public partial class OptionsReaderTests
 {
     private static readonly Type[] _partTypes = [typeof(PluginPart), typeof(EnginePart)];
 
-    // Each type takes the root keys it declares, and the values come back in the order of the types.
+    // The values have the order of the types.
     [Test]
     public void Parts_EachTypeGetsItsKeys()
     {
@@ -29,8 +29,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A second load of an assembly has types of its own with the same names, and each load binds its own types,
-    // as in a plugin host that loads a plugin from bytes again.
+    // A plugin host can load an assembly twice, which creates 2 types with the same name.
     [Test]
     public void Parts_SameTypeNamesFromTwoLoads_BindTheirOwnTypes()
     {
@@ -45,7 +44,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A root key no type declares lists the keys of every type.
     [Test]
     public void Parts_UnknownKey_ListsAllKeys()
     {
@@ -54,7 +52,6 @@ public partial class OptionsReaderTests
             Is.EqualTo("'zz' isn't an option. Options: level, files, engine, depth."));
     }
 
-    // The errors of every type come in document order.
     [Test]
     public void Parts_ErrorsOfAllTypes_InDocumentOrder()
     {
@@ -70,21 +67,18 @@ public partial class OptionsReaderTests
             ]));
     }
 
-    // When 1 type fails, the read has no values.
     [Test]
     public void Parts_OneFails_NoValues()
     {
         Assert.That(ReadParts("""{"level":"debug"}""").IsOk, Is.False);
     }
 
-    // The root takes $schema.
     [Test]
     public void Parts_SchemaKeyAccepted()
     {
         Assert.That(ReadParts("""{"$schema":"x","engine":"unity"}""").IsOk, Is.True);
     }
 
-    // A colon key reaches into a section of either type.
     [Test]
     public void Parts_ColonKeyIntoEitherType()
     {
@@ -93,7 +87,6 @@ public partial class OptionsReaderTests
         Assert.That(((PluginPart)values[0]).Files["main"], Is.EqualTo("a.log"));
     }
 
-    // A document that sets only the required keys binds the defaults of the rest.
     [Test]
     public void Parts_EmptyDocument_BindsDefaults()
     {
@@ -102,7 +95,6 @@ public partial class OptionsReaderTests
         Assert.That((((PluginPart)values[0]).Level, ((EnginePart)values[1]).Depth), Is.EqualTo((Mode.Information, 1)));
     }
 
-    // An object source of 1 of the types adds its set members.
     [Test]
     public void Parts_ObjectSourceOfOneType()
     {
@@ -114,7 +106,6 @@ public partial class OptionsReaderTests
         Assert.That(((EnginePart)values[1]).Engine, Is.EqualTo("y"));
     }
 
-    // The schema of several types has the union of their properties, and agrees with the reader.
     [Test]
     public void Export_Parts_UnionOfProperties()
     {
@@ -138,7 +129,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // Types that can't share the root object are refused at the first read and export.
+    // These types can't share the root object.
     [TestCase(typeof(PluginPart), typeof(SharesLevel), "SharesLevel.Level: the key 'level' is also a key of PluginPart.")]
     [TestCase(typeof(PluginPart), typeof(Open), "Open: a type of a read of several types can't have a [JsonExtensionData] member.")]
     [TestCase(typeof(PluginPart), typeof(List<int>), "List<int>: a type of a read of several types has to be an object.")]
@@ -154,7 +145,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A type that drops unknown keys can share the root with a type that refuses them.
+    // An unknown root key fails if at least 1 of the types doesn't allow it.
     [Test]
     public void Parts_TypeMarkedSkip_IsAccepted()
     {
@@ -169,7 +160,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // The reader and the schema both drop an unknown root key when every type drops unknown keys.
     [Test]
     public void Parts_EveryPartDrops_DropsAnUnknownRootKey()
     {
@@ -185,7 +175,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // The reader and the schema both refuse an unknown root key when 1 type refuses unknown keys.
     [Test]
     public void Parts_OnePartDisallows_ReturnsUnknownKey()
     {
@@ -202,7 +191,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // 2 types can't declare root keys that only differ in letter case when keys match in any letter case.
+    // 2 types can't share a key. The settings make these keys equal.
     [Test]
     public void Parts_CaseInsensitiveKeysThatDifferOnlyInCase_Throw()
     {
@@ -217,7 +206,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // The list of types is checked.
     [Test]
     public void Parts_EmptyOrNullTypes_Throw()
     {

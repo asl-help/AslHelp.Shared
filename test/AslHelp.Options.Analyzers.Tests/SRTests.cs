@@ -8,7 +8,7 @@ namespace AslHelp.Options.Analyzers.Tests;
 [TestFixture]
 public class SRTests
 {
-    // Pins the full name because ILRepack renames a second SR with the same name and its lookup then fails.
+    // Pins the full name, because ILRepack renames a second `SR` with the same name and its lookup then fails.
     [Test]
     public void ResourceName_IsUniqueToThisAssembly()
     {

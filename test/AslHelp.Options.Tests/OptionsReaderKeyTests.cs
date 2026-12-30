@@ -21,9 +21,7 @@ public class OptionsReaderKeyTests
         Converters = { new BracedGuidConverter() },
     });
 
-    // Lists key texts for each key type. The reader reads each text as System.Text.Json reads it into a
-    // Dictionary<TKey, int> and fails where System.Text.Json fails. The runtime reads the texts of float, double and
-    // decimal keys, so a text such as "1e400" can read on 1 framework and fail on another, in both.
+    // The runtime reads `float`, `double` and `decimal` keys, so a text such as `1e400` can read on 1 framework and fail on another.
     private static readonly (Type KeyType, string[] Texts)[] _keyTexts =
     [
         (typeof(int), ["1", "+1", "01", "-1", "-0", "+0", "007", " 1", "1 ", "1e1", "1.0", ""]),
@@ -69,29 +67,22 @@ public class OptionsReaderKeyTests
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
     });
 
-    /// <summary>
-    ///     Gets each key text with its key type.
-    /// </summary>
     public static IEnumerable<TestCaseData> KeyTexts
         => _keyTexts.SelectMany(static row => row.Texts.Select(text
             => new TestCaseData(row.KeyType, text).SetArgDisplayNames(row.KeyType.Name, JsonSerializer.Serialize(text))));
 
-    // A key reads as the key that System.Text.Json reads from the same text, and fails where System.Text.Json fails, on
-    // every framework.
     [TestCaseSource(nameof(KeyTexts))]
     public void Read_KeyText_MatchesSystemTextJson(Type keyType, string text)
     {
         Assert.That(ReadKey(keyType, text), Is.EqualTo(DeserializeKey(keyType, text)));
     }
 
-    // An integer key also takes a "0x" hex string, which System.Text.Json fails to read.
     [Test]
     public void Read_HexIntegerKey_ReadsWhereSystemTextJsonFails()
     {
         Assert.That((ReadKey(typeof(int), "0x10"), DeserializeKey(typeof(int), "0x10")), Is.EqualTo(((object?)16, (object?)null)));
     }
 
-    // A key that System.Text.Json fails to read is an error with the dictionary, the key and the key type in its message.
     [Test]
     public void Read_DoubleKeyThatDoesNotRead_ReturnsInvalidValue()
     {
@@ -103,7 +94,7 @@ public class OptionsReaderKeyTests
             "'value' has the key \"x\", which isn't a valid double.")));
     }
 
-    // A key outside the pattern of its type fails before System.Text.Json reads it. The schema doesn't take it either.
+    // The reader only takes the form that the schema can express, so it fails for a time span that System.Text.Json reads.
     [Test]
     public void Read_TimeSpanKeyOutsideThePattern_ReturnsInvalidValue()
     {
@@ -117,7 +108,6 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // An array key type throws on every framework, as the analyzer reports it.
     [Test]
     public void Read_ArrayKeys_Throws()
     {
@@ -127,7 +117,6 @@ public class OptionsReaderKeyTests
                 .EqualTo("KeyHolder<int[]>.Value: System.Text.Json doesn't read dictionary keys of type int[]."));
     }
 
-    // A nullable key type throws on every framework.
     [Test]
     public void Read_NullableKeys_Throws()
     {
@@ -137,7 +126,6 @@ public class OptionsReaderKeyTests
                 .EqualTo("NullableKeyHolder.Value: System.Text.Json doesn't read dictionary keys of type int?."));
     }
 
-    // 2 texts of 1 key are 1 entry of the dictionary. The last value wins.
     [Test]
     public void Read_DoubleKeyIn2Spellings_TakesTheLast()
     {
@@ -146,7 +134,6 @@ public class OptionsReaderKeyTests
         Assert.That(map, Is.EqualTo(new Dictionary<double, int> { [1] = 3 }));
     }
 
-    // 2 texts of 1 key in 1 document are a repeated key when AllowDuplicateProperties is off.
     [Test]
     public void Read_DoubleKeyIn2SpellingsWithRepeatedKeysRefused_ReturnsDuplicateKey()
     {
@@ -155,7 +142,6 @@ public class OptionsReaderKeyTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.DuplicateKey, "value[\"1.0\"]")));
     }
 
-    // A later source replaces the entry of an earlier one when both keys read as the same key.
     [Test]
     public void Read_DoubleKeyIn2SpellingsAcrossSources_MergesTheEntries()
     {
@@ -166,7 +152,7 @@ public class OptionsReaderKeyTests
         Assert.That(map, Is.EqualTo(new Dictionary<double, int> { [1] = 3, [2] = 2 }));
     }
 
-    // An object source writes each key as System.Text.Json writes it, so it reads back as the same key.
+    // An object source writes a key in the form that System.Text.Json writes.
     [Test]
     public void Read_ObjectSourceWithKeysOfOtherTypes_ReadsThemBack()
     {
@@ -180,7 +166,7 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // The rest of a colon key is 1 key of the dictionary, read as its type.
+    // The rest of a colon key is a single key of the dictionary.
     [Test]
     public void Read_ColonKeyIntoAGuidDictionary_ReadsTheKey()
     {
@@ -194,7 +180,6 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // A flags enum key takes a list of members in 1 string, such as "console, pipe". The schema takes it too.
     [Test]
     public void Read_FlagsKeyWithNamesJoinedByCommas_ReadsTheCombination()
     {
@@ -207,7 +192,6 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // An enum key takes a number unless AllowChoiceNumbers is off.
     [Test]
     public void Read_EnumKeyNumber_FollowsAllowChoiceNumbers()
     {
@@ -222,7 +206,6 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // The schema takes an integer key with a sign or leading zeros, as the reader does.
     [TestCase("+1")]
     [TestCase("007")]
     [TestCase("-0")]
@@ -231,8 +214,7 @@ public class OptionsReaderKeyTests
         Assert.That(Accepts(OptionsSchemaExporter.Export<KeyHolder<int>>("x"), $$$"""{"value":{"{{{key}}}":1}}"""), Is.True);
     }
 
-    // The keys of a type with a pattern follow the pattern. A key of a type without one, such as a double, can be any text,
-    // because its text goes to the runtime.
+    // A `double` key doesn't have a pattern, because the runtime reads its text.
     [Test]
     public void Export_KeysOfOtherTypes_StateThePatternOfTheType()
     {
@@ -247,8 +229,7 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // A converter of the settings reads a key in its own form, so the reader takes what the converter takes. The schema
-    // doesn't state the pattern of the type for it.
+    // A converter reads a key in its own form, so the pattern of the type doesn't apply.
     [TestCase("{0f8fad5b-d9cb-469f-a165-70867728950e}")]
     [TestCase("0f8fad5bd9cb469fa16570867728950e")]
     [TestCase(GuidText)]
@@ -261,8 +242,7 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // An enum key under a JsonStringEnumConverter of the settings reads as the converter reads it, with the policy of the
-    // converter.
+    // The converter of the settings reads the key with its own naming policy.
     [TestCase("debug_game")]
     [TestCase("DebugGame")]
     [TestCase("debug-game")]
@@ -275,8 +255,7 @@ public class OptionsReaderKeyTests
         Assert.That(ReadKey(typeof(Mode), text, _snakeEnums), Is.EqualTo(DeserializeKey(typeof(Mode), text, _snakeEnums.Json)));
     }
 
-    // An object source writes a key of a converted enum without the DictionaryKeyPolicy, because the reader reads keys
-    // without it. The entry then reads back.
+    // An object source ignores the `DictionaryKeyPolicy`, because the reader doesn't apply it to a key either.
     [Test]
     public void Read_ObjectSourceWithConvertedEnumKeysAndAKeyPolicy_ReadsThemBack()
     {
@@ -286,7 +265,7 @@ public class OptionsReaderKeyTests
         Assert.That(OptionsReader.Read<KeyHolder<Mode>>(settings, OptionsSource.Object(modes, "code")).Unwrap().Value, Is.EqualTo(modes.Value));
     }
 
-    // A key of an object source that System.Text.Json can't write, such as an infinite double, is an error of the source.
+    // An infinite key doesn't have a JSON form, so it's an error of the source.
     [Test]
     public void Read_ObjectSourceWithAnInfiniteDoubleKey_ReturnsInvalidValue()
     {
@@ -297,7 +276,6 @@ public class OptionsReaderKeyTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.InvalidValue, "value")));
     }
 
-    // 2 colon keys of a text source that read as 1 double key are 1 entry. The last value wins.
     [Test]
     public void Read_TextSourceWithADoubleKeyIn2Spellings_TakesTheLast()
     {
@@ -308,8 +286,7 @@ public class OptionsReaderKeyTests
         Assert.That(map, Is.EqualTo(new Dictionary<double, int> { [1] = 2 }));
     }
 
-    // An object source writes a flags key that isn't 1 member as the members of its flags. That text reads back when
-    // AllowChoiceMemberNames is off.
+    // An object source writes combined flags as the names of the members, which read back without `AllowChoiceMemberNames`.
     [Test]
     public void Read_ObjectSourceWithAFlagsKeyWithoutAName_ReadsItBack()
     {
@@ -319,7 +296,7 @@ public class OptionsReaderKeyTests
         Assert.That(OptionsReader.Read<KeyHolder<Access>>(settings, OptionsSource.Object(access, "code")).Unwrap().Value, Is.EqualTo(access.Value));
     }
 
-    // 2 offsets of 1 instant are 1 key. The entry keeps the first key and takes the last value, as System.Text.Json does.
+    // 2 offsets of the same time are equal keys. The entry keeps the first key and the last value, as in System.Text.Json.
     [Test]
     public void Read_DateTimeOffsetKeysOfOneInstant_MatchSystemTextJson()
     {
@@ -331,7 +308,7 @@ public class OptionsReaderKeyTests
         Assert.That((read.Key.Offset, read.Value), Is.EqualTo((expected.Key.Offset, expected.Value)));
     }
 
-    // A key type with a converter that doesn't read keys throws, as System.Text.Json fails to read a key of it.
+    // A converter without `ReadAsPropertyName` can't read a key.
     [Test]
     public void Read_KeyTypeWithAConverterWithoutKeys_Throws()
     {
@@ -341,8 +318,7 @@ public class OptionsReaderKeyTests
                 .EqualTo("KeyHolder<Point>.Value: System.Text.Json doesn't read dictionary keys of type Point."));
     }
 
-    // A key converter that throws a FormatException for the empty key doesn't stop the read, because System.Text.Json
-    // only calls it for a key of the document.
+    // System.Text.Json only calls the converter for a key of the document, so a converter that throws for an empty key still works.
     [Test]
     public void Read_KeyConverterThatThrowsForTheEmptyKey_ReadsTheKeys()
     {
@@ -356,7 +332,7 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // The number of an enum key past the range of the enum fails. The schema takes it, as the remarks of the exporter list.
+    // The schema takes any text for an enum key, so it also takes a number outside the range of the enum.
     [Test]
     public void Read_EnumKeyNumberPastTheRange_IsAnExceptionOfTheSchema()
     {
@@ -370,7 +346,6 @@ public class OptionsReaderKeyTests
         }
     }
 
-    // The reader and the schema take the same integer keys.
     [TestCase(typeof(int), "+1")]
     [TestCase(typeof(int), "-0")]
     [TestCase(typeof(int), "+")]
@@ -396,7 +371,6 @@ public class OptionsReaderKeyTests
         Assert.That(Accepts(schema, json), Is.EqualTo(TypedReader.Read(holderType, json).Errors is null));
     }
 
-    // The schema takes every enum key that the reader takes, in a dictionary and as the rest of a colon key.
     [TestCase(" trace ")]
     [TestCase("trace,")]
     [TestCase("trace,debug")]
@@ -478,13 +452,12 @@ file sealed class KeyHolder<TKey>
 
 file sealed class NullableKeyHolder
 {
-    // Declares the key type on purpose, because the test checks that the reader throws for it.
+    // Needs a nullable key type, because the test checks that the reader throws for it.
 #pragma warning disable CS8714
     public Dictionary<int?, int> Value { get; set; } = [];
 #pragma warning restore CS8714
 }
 
-// Reads and writes a Guid in braces, also as a key.
 file sealed class BracedGuidConverter : JsonConverter<Guid>
 {
     public override Guid Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -517,7 +490,7 @@ file sealed class BracedGuidConverter : JsonConverter<Guid>
 file readonly record struct Id(
     Guid Value);
 
-// Reads and writes an id as its Guid, also as a key. Guid.Parse throws a FormatException for text that isn't a Guid.
+// `Guid.Parse` throws a `FormatException` instead of a `JsonException` for text that isn't a `Guid`.
 file sealed class IdConverter : JsonConverter<Id>
 {
     public override Id Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -558,7 +531,7 @@ file readonly record struct Point(
     int X,
     int Y);
 
-// Reads and writes a point as an array of 2 numbers, without a form for keys.
+// Doesn't override `ReadAsPropertyName`, so System.Text.Json can't read a key of this type.
 file sealed class PointConverter : JsonConverter<Point>
 {
     public override Point Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

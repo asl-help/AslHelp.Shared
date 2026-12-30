@@ -14,7 +14,6 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public partial class OptionsReaderTests
 {
-    // Every test document reads into its value or returns exactly its errors, under each profile it's written for.
     [TestCaseSource(typeof(OptionsCases), nameof(OptionsCases.Declared))]
     public void Read_Case_MatchesTheExpectation(OptionsCase @case)
     {
@@ -44,14 +43,12 @@ public partial class OptionsReaderTests
         }
     }
 
-    // Every run returns the kinds, paths, positions and messages of 1 checked-in file per profile.
     [TestCaseSource(typeof(OptionsProfiles), nameof(OptionsProfiles.All))]
     public void Read_CorpusUnderEachProfile_MatchesItsExpectedFile(OptionsProfile profile)
     {
         AssertCorpusMatchesTheExpectedFile(profile);
     }
 
-    // A read under another culture returns the same values and texts, also for keys in any letter case.
     [TestCaseSource(typeof(OptionsProfiles), nameof(OptionsProfiles.All))]
     [SetCulture("tr-TR")]
     [SetUICulture("de-DE")]
@@ -60,7 +57,7 @@ public partial class OptionsReaderTests
         AssertCorpusMatchesTheExpectedFile(profile);
     }
 
-    // The Turkish capital I folds to the ASCII i under the Turkish culture too, because only ASCII letters fold.
+    // The comparison ignores the culture, so `I` still matches `i` under the Turkish culture.
     [TestCase("INFO")]
     [TestCase("Info")]
     [TestCase("INFORMATION")]
@@ -70,7 +67,7 @@ public partial class OptionsReaderTests
         Assert.That(Read<Choices>($$"""{"level":"{{text}}"}""").Unwrap().Level, Is.EqualTo(Mode.Information));
     }
 
-    // The dotted capital I is no ASCII letter, so it never matches the i of a name.
+    // Only ASCII letters match in any letter case, so `İ` doesn't match `i`.
     [Test]
     [SetCulture("tr-TR")]
     public void Choice_DottedCapitalI_IsNoMatch()
@@ -78,7 +75,6 @@ public partial class OptionsReaderTests
         Assert.That(((OptionsErrors)Read<Choices>("""{"level":"İNFO"}""").UnwrapErr()).Errors[0].Kind, Is.EqualTo(OptionsErrorKind.UnknownChoice));
     }
 
-    // A read never throws for the content of a document, so every failing case comes back as a value.
     [Test]
     public void Read_AnyBadDocument_NeverThrows()
     {
@@ -88,7 +84,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // No message leaks a .NET type name or the STJ position text.
+    // A message doesn't contain .NET type names or the position text of System.Text.Json.
     [Test]
     public void Read_NoMessage_NamesADotNetType()
     {
@@ -103,7 +99,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // All problems come back at once, in document order, and the object rules come after the keys of the object.
+    // The rules of an object come after its keys.
     [Test]
     public void Read_SeveralProblems_ReturnsAllInDocumentOrder()
     {
@@ -133,7 +129,6 @@ public partial class OptionsReaderTests
         ]));
     }
 
-    // The messages follow one form per kind.
     [TestCase("""{"sise":1,"size":1}""", "'sise' isn't an option. Options: level, size, output, versions, named, any.")]
     [TestCase("""{"size":1,"output":{"knd":1}}""", "'output.knd' isn't an option. Options of 'output': kind, path.")]
     [TestCase("{}", "'size' is required.")]
@@ -154,7 +149,6 @@ public partial class OptionsReaderTests
         Assert.That(((OptionsErrors)Read<Widget>(json, "").UnwrapErr()).Errors[0].Message, Is.EqualTo(message));
     }
 
-    // A message shows a long value whole.
     [Test]
     public void Message_LongValue_IsWhole()
     {
@@ -164,7 +158,7 @@ public partial class OptionsReaderTests
         Assert.That(message, Does.EndWith($"not \"{text}\"."));
     }
 
-    // A pattern takes the characters a JSON Schema validator takes, which for \s and . are not those of .NET.
+    // A pattern matches the same characters as in JavaScript, where `\s` and `.` differ from .NET.
     [Test]
     public void Pattern_TakesTheCharactersOfJavaScript()
     {
@@ -177,7 +171,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A message shows a long key that isn't an option whole, as its path does.
     [Test]
     public void Message_LongUnknownKey_IsWhole()
     {
@@ -191,7 +184,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A message shows a long dictionary key that doesn't convert whole.
     [Test]
     public void Message_LongInvalidKey_IsWhole()
     {
@@ -207,7 +199,6 @@ public partial class OptionsReaderTests
             ]));
     }
 
-    // A message shows a long text value of a whole number whole.
     [Test]
     public void Message_LongTextValue_IsWhole()
     {
@@ -219,21 +210,18 @@ public partial class OptionsReaderTests
             Is.EqualTo($"'size' has the text \"{text}\", which isn't a whole number or a \"0x\" hex string."));
     }
 
-    // The message of a rule's author replaces the message of the options layer.
     [Test]
     public void Message_ConverterOwnText_IsKept()
     {
         Assert.That(((OptionsErrors)Read<Leaves>("""{"converted":"bad"}""", "").UnwrapErr()).Errors[0].Message, Is.EqualTo("my own message"));
     }
 
-    // A validation attribute gets the quoted path as its display name.
     [Test]
     public void Custom_MessageUsesThePath()
     {
         Assert.That(((OptionsErrors)Read<Ruled>("""{"title":"t","even":3}""", "").UnwrapErr()).Errors[0].Message, Is.EqualTo("'even' must be even."));
     }
 
-    // A line starts with the origin, the line and the column.
     [Test]
     public void Message_WithPosition_IsOriginLineColumn()
     {
@@ -242,7 +230,6 @@ public partial class OptionsReaderTests
         Assert.That(error.Message, Is.EqualTo("settings.jsonc(3,3): 'sise' isn't an option. Options: level, size, output, versions, named, any."));
     }
 
-    // An element has no text, so its errors have no position.
     [Test]
     public void Message_FromAJsonElement_HasNoPosition()
     {
@@ -256,14 +243,12 @@ public partial class OptionsReaderTests
         }
     }
 
-    // An empty origin leaves the bare message.
     [Test]
     public void Message_EmptyOrigin_IsTheBareMessage()
     {
         Assert.That(Read<Widget>("{}", "").UnwrapErr().Message, Is.EqualTo("'size' is required."));
     }
 
-    // The lines are joined with a line feed on every OS.
     [Test]
     public void Message_LineSeparator_IsLineFeed()
     {
@@ -272,7 +257,6 @@ public partial class OptionsReaderTests
         Assert.That(message, Does.Contain("\n").And.Not.Contain("\r"));
     }
 
-    // The origin comes back as given, never parsed as a path.
     [TestCase("D:\\cfg\\a.jsonc")]
     [TestCase("/etc/a.jsonc")]
     [TestCase("//nas/share/a.jsonc")]
@@ -282,7 +266,6 @@ public partial class OptionsReaderTests
         Assert.That(Read<Widget>("{}", origin).UnwrapErr().Message, Does.StartWith(origin + "(1,1): "));
     }
 
-    // A value that looks like a path binds as written, and so does such a dictionary key.
     [Test]
     public void Value_ThatLooksLikeAPath_IsUntouched()
     {
@@ -297,7 +280,7 @@ public partial class OptionsReaderTests
             }));
     }
 
-    // A key error points at the key, a value error at the value, a missing member at the object and a colon key at itself.
+    // A key error points at the key, a value error at the value and a missing option at the object.
     [TestCase("{\n  \"sise\": 1, \"size\": 1\n}", 2, 3)]
     [TestCase("{\n  \"size\": \"x\"\n}", 2, 11)]
     [TestCase("{\n  \"level\": \"info\" }", 1, 1)]
@@ -309,7 +292,7 @@ public partial class OptionsReaderTests
         Assert.That((error.Line, error.Column), Is.EqualTo((line, column)));
     }
 
-    // Comments and CR LF line ends don't shift the numbers, and a column counts UTF-16 units.
+    // Comments and CRLF line endings don't shift a position. A column counts UTF-16 units.
     [Test]
     public void Position_AfterCommentsCrLfAndWideCharacters_IsExact()
     {
@@ -326,7 +309,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // Bad JSON is 1 Syntax error with its position and without STJ's position text.
+    // A syntax error doesn't contain the position text of System.Text.Json.
     [TestCase("{\"size\": tru}", 1, 13)]
     [TestCase("", 1, 1)]
     [TestCase("{\"size\": 1} x", 1, 13)]
@@ -343,7 +326,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A message is one line, so a value or a piece of bad text with control characters has them escaped.
+    // A message is always 1 line.
     [TestCase("{\"i32\":\"a\\nb\\u0000c\\u001b[31m\"}", "'i32' has the text \"a\\nb\\u0000c\\u001B[31m\", which isn't a \"0x\" hex string.")]
     [TestCase("{\"i32\": tru\n}", "'tru\\n}' is an invalid JSON literal. Expected the literal 'true'.")]
     public void Message_ControlCharacters_AreEscaped(string json, string message)
@@ -351,7 +334,6 @@ public partial class OptionsReaderTests
         Assert.That(((OptionsErrors)Read<Scalars>(json).UnwrapErr()).Errors.Single().Message, Is.EqualTo(message));
     }
 
-    // [Required] with a message of the author's uses it for every way the value is missing.
     [TestCase("{}")]
     [TestCase("""{"title":null}""")]
     [TestCase("""{"title":" "}""")]
@@ -360,7 +342,6 @@ public partial class OptionsReaderTests
         Assert.That(((OptionsErrors)Read<AuthorRequired>(json).UnwrapErr()).Errors.Single().Message, Is.EqualTo("'title' needs a title."));
     }
 
-    // The error for an object without options states that it has none instead of listing no keys.
     [TestCase(typeof(NoOptions), """{"y":1}""", "'y' isn't an option, because the document has no options.")]
     [TestCase(typeof(HoldsNoOptions), """{"inner":{"y":1}}""", "'inner.y' isn't an option, because 'inner' has no options.")]
     public void Message_UnknownKeyOfAnObjectWithoutOptions(Type type, string json, string message)
@@ -368,7 +349,6 @@ public partial class OptionsReaderTests
         Assert.That(TypedReader.Read(type, json).Errors!.Errors.Single().Message, Is.EqualTo(message));
     }
 
-    // Bytes may start with a UTF-8 byte order mark.
     [Test]
     public void Bytes_WithBom_Read()
     {
@@ -377,7 +357,6 @@ public partial class OptionsReaderTests
         Assert.That(OptionsReader.Read<Widget>(bytes, "a.jsonc").Unwrap().Size, Is.EqualTo(3));
     }
 
-    // Bytes that aren't UTF-8 are a Syntax error.
     [Test]
     public void Bytes_InvalidUtf8_IsSyntax()
     {
@@ -386,7 +365,7 @@ public partial class OptionsReaderTests
         Assert.That(((OptionsErrors)OptionsReader.Read<Scalars>(bytes, "a.jsonc").UnwrapErr()).Errors[0].Kind, Is.EqualTo(OptionsErrorKind.Syntax));
     }
 
-    // The first byte of a sequence that isn't UTF-8 gives the position, the same on every framework.
+    // The position is the same on every framework.
     [TestCase(new byte[] { 0xFF }, 1, 1)]
     [TestCase(new byte[] { 0xFF, 0xFE, 0x7B, 0x00, 0x7D, 0x00 }, 1, 1)]
     [TestCase(new byte[] { 0x7B, 0xFF, 0x7D }, 1, 2)]
@@ -404,7 +383,7 @@ public partial class OptionsReaderTests
         ]));
     }
 
-    // An escape of half a surrogate pair can't be decoded, so it's a Syntax error at the string or key, wherever it is.
+    // Half of a surrogate pair can't be decoded, so the error is at the string or key.
     [TestCase(typeof(Scalars), """{"name":"\ud800"}""", "name", 9)]
     [TestCase(typeof(Scalars), """{"name":"\ud800A"}""", "name", 9)]
     [TestCase(typeof(Scalars), """{"name":"a\udc00"}""", "name", 9)]
@@ -427,7 +406,6 @@ public partial class OptionsReaderTests
         ]));
     }
 
-    // A parsed element is checked the same way, without a position.
     [Test]
     public void UnpairedSurrogate_InAnElement_IsSyntax()
     {
@@ -437,7 +415,7 @@ public partial class OptionsReaderTests
         Assert.That(errors.Select(static error => (error.Kind, error.Path, error.Line)), Is.EqualTo([(OptionsErrorKind.Syntax, "name", (int?)null)]));
     }
 
-    // 64 levels read, the 65th is reported once.
+    // The default depth is 64 levels, and deeper levels only return 1 error.
     [TestCase(64, 0)]
     [TestCase(65, 1)]
     [TestCase(200, 1)]
@@ -452,7 +430,7 @@ public partial class OptionsReaderTests
             Is.EqualTo(errors));
     }
 
-    // The value of a converter is held to the same limit, and only that error is reported.
+    // A converter has the same depth limit. Its value doesn't return other errors.
     [TestCase(200)]
     [TestCase(5000)]
     public void Depth_OfAConverterValue_IsTooDeep(int levels)
@@ -464,14 +442,13 @@ public partial class OptionsReaderTests
             Is.EqualTo([OptionsErrorKind.TooDeep]));
     }
 
-    // Parsing takes time that grows with the square of the depth, so text that nests past the limit of the parser
-    // fails at once, with the same error as a document that nests too deep.
+    // Parsing time grows with the square of the depth, so the reader has to stop before it parses all of the text.
     [Test]
     public void Depth_OfAFileOfBrackets_IsReportedOnceAndQuickly()
     {
         string json = new('[', 400_000);
 
-        // The first read builds the contract, which isn't part of the time.
+        // Builds the contract first, so the measured time doesn't include it.
         _ = Read<Untyped>("{}");
 
         var watch = Stopwatch.StartNew();
@@ -485,8 +462,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A document past the limit of the parser gets the path and the position a document past 64 levels gets, and a
-    // syntax error before the limit stays a syntax error.
+    // A text past the limit of the parser gets the same error as a text past 64 levels.
     [Test]
     public void Depth_PastTheParserLimit_IsTheErrorOfTheSixtyFifthLevel()
     {
@@ -505,7 +481,7 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A .NET string can have half of a surrogate pair without an escape, which has no UTF-8 form either.
+    // A .NET string can contain half of a surrogate pair without an escape, which doesn't have a UTF-8 form.
     [Test]
     public void Read_ATextWithARawUnpairedSurrogate_IsSyntax()
     {
@@ -514,7 +490,6 @@ public partial class OptionsReaderTests
         Assert.That((error.Kind, error.Path, error.Line, error.Column), Is.EqualTo((OptionsErrorKind.Syntax, "", (int?)2, (int?)9)));
     }
 
-    // The errors of a source come out in document order, also for colon keys and for the count of a list.
     [Test]
     public void Errors_OfColonKeysAndCounts_AreInDocumentOrder()
     {
@@ -528,21 +503,19 @@ public partial class OptionsReaderTests
         }
     }
 
-    // A converter that throws something other than a JsonException has a bug, so the exception propagates.
+    // Only a `JsonException` is an error of the document. Any other exception is a bug in the converter.
     [Test]
     public void Converter_OtherException_Propagates()
     {
         Assert.That(() => Read<Throwing>("""{"value":"x"}"""), Throws.TypeOf<FormatException>());
     }
 
-    // A setter that throws propagates too.
     [Test]
     public void Read_ASetterThatThrows_Propagates()
     {
         Assert.That(() => Read<SetterThrows>("""{"value":1}""").Unwrap(), Throws.TypeOf<ArgumentOutOfRangeException>());
     }
 
-    // The arguments are checked before anything is read.
     [Test]
     public void Read_NullArguments_Throw()
     {
@@ -554,14 +527,12 @@ public partial class OptionsReaderTests
         }
     }
 
-    // An invalid declaration throws on the first read.
     [Test]
     public void Read_InvalidContract_Throws()
     {
         Assert.That(() => Read<BrokenContract>("{}"), Throws.InvalidOperationException.With.Message.StartsWith("BrokenContract.Value: "));
     }
 
-    // Errors are records, so equal problems compare equal.
     [Test]
     public void Errors_AreRecords_WithValueEquality()
     {
@@ -571,14 +542,13 @@ public partial class OptionsReaderTests
         Assert.That(second, Is.EqualTo(first));
     }
 
-    // ToString names the type, then the message.
     [Test]
     public void OptionsErrors_ToString_IsTypeAndMessage()
     {
         Assert.That(Read<Widget>("{}", "").UnwrapErr().ToString(), Is.EqualTo("AslHelp.Options.Errors.OptionsErrors: 'size' is required."));
     }
 
-    // The type bounds of double, float and decimal are fixed texts, the same on both frameworks.
+    // The bounds are fixed texts, because the frameworks format numbers differently.
     [TestCase("""{"ratio":1e400}""", "'ratio' must be between -1.7976931348623157E+308 and 1.7976931348623157E+308, not 1e400.")]
     [TestCase("""{"single":1e40}""", "'single' must be between -3.4028235E+38 and 3.4028235E+38, not 1e40.")]
     [TestCase("""{"money":1e30}""", "'money' must be between -79228162514264337593543950335 and 79228162514264337593543950335, not 1e30.")]
@@ -587,14 +557,13 @@ public partial class OptionsReaderTests
         Assert.That(Read<Scalars>(json, "").UnwrapErr().Message, Is.EqualTo(message));
     }
 
-    // A double bound of a [Range] is written round-trip and invariant.
+    // The bound keeps all of its digits and uses the invariant culture.
     [Test]
     public void Messages_ForDoubleRangeBounds_AreRoundTrip()
     {
         Assert.That(Read<Ruled>("""{"title":"t","ratio":3}""", "").UnwrapErr().Message, Is.EqualTo("'ratio' must be between 0.1 and 2.5, not 3."));
     }
 
-    // A pattern that backtracks past its time limit is its own kind, not a mismatch.
     [Test]
     public void Pattern_Timeout_IsItsOwnKind()
     {
@@ -607,14 +576,13 @@ public partial class OptionsReaderTests
         }
     }
 
-    // The author's message of a pattern replaces the message of the options layer, with the quoted path.
     [Test]
     public void Pattern_CustomErrorMessage_IsTheAuthors()
     {
         Assert.That(Read<Bounded>("""{"lower":"ABC"}""", "").UnwrapErr().Message, Is.EqualTo("'lower' must be lowercase."));
     }
 
-    // An option's own aliases come after the enum's names and aliases in its error.
+    // The aliases on the option come after the names and aliases of the enum.
     [Test]
     public void ForeignAlias_ErrorListsThem()
     {
@@ -624,7 +592,7 @@ public partial class OptionsReaderTests
     }
 
 #if NET
-    // An exclusive bound of [Range] leaves the bound itself out. The properties only exist on .NET 8 and later.
+    // `MinimumIsExclusive` and `MaximumIsExclusive` only exist on .NET 8 and later.
     [TestCase(typeof(ExclusiveMinimum), """{"size":1}""", "'size' must be greater than 1 and at most 10, not 1.")]
     [TestCase(typeof(ExclusiveMaximum), """{"size":10}""", "'size' must be at least 1 and less than 10, not 10.")]
     public void Range_Exclusive_LeavesTheBoundOut(Type type, string json, string message)
@@ -637,7 +605,7 @@ public partial class OptionsReaderTests
     }
 #endif
 
-    // A converter that answers differently when STJ binds the checked document is 1 InvalidValue with the path STJ gives.
+    // A converter with its own state can pass the check and still fail when System.Text.Json binds the document.
     [Test]
     public void FinalBind_ConverterFailsTheSecondTime_IsInvalidValue()
     {
@@ -662,7 +630,7 @@ public partial class OptionsReaderTests
         string name = profile == OptionsProfiles.Default ? "corpus" : "corpus." + profile.Name;
         string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "expected", name + ".txt");
 
-        // Git may check the file out with CR LF line ends. Messages don't contain raw line breaks.
+        // Normalizes line endings, because Git can check the file out with CRLF.
         string? expected = File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal) : null;
         string actual = CorpusText(profile);
 
@@ -679,7 +647,7 @@ public partial class OptionsReaderTests
         Assert.That(actual, Is.EqualTo(expected));
     }
 
-    // 1 line per case that reads, and 1 line per error of a case that fails, with a line break in a message escaped.
+    // Writes 1 line for a case that reads, or 1 line for each error of a case that fails.
     private static string CorpusText(OptionsProfile profile)
     {
         StringBuilder builder = new();
@@ -746,7 +714,6 @@ file sealed class SecondTime
     public string? Value { get; set; }
 }
 
-// Reads a string the first time and throws every time after that, as a converter with state of its own could.
 file sealed class SecondTimeConverter : JsonConverter<string>
 {
     private int _reads;

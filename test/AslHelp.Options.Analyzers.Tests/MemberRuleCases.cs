@@ -4,9 +4,6 @@ using D = AslHelp.Options.Analyzers.OptionsDescriptors;
 
 namespace AslHelp.Options.Analyzers.Tests;
 
-/// <summary>
-///     The cases for the validation attributes and the key of an option: <c>ASLOPT001</c> to <c>ASLOPT005</c>.
-/// </summary>
 internal static class MemberRuleCases
 {
     public static IEnumerable<AnalyzerCase> All { get; } =
@@ -158,7 +155,7 @@ internal static class MemberRuleCases
             At(0, D.RuleOnConvertedType, "Range", "int"),
             At(1, D.RuleOnConvertedType, "Range", "Point")),
 
-        // A collection that reaches itself doesn't have innermost values, so a rule doesn't fit it.
+        // A collection that contains itself doesn't have innermost values, so a rule doesn't fit it.
         Flagged("Analyze_RuleOnRecursiveCollection_ReportsAslopt001", """
             public sealed class Tree : List<Tree>;
 
@@ -205,7 +202,7 @@ internal static class MemberRuleCases
             At(2, D.LengthsInvalid, "StringLength"),
             At(3, D.LengthsInvalid, "StringLength")),
 
-        // MaxLength without an argument and MaxLength(-1) both mean the largest length allowed.
+        // `[MaxLength]` and `[MaxLength(-1)]` both mean the largest length allowed.
         Clean("Analyze_MaxLengthWithoutALimit_ReportsNothing", """
             [Options]
             public sealed class Lengths
@@ -238,7 +235,7 @@ internal static class MemberRuleCases
             At(0, D.LengthsContradict),
             At(1, D.LengthsContradict)),
 
-        // [StringLength] on a list counts the length of each item, and [MinLength] the number of items.
+        // `[StringLength]` on a list checks the length of each item. `[MinLength]` checks the number of items.
         Clean("Analyze_LengthsOfItemsAndCount_ReportsNothing", """
             [Options]
             public sealed class Lengths
@@ -386,7 +383,7 @@ internal static class MemberRuleCases
             }
             """),
 
-        // The reader compares the bounds as exact decimal text, also below the precision of decimal and above its range.
+        // Bounds compare as exact decimal text, so values outside the range or precision of `decimal` compare correctly.
         Flagged("Analyze_RangeBoundsBeyondDecimal_ComparesThemExactly", """
             [Options]
             public sealed class A
@@ -405,7 +402,7 @@ internal static class MemberRuleCases
             At(0, D.RangeMinimumAboveMaximum),
             At(1, D.RangeMinimumAboveMaximum)),
 
-        // A bound is read in the invariant culture, so a comma isn't a decimal point.
+        // A bound reads in the invariant culture, so a comma isn't a decimal point.
         Flagged("Analyze_RangeBoundWithACommaForThePoint_ReportsAslopt003", """
             [Options]
             public sealed class Bounds
@@ -452,7 +449,6 @@ internal static class MemberRuleCases
             At(0, D.PatternInvalid, "[a-z"),
             At(1, D.PatternInvalid, @"a\")),
 
-        // StringLength reads its minimum from its MinimumLength argument.
         Clean("Analyze_StringLengthWithANamedMinimum_ReportsNothing", """
             [Options]
             public sealed class Lengths
@@ -463,8 +459,7 @@ internal static class MemberRuleCases
             }
             """),
 
-        // The reader finds a validation attribute of a derived class too. Only the fit is checked, because the bounds come
-        // from the constructor of the derived class.
+        // The bounds of a derived attribute come from its constructor, so the analyzer only checks the fit.
         Flagged("Analyze_DerivedValidationAttribute_ReportsAslopt001", """
             public sealed class PortAttribute : RangeAttribute
             {
@@ -498,7 +493,7 @@ internal static class MemberRuleCases
             }
             """),
 
-        // A list of a converted type isn't converted itself, so the analyzer reports the rule without the converter message.
+        // A list of a converted type isn't converted itself, so the message doesn't mention a converter.
         Flagged("Analyze_RuleOnListOfConvertedType_ReportsAslopt001", """
             [JsonConverter(typeof(MoneyConverter))]
             public struct Money

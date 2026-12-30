@@ -16,7 +16,7 @@ public partial class OptionsReaderTests
 {
     private const string FlagsBase = """{"output":"D:/players","size":64,"log":{"level":"info","path":"a.log"},"profiles":["base"],"mode":"trace","note":"from the file"}""";
 
-    // An instance that nests past the depth of the settings is an error of its source, at the first section too deep.
+    // The error is at the first section that nests too deep.
     [Test]
     public void Object_ValuePastTheMaxDepthOfTheSettings_ReturnsTooDeep()
     {
@@ -28,7 +28,6 @@ public partial class OptionsReaderTests
         Assert.That(errors.Select(static error => (error.Kind, error.Path)), Is.EqualTo([(OptionsErrorKind.TooDeep, "child.child")]));
     }
 
-    // A member the instance sets overrides the file.
     [Test]
     public void Object_SetMembers_Override()
     {
@@ -37,21 +36,21 @@ public partial class OptionsReaderTests
         Assert.That((flags.Output, flags.Size), Is.EqualTo(("//nas/share", (int?)128)));
     }
 
-    // A null member isn't set, so the file's value stays.
+    // A `null` member isn't set.
     [Test]
     public void Object_NullMember_KeepsTheBase()
     {
         Assert.That(FromObject(new Flags()).Size, Is.EqualTo(64));
     }
 
-    // An empty list is set, so it replaces the list of the file.
+    // An empty list is set, unlike `null`.
     [Test]
     public void Object_EmptyList_ReplacesTheBase()
     {
         Assert.That(FromObject(new Flags { Profiles = [] }).Profiles, Is.Empty);
     }
 
-    // A list with an initializer is set on every instance, so it replaces the list of the file, also when it's empty.
+    // A list with an initializer is set on every instance.
     [Test]
     public void Object_InitializedEmptyList_ReplacesTheBase()
     {
@@ -62,7 +61,7 @@ public partial class OptionsReaderTests
         Assert.That((lists.Names, lists.Set), Is.EqualTo((new List<string>(), new HashSet<int>())));
     }
 
-    // An empty dictionary is set and merges entry by entry, which keeps every entry of the file.
+    // An empty dictionary is set, but it doesn't have entries to merge.
     [Test]
     public void Object_EmptyDictionary_KeepsTheEntriesOfTheBase()
     {
@@ -73,7 +72,7 @@ public partial class OptionsReaderTests
         Assert.That(wide.Map, Is.EqualTo(new Dictionary<string, int> { ["a"] = 1 }));
     }
 
-    // A section recurses with the same rule, so it only overrides the members it sets.
+    // A section only overrides the members that it sets.
     [Test]
     public void Object_Section_Recurses()
     {
@@ -82,14 +81,13 @@ public partial class OptionsReaderTests
         Assert.That((log.Level, log.Path), Is.EqualTo(((Mode?)Mode.Debug, "a.log")));
     }
 
-    // An enum is written by its name, so it reads back as the same member.
     [Test]
     public void Object_Choice_WrittenByName()
     {
         Assert.That(FromObject(new Flags { Mode = Mode.DebugGame }).Mode, Is.EqualTo(Mode.DebugGame));
     }
 
-    // A member marked [JsonIgnore] is no option, and a base class without properties adds no keys.
+    // A member with `[JsonIgnore]` isn't an option. A base class without properties doesn't add keys.
     [Test]
     public void Object_IgnoredMemberAndBaseClass_AddNoKeys()
     {
@@ -98,14 +96,12 @@ public partial class OptionsReaderTests
         Assert.That(flags.Output, Is.EqualTo("x"));
     }
 
-    // A required member left null in the instance is filled by the file.
     [Test]
     public void Object_RequiredNullInInstance_FilledByTheFile()
     {
         Assert.That(FromObject(new Flags()).Output, Is.EqualTo("D:/players"));
     }
 
-    // A required member that neither source sets fails.
     [Test]
     public void Object_RequiredNowhere_Fails()
     {
@@ -116,7 +112,6 @@ public partial class OptionsReaderTests
         Assert.That(errors.Message, Is.EqualTo("settings.jsonc, command line: 'output' is required."));
     }
 
-    // A value of the instance that breaks a rule names the instance's source.
     [Test]
     public void Object_BadValue_NamesItsOrigin()
     {
@@ -130,7 +125,7 @@ public partial class OptionsReaderTests
             Is.EqualTo((OptionsErrorKind.OutOfRange, "size", "command line", (int?)null)));
     }
 
-    // The set value of a member that can't be null can't be told from its default, so its type is refused.
+    // A member of a non-nullable value type always has a value, so an unset member looks like a set member.
     [Test]
     public void Object_NonNullableValueMember_Throws()
     {
@@ -141,21 +136,20 @@ public partial class OptionsReaderTests
             Throws.InvalidOperationException.With.Message.EqualTo("Tool.Sinks: declare it nullable to read it from an object, because its default can't be told from a set value."));
     }
 
-    // An instance of another type than the read binds is refused.
     [Test]
     public void Object_WrongType_Throws()
     {
         Assert.That(() => OptionsReader.Read<Flags>(OptionsSource.Object(new Log(), "command line")), Throws.ArgumentException);
     }
 
-    // A member with an initializer is set on every instance, so it always wins.
+    // A member with an initializer is set on every instance.
     [Test]
     public void Object_Initializer_AlwaysWins()
     {
         Assert.That(FromObject(new Flags()).Note, Is.EqualTo("from the initializer"));
     }
 
-    // A number without a JSON form is an error of the instance's source, not an exception.
+    // A number without a JSON form is an error of the source, not an exception.
     [TestCase(double.NaN, "NaN")]
     [TestCase(double.PositiveInfinity, "Infinity")]
     [TestCase(double.NegativeInfinity, "-Infinity")]
@@ -174,7 +168,6 @@ public partial class OptionsReaderTests
         }
     }
 
-    // An untyped value without a JSON form is an error too.
     [Test]
     public void Object_UntypedValueWithoutJsonForm_IsInvalidValue()
     {
@@ -183,7 +176,7 @@ public partial class OptionsReaderTests
             Is.EqualTo([(OptionsErrorKind.InvalidValue, "any")]));
     }
 
-    // A set with no items is set, so it replaces the set of the file.
+    // An empty set is set, unlike `null`.
     [Test]
     public void Object_EmptySet_ReplacesTheBase()
     {
@@ -194,7 +187,7 @@ public partial class OptionsReaderTests
         Assert.That(wide.Tags, Is.Empty);
     }
 
-    // A struct collection at its default doesn't have items to enumerate, so it isn't set and the value of the file stays.
+    // A struct collection at its default doesn't have items to enumerate, so it isn't set.
     [Test]
     public void Object_DefaultStructCollection_KeepsTheBase()
     {
@@ -205,7 +198,7 @@ public partial class OptionsReaderTests
         Assert.That(wide.Numbers?.Length, Is.EqualTo(1));
     }
 
-    // An empty struct collection is set, so it replaces the list of the file.
+    // An empty struct collection is set, unlike its default.
     [Test]
     public void Object_EmptyStructCollection_ReplacesTheBase()
     {
@@ -216,7 +209,7 @@ public partial class OptionsReaderTests
         Assert.That(wide.Numbers?.Length, Is.Zero);
     }
 
-    // Flag bits without a name are written as a number, which is an error when the settings don't take numbers.
+    // Flags without a name are written as a number.
     [Test]
     public void Object_FlagsWithUnnamedBitsWithoutNumbers_IsAnError()
     {
@@ -228,7 +221,6 @@ public partial class OptionsReaderTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.TypeMismatch, "sinks[1]")));
     }
 
-    // A string with half a surrogate pair is the same error as in a document.
     [Test]
     public void Object_UnpairedSurrogate_IsSyntax()
     {
@@ -239,7 +231,7 @@ public partial class OptionsReaderTests
             Is.EqualTo([(OptionsErrorKind.Syntax, "name"), (OptionsErrorKind.Syntax, "map")]));
     }
 
-    // A getter-only list that starts with items on a new instance can't have them told apart from set items.
+    // The items of a new instance look like items that the caller added.
     [Test]
     public void Object_GetterOnlyList_Throws()
     {
@@ -248,7 +240,7 @@ public partial class OptionsReaderTests
             Throws.InvalidOperationException.With.Message.EqualTo("GetterList.Items: give it a setter to read it from an object, because the items it starts with can't be told from set items."));
     }
 
-    // A getter-only list that is empty on a new instance takes the items of the instance.
+    // The list is empty on a new instance, so every item comes from the caller.
     [Test]
     public void Object_EmptyGetterOnlyList_TakesTheItems()
     {
@@ -258,7 +250,7 @@ public partial class OptionsReaderTests
         Assert.That(OptionsReader.Read<GetterEmptyList>(OptionsSource.Object(instance, "command line")).Unwrap().Items, Is.EqualTo([1, 2]));
     }
 
-    // The largest double has a JSON form, also on .NET Framework, where a shorter text of it is past the range.
+    // On .NET Framework, a shorter text of the largest `double` would be past its range.
     [Test]
     public void Object_LargestNumbers_Read()
     {
@@ -268,7 +260,6 @@ public partial class OptionsReaderTests
         Assert.That((wide.Ratio, wide.Single), Is.EqualTo(((double?)double.MaxValue, (float?)float.MinValue)));
     }
 
-    // Half of a surrogate pair in an untyped value, an element, a node or a character is the same error as in a string.
     [Test]
     public void Object_UnpairedSurrogateInAnUntypedValue_IsSyntax()
     {
@@ -293,7 +284,6 @@ public partial class OptionsReaderTests
             ]));
     }
 
-    // A value that nests too deep or contains itself is too deep, and a value System.Text.Json can't write is invalid.
     [Test]
     public void Object_ValueTooDeepOrWithoutJsonForm_IsAnError()
     {
@@ -343,7 +333,7 @@ public partial class OptionsReaderTests
 
 #pragma warning disable CA1812 // The reader creates these types.
 
-// Stands for the settings base class of a command-line library, which has no properties.
+// Stands in for the base class of a command-line library, which doesn't have properties.
 internal abstract class CommandSettingsStandIn
 {
     public virtual bool Validate()

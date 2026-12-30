@@ -7,22 +7,14 @@ using static AslHelp.Options.Errors.OptionsErrorKind;
 
 namespace AslHelp.Options.Tests;
 
-/// <summary>
-///     The corpus of documents that the reader tests and the schema round trip both enumerate.
-/// </summary>
 public static class OptionsCases
 {
     public static IEnumerable<OptionsCase> All
     => Scalars.Concat(Members).Concat(Collections).Concat(Nulls).Concat(Choices).Concat(ColonKeys).Concat(Rules);
 
-    /// <summary>
-    ///     Gets every case with a declared expectation.
-    /// </summary>
     public static IEnumerable<OptionsCase> Declared => All.Concat(Profiled);
 
-    /// <summary>
-    ///     Gets the cases written for 1 profile, in the keys of that profile.
-    /// </summary>
+    // Uses the keys of the profile in each document, such as `Size` under `Stj`, because only the cases in `All` get renamed keys.
     public static IEnumerable<OptionsCase> Profiled
     => [
         Ok<Widget>("AnyCase_KeyInUpperCase_Binds", """{"SIZE":1}""", static w => w.Size == 1).In(OptionsProfiles.AnyCase),
@@ -114,10 +106,6 @@ public static class OptionsCases
             .In(OptionsProfiles.Snake),
     ];
 
-    /// <summary>
-    ///     Returns the cases a profile runs. These are the cases of the default profile with renamed keys, plus the
-    ///     cases written for the profile.
-    /// </summary>
     public static IEnumerable<OptionsCase> For(OptionsProfile profile)
     {
         var renamed = profile == OptionsProfiles.Default

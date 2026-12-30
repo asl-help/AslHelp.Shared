@@ -12,7 +12,6 @@ namespace AslHelp.Options.Tests;
 
 #pragma warning disable CA1812 // The serializer creates these types.
 
-// A test-owned enum, so no type of AslHelp.Logging takes part.
 internal enum Mode
 {
     Trace,
@@ -61,7 +60,7 @@ internal enum Server
     Plain,
 }
 
-// The name differs from the C# name, so a document only reaches the member through the non-ASCII letter.
+// Has a name that differs from its C# name, so a document only reaches the member through the non-ASCII letter.
 internal enum Umlaut
 {
     [JsonStringEnumMemberName("\u00FCber")]
@@ -419,7 +418,6 @@ internal sealed class SetsRequired
     public required int Size { get; set; }
 }
 
-// Reads a string and fails with a message of its own for the text "bad".
 internal sealed class StrictTextConverter : JsonConverter<string>
 {
     public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
@@ -448,7 +446,7 @@ internal sealed class EvenNumberAttribute : ValidationAttribute
     }
 }
 
-// Refuses every value it gets, so a case shows whether the attribute ran.
+// Refuses every value but `null`, so a case shows whether the attribute ran.
 [AttributeUsage(AttributeTargets.Property)]
 internal sealed class RefuseAttribute : ValidationAttribute
 {
@@ -526,7 +524,6 @@ internal sealed class Shapes
 
 #pragma warning restore CA1051
 
-// A nested type with no mark of any kind, which is checked like every other type the root reaches.
 internal sealed class Plain
 {
     public int A { get; set; }
@@ -700,7 +697,6 @@ internal sealed class Log
     public string? Path { get; set; }
 }
 
-// Refuses a positive value in its setter, which the reader doesn't check.
 internal sealed class SetterThrows
 {
     public int Value

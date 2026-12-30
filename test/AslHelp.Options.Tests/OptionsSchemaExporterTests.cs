@@ -18,7 +18,6 @@ public class OptionsSchemaExporterTests
 
     private static readonly JsonSerializerOptions _relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    // The schema opens with the draft and the title, and a description of the root type follows.
     [Test]
     public void Export_OpensWithDraftAndTitle()
     {
@@ -33,7 +32,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // The root takes a $schema key, as the reader does, and nested objects don't.
+    // Only the root takes `$schema`, as in the reader.
     [Test]
     public void Export_Root_TakesTheSchemaKey()
     {
@@ -46,7 +45,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A [Description] on a member becomes its description.
     [Test]
     public void Description_OnMember()
     {
@@ -55,7 +53,6 @@ public class OptionsSchemaExporterTests
             Is.EqualTo("The lowest level to log."));
     }
 
-    // A bool, number, string or plain enum member has the default a new instance gives it.
     [Test]
     public void Default_ForScalarsAndChoices()
     {
@@ -73,14 +70,14 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A type that a constructor with parameters creates has no instance to read defaults from.
+    // A type without a parameterless constructor doesn't have an instance to read the defaults from.
     [Test]
     public void Default_LeftOutWithoutAParameterlessConstructor()
     {
         Assert.That(OptionsSchemaExporter.Export<Rec>("x")["properties"]!["b"]!.AsObject().ContainsKey("default"), Is.False);
     }
 
-    // An integer is a whole number in the range of its type, or a "0x" hex string, with a minus only for a signed type.
+    // Only a signed type takes a hex string with a minus sign.
     [TestCase("i8", -128L, 127UL, "^-?0[xX][0-9a-fA-F]+$")]
     [TestCase("u8", 0L, 255UL, "^0[xX][0-9a-fA-F]+$")]
     [TestCase("i32", int.MinValue, (ulong)int.MaxValue, "^-?0[xX][0-9a-fA-F]+$")]
@@ -96,8 +93,7 @@ public class OptionsSchemaExporterTests
             Is.EqualTo($$"""[{"type":"integer","minimum":{{minimum}},"maximum":{{maximum}}},{"type":"string","pattern":{{JsonSerializer.Serialize(pattern, _relaxed)}}}]"""));
     }
 
-    // A double, float or decimal is a number within the finite range of its type. A float takes every number up to
-    // the midpoint where it rounds to infinity.
+    // A `float` takes every number up to the midpoint where it rounds to infinity, so its bounds are exclusive.
     [TestCase("ratio", "\"minimum\":-1.7976931348623157E+308,\"maximum\":1.7976931348623157E+308")]
     [TestCase("single", "\"exclusiveMinimum\":-3.4028235677973366E+38,\"exclusiveMaximum\":3.4028235677973366E+38")]
     [TestCase("money", "\"minimum\":-79228162514264337593543950335,\"maximum\":79228162514264337593543950335")]
@@ -108,7 +104,7 @@ public class OptionsSchemaExporterTests
             Is.EqualTo($$"""{"type":"number",{{bounds}},"default":0}"""));
     }
 
-    // A [Range] bound is the text the author declared, and an infinite bound leaves its side out.
+    // The bounds are the text from the source. An infinite bound isn't in the schema.
     [Test]
     public void Range_BoundsAreTheDeclaredText()
     {
@@ -122,7 +118,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A default without a JSON form is left out, and a float default has the digits of the float.
+    // A default without a JSON form isn't in the schema, and a `float` default has the digits of a `float`.
     [Test]
     public void Default_NotFiniteOrFloat()
     {
@@ -137,7 +133,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // An enum completes its names, then its aliases. It takes any string and a number of its underlying type.
+    // An editor completes the names and aliases, but the schema takes any string.
     [Test]
     public void Choice_NamesThenAnyStringOrNumber()
     {
@@ -148,7 +144,6 @@ public class OptionsSchemaExporterTests
                 + """{"type":"integer","minimum":-2147483648,"maximum":2147483647}]"""));
     }
 
-    // A nullable enum takes null as another branch.
     [Test]
     public void ChoiceNullable_TakesNull()
     {
@@ -157,7 +152,7 @@ public class OptionsSchemaExporterTests
         Assert.That(Text(branches.Last()), Is.EqualTo("""{"type":"null"}"""));
     }
 
-    // A flags enum is a list of names, or 1 value as a plain enum takes it.
+    // A flags enum takes a list or a single value.
     [Test]
     public void Flags_ArrayOfNames()
     {
@@ -171,7 +166,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // An option's own aliases only go into the schema of that option.
     [Test]
     public void ForeignAlias_InThatOptionsEnumOnly()
     {
@@ -184,7 +178,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A nullable member takes null, and a required member is listed.
     [Test]
     public void Nullable_And_Required()
     {
@@ -198,7 +191,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // [RequiredWhen] is an if and a then. The if lists the names, aliases and number of the decider's value.
+    // The condition lists the names, the aliases and the number of the value.
     [Test]
     public void RequiredWhen_IfThen()
     {
@@ -212,7 +205,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A decider whose default is one of the values makes the member required when the document leaves it out.
+    // The default of the decider meets the condition, so the condition applies to a document without the decider.
     [Test]
     public void RequiredWhen_DefaultDecider_DropsRequiredFromIf()
     {
@@ -221,7 +214,6 @@ public class OptionsSchemaExporterTests
         Assert.That(condition.ContainsKey("required"), Is.False);
     }
 
-    // [RequiredAnyOf] takes 1 of the members, set and not null.
     [Test]
     public void AnyOf_Rule()
     {
@@ -230,7 +222,6 @@ public class OptionsSchemaExporterTests
             Is.EqualTo("""[{"anyOf":[{"required":["a"],"properties":{"a":{"not":{"type":"null"}}}},{"required":["b"],"properties":{"b":{"not":{"type":"null"}}}}]}]"""));
     }
 
-    // The rules become keywords: an anchored pattern, bounds, lengths and counts.
     [Test]
     public void Rules_Keywords()
     {
@@ -248,7 +239,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A rule on a list applies to each innermost item.
     [Test]
     public void Rules_OnInnermostItems()
     {
@@ -257,7 +247,6 @@ public class OptionsSchemaExporterTests
             Is.EqualTo("""{"pattern":"^(?:[0-9a-f]+)$"}"""));
     }
 
-    // A rule on 1 member stays out of another member of the same type.
     [Test]
     public void Rules_DoNotLeakToAnotherMemberOfTheSameType()
     {
@@ -270,8 +259,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // The keys of an integer dictionary are decimal or hex text, with a sign for a signed type. An enum dictionary lists
-    // every name of its enum and takes any key.
+    // An enum key lists the names for an editor but takes any text, as an enum value does.
     [Test]
     public void PropertyNames_ForIntAndChoiceKeys()
     {
@@ -288,7 +276,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // An open object takes any other key.
     [TestCase(typeof(Open))]
     [TestCase(typeof(Skipping))]
     public void Open_AdditionalPropertiesTrue(Type type)
@@ -296,7 +283,7 @@ public class OptionsSchemaExporterTests
         Assert.That(Text(Export(type)["additionalProperties"]), Is.EqualTo("true"));
     }
 
-    // An unknown key of an open object can't start with a member's name and a colon, unless it's a listed colon key.
+    // A key that starts with a member and a colon is a colon key, so it can't be an unknown key.
     [Test]
     public void Open_KeysOfMembersWithAColon_AreTheListedColonKeys()
     {
@@ -305,7 +292,7 @@ public class OptionsSchemaExporterTests
             Is.EqualTo("""{"anyOf":[{"not":{"pattern":"^(?:a|inner):"}},{"enum":["inner:a"]}]}"""));
     }
 
-    // A value of any kind has an empty schema.
+    // An untyped member takes any value, except `null` for a `JsonElement`.
     [Test]
     public void Untyped_TakesAnything()
     {
@@ -319,8 +306,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A JsonObject, JsonArray or JsonValue member takes its own kinds, and an untyped or converter member that can't
-    // be null doesn't take null.
+    // A node member only takes the kinds of its type. A member that can't be `null` doesn't take `null`.
     [Test]
     public void Untyped_NodeKindsAndNull()
     {
@@ -336,7 +322,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A type that System.Text.Json reads itself is a string of the form the reader checks, the same on every framework.
+    // The schema uses the patterns of the reader, so it's the same on every framework.
     [Test]
     public void Leaf_FormOfTheReader()
     {
@@ -362,7 +348,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // Each nested object type is 1 entry in $defs, which every member of that type refers to.
     [Test]
     public void NestedType_InDefsOnce()
     {
@@ -376,7 +361,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // 2 types with the same name get numbered in the order they're met.
     [Test]
     public void TwoTypesOneName_GetNumbered()
     {
@@ -385,7 +369,6 @@ public class OptionsSchemaExporterTests
             Is.EqualTo(["Section", "Section2"]));
     }
 
-    // A list or dictionary that contains itself gets an entry of its own whose items take null.
     [Test]
     public void RecursiveCollection_UsesDefs()
     {
@@ -403,7 +386,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // The members come in the order they're declared, and the colon keys follow them.
     [Test]
     public void Export_KeyOrder_IsDeclarationOrder()
     {
@@ -412,7 +394,6 @@ public class OptionsSchemaExporterTests
         Assert.That(schema["properties"]!.AsObject().Select(static pair => pair.Key), Is.EqualTo(["$schema", "zeta", "alpha", "middle", "zeta:c"]));
     }
 
-    // A recursive type refers to its own entry.
     [Test]
     public void RecursiveType_UsesDefs()
     {
@@ -425,7 +406,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // Each object lists the colon keys into its sections, after its members.
     [Test]
     public void ColonKeys_ListedPerObject()
     {
@@ -434,7 +414,7 @@ public class OptionsSchemaExporterTests
         Assert.That(keys, Is.EqualTo(["$schema", "level", "size", "output", "versions", "named", "any", "output:kind", "output:path"]));
     }
 
-    // The rest of a colon key into a dictionary is the key of the dictionary. An enum key takes any text, as a string key does.
+    // The rest of a colon key follows the key pattern of the dictionary, which is any text but the empty string for a string or enum key.
     [Test]
     public void ColonKeys_DictionaryPattern()
     {
@@ -445,7 +425,7 @@ public class OptionsSchemaExporterTests
             Does.Contain("^settings:[\\s\\S]+$").And.Contain("^levels:[\\s\\S]+$").And.Contain("^ports:(?:[+-]?[0-9]+|-?0[xX][0-9a-fA-F]+)$"));
     }
 
-    // The rules of a section hold for the colon keys into it, once a key starts with its name.
+    // The rules of a section also apply to its colon keys.
     [Test]
     public void ColonKeys_LiftedRequired()
     {
@@ -456,7 +436,6 @@ public class OptionsSchemaExporterTests
             Does.Contain("""{"if":{"not":{"propertyNames":{"not":{"pattern":"^output:"}}}},"then":{"allOf":[{"if":{"properties":{"output:kind":"""));
     }
 
-    // A section is set 1 way: spelled out, or through colon keys.
     [Test]
     public void ColonKeys_ExclusiveWithTheSection()
     {
@@ -465,7 +444,7 @@ public class OptionsSchemaExporterTests
         Assert.That(rules, Does.Contain("""{"if":{"required":["output"]},"then":{"propertyNames":{"not":{"pattern":"^output:"}}}}"""));
     }
 
-    // A colon key can't enter a type twice, so the keys of a recursive type stop there.
+    // A colon key can't enter a type twice, because a recursive type would have endless keys.
     [Test]
     public void ColonKeys_RecursiveType_StopAtTheRepeat()
     {
@@ -474,7 +453,6 @@ public class OptionsSchemaExporterTests
         Assert.That(keys, Is.EqualTo(["$schema", "name", "child", "kids", "child:name", "child:child", "child:kids"]));
     }
 
-    // Each export is a new object that the caller may change.
     [Test]
     public void Export_Twice_GivesEqualSeparateObjects()
     {
@@ -488,14 +466,13 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // The title is checked.
     [Test]
     public void Export_NullTitle_Throws()
     {
         Assert.That(() => OptionsSchemaExporter.Export<Widget>(null!), Throws.ArgumentNullException);
     }
 
-    // Keys in any letter case keep their properties for an editor and add a pattern that refers to each one.
+    // The properties stay, because an editor only completes those.
     [Test]
     public void Export_CaseInsensitive_KeepsPropertiesAndAddsAPatternPerKey()
     {
@@ -510,7 +487,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A required key in any letter case meets the rule. The schema doesn't require the exact key.
+    // A pattern requires the key, because `required` only matches it exactly.
     [Test]
     public void Export_CaseInsensitiveRequired_TakesTheKeyInAnyCase()
     {
@@ -524,7 +501,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // [RequiredWhen] reads the decider in any letter case. The member it requires is set in any letter case too.
     [Test]
     public void Export_CaseInsensitiveRequiredWhen_FiresForAnyCaseOfBothKeys()
     {
@@ -539,7 +515,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // Each member name of a colon key matches in any letter case, while the rest into a dictionary stays exact.
+    // Only the names of members match in any letter case, not the key of a dictionary.
     [Test]
     public void Export_CaseInsensitiveColonKeys_MatchTheMemberNamesWithoutCase()
     {
@@ -556,7 +532,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A key with characters that a pattern or a URI escapes still matches in any letter case and refers to its member.
+    // The key needs escapes in the pattern and in the JSON pointer.
     [Test]
     public void Export_CaseInsensitiveKeyWithPatternAndPointerCharacters_Resolves()
     {
@@ -572,7 +548,7 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // A key outside ASCII in another letter case gets the verdict of the reader that runs on the same framework.
+    // The frameworks match some non-ASCII letters differently, so the schema follows the framework that exports it.
     [TestCase("école")]
     [TestCase("ÉCOLE")]
     [TestCase("École")]
@@ -591,7 +567,6 @@ public class OptionsSchemaExporterTests
         Assert.That(Accepts(OptionsSchemaExporter.Export<Letters>("x", settings), json), Is.EqualTo(readerAccepts));
     }
 
-    // The schema takes unknown keys where the reader drops them.
     [Test]
     public void Export_SkipUnmapped_AllowsAdditionalPropertiesWhereTheReaderDrops()
     {
@@ -611,7 +586,6 @@ public class OptionsSchemaExporterTests
         }
     }
 
-    // The text of the fixture schemas is the same on every framework and asset, under each profile with a file.
     [TestCase(typeof(Widget), "default", "widget.schema.json")]
     [TestCase(typeof(Scalars), "default", "scalars.schema.json")]
     [TestCase(typeof(Widget), "anycase", "widget.schema.anycase.json")]
@@ -692,7 +666,7 @@ file sealed class SameNames
     public Other.Section Second { get; set; } = new();
 }
 
-// A file-local type, whose metadata name has a prefix that the entry name leaves out.
+// A file-local type has a prefix in its metadata name, which the schema has to leave out.
 file sealed class Section
 {
     public string? C { get; set; }
@@ -738,7 +712,7 @@ file sealed class Slashed
     public int Value { get; set; }
 }
 
-// A letter with an accent, a sigma with 2 small forms and a letter outside the Basic Multilingual Plane.
+// Has a letter with an accent, a sigma with 2 small forms and a letter outside the Basic Multilingual Plane.
 file sealed class Letters
 {
     [JsonPropertyName("école")]

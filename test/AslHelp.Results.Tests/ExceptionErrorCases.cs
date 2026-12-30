@@ -6,7 +6,6 @@ namespace AslHelp.Results.Tests;
 
 internal static class ExceptionErrorCases
 {
-    // The plain error, the error with a message and a derived error, so a check for ExceptionError covers each.
     public static IEnumerable<TestCaseData> All()
     {
         yield return new TestCaseData(ExceptionError.FromException(new InvalidOperationException("kaboom")))

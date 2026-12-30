@@ -5,7 +5,6 @@ namespace AslHelp.Results.Tests;
 [TestFixture]
 public class ResultErrorTests
 {
-    // ToString prints the error's full type name and its message.
     [Test]
     public void ToString_WithMessage_PrintsFullTypeNameAndMessage()
     {

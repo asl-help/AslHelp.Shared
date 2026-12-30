@@ -20,7 +20,6 @@ public class OptionsReaderNullTests
         RespectNullableAnnotations = false,
     });
 
-    // Documents that set null in each place of a member, read under both settings of RespectNullableAnnotations.
     private static IEnumerable<string> NullDocuments
     => [
         """{"Name":null}""",
@@ -29,7 +28,6 @@ public class OptionsReaderNullTests
         """{"I32Nullable":null}""",
     ];
 
-    // Documents that set a null item or value in each kind of collection.
     private static IEnumerable<string> NullItemDocuments
     => [
         """{"Array":[null]}""",
@@ -40,14 +38,12 @@ public class OptionsReaderNullTests
         """{"Names":[null]}""",
     ];
 
-    // The preset refuses a null document for a class, because AllowNullDocument starts off.
     [Test]
     public void Default_AllowNullDocument_IsOff()
     {
         Assert.That(OptionsReaderSettings.Default.AllowNullDocument, Is.False);
     }
 
-    // A null document reads as null for a class when the setting is on, as System.Text.Json reads it.
     [Test]
     public void Read_NullDocumentWithAllowNullDocument_ReturnsNull()
     {
@@ -60,7 +56,7 @@ public class OptionsReaderNullTests
         }
     }
 
-    // A null document for a struct fails under the setting, because a struct can't be null.
+    // A struct can't be `null`, so the setting doesn't apply to it.
     [Test]
     public void Read_NullDocumentForAStructWithAllowNullDocument_ReturnsNullNotAllowed()
     {
@@ -69,7 +65,6 @@ public class OptionsReaderNullTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.NullNotAllowed, "")));
     }
 
-    // The schema takes a null document exactly when the reader takes it.
     [Test]
     public void Export_AllowNullDocument_SchemaTakesANullDocument()
     {
@@ -85,7 +80,6 @@ public class OptionsReaderNullTests
         }
     }
 
-    // A read of several types under the setting binds each type when every type is a class.
     [Test]
     public void Read_SeveralTypesWithAllowNullDocument_BindsEachType()
     {
@@ -96,7 +90,7 @@ public class OptionsReaderNullTests
         Assert.That((((Skipping)values[0]).A, ((Closed)values[1]).B), Is.EqualTo((2, 3)));
     }
 
-    // An object source of a nullable struct root takes an instance of the struct, which is what a boxed value is.
+    // A nullable struct boxes as the struct itself, so an object source has to take an instance of the struct.
     [Test]
     public void Read_ObjectSourceOfANullableStructRoot_BindsTheInstance()
     {
@@ -107,7 +101,6 @@ public class OptionsReaderNullTests
         Assert.That(spot?.X, Is.EqualTo(1));
     }
 
-    // An object source writes a null item of a list whose items are nullable. The read binds it.
     [Test]
     public void Read_ObjectSourceWithANullItemOfANullableList_BindsIt()
     {
@@ -118,7 +111,6 @@ public class OptionsReaderNullTests
         Assert.That(nulls.MaybeNames, Is.EqualTo(["a", null]));
     }
 
-    // A null for a member reads exactly when System.Text.Json reads it, with and without RespectNullableAnnotations.
     [Test]
     public void Read_NullForAMember_MatchesSystemTextJson([ValueSource(nameof(NullDocuments))] string json, [Values] bool respect)
     {
@@ -129,7 +121,7 @@ public class OptionsReaderNullTests
         Assert.That(readerAccepts, Is.EqualTo(Deserializes<Scalars>(json, settings.Json)));
     }
 
-    // Without RespectNullableAnnotations every reference item takes null, as System.Text.Json reads it.
+    // Without `RespectNullableAnnotations`, every reference item takes `null`.
     [Test]
     public void Read_NullItemWithoutRespectNullableAnnotations_MatchesSystemTextJson([ValueSource(nameof(NullItemDocuments))] string json)
     {
@@ -140,7 +132,7 @@ public class OptionsReaderNullTests
         Assert.That(readerAccepts, Is.EqualTo(Deserializes<Nulls>(json, settings.Json)).And.True);
     }
 
-    // The default settings refuse a null item of a List<string>, which System.Text.Json reads under the same options.
+    // The reader checks the annotation of the items, which System.Text.Json ignores.
     [Test]
     public void Read_NullItemOfAStringListByDefault_FailsWhereSystemTextJsonBinds()
     {
@@ -153,7 +145,6 @@ public class OptionsReaderNullTests
         }
     }
 
-    // The preset with RespectNullableAnnotations off takes null for a string member and for a string item.
     [Test]
     public void Read_RespectNullableAnnotationsOff_TakesNullForReferences()
     {
@@ -167,7 +158,6 @@ public class OptionsReaderNullTests
         }
     }
 
-    // The schema of a member puts null into its items exactly where the annotation of the member allows it.
     [Test]
     public void Export_NullableItems_FollowTheAnnotationOfEachMember()
     {
@@ -183,7 +173,6 @@ public class OptionsReaderNullTests
         }
     }
 
-    // The reader and the schema follow the annotation of an interface, nullable struct, jagged array or generic class member.
     [TestCase("""{"maybeView":[null]}""", true)]
     [TestCase("""{"view":[null]}""", false)]
     [TestCase("""{"maybeSequence":[null]}""", true)]
@@ -206,7 +195,6 @@ public class OptionsReaderNullTests
         Assert.That((readerAccepts, schemaAccepts), Is.EqualTo((expected, expected)));
     }
 
-    // A public field reads the annotation of its items like a property does.
     [TestCase("""{"maybe":[null]}""", true)]
     [TestCase("""{"names":[null]}""", false)]
     public void Read_NullItemOfAField_FollowsTheAnnotation(string json, bool expected)
@@ -216,7 +204,7 @@ public class OptionsReaderNullTests
         Assert.That(OptionsReader.Read<NullFields>(json, "a.jsonc", settings).IsOk, Is.EqualTo(expected));
     }
 
-    // The items of a member that a constructor sets follow the annotation of the parameter, which receives the value.
+    // The parameter receives the value, so its annotation applies and not the annotation of the property.
     [Test]
     public void Read_NullItemThatTheParameterAllows_Binds()
     {
@@ -225,7 +213,7 @@ public class OptionsReaderNullTests
         Assert.That(split.Names, Is.EqualTo(new string?[] { null }));
     }
 
-    // A member in a file without nullable annotations takes null for itself and its items, as System.Text.Json reads it.
+    // A file without nullable annotations doesn't state that a member can't be `null`.
     [TestCase("""{"names":null}""")]
     [TestCase("""{"names":[null]}""")]
     public void Read_NullInAnObliviousMember_Binds(string json)
@@ -233,7 +221,6 @@ public class OptionsReaderNullTests
         Assert.That(OptionsReader.Read<ObliviousNames>(json, "a.jsonc").IsOk, Is.True);
     }
 
-    // A null document reads as null for a list root when the setting is on, and fails without it.
     [Test]
     public void Read_NullDocumentForAListRoot_FollowsTheSetting()
     {
@@ -247,7 +234,7 @@ public class OptionsReaderNullTests
         }
     }
 
-    // The reader and the schema of several types refuse a null document under the setting.
+    // The setting doesn't apply to several types, because the read returns an instance for each type.
     [Test]
     public void Read_NullDocumentForSeveralTypesWithAllowNullDocument_FailsInReaderAndSchema()
     {
@@ -259,7 +246,7 @@ public class OptionsReaderNullTests
         Assert.That((readerAccepts, schemaAccepts), Is.EqualTo((false, false)));
     }
 
-    // A null override replaces the base. A later source starts over after a null, as for a nullable struct root.
+    // A `null` replaces the earlier sources. A later source starts over.
     [Test]
     public void Read_NullDocumentInALayerWithAllowNullDocument_StartsOver()
     {
@@ -273,7 +260,6 @@ public class OptionsReaderNullTests
         }
     }
 
-    // A member and the items of an unconstrained type parameter take null, as System.Text.Json reads them.
     [Test]
     public void Read_NullForATypeParameter_Binds()
     {
@@ -284,7 +270,7 @@ public class OptionsReaderNullTests
         Assert.That((item, member, stj), Is.EqualTo((true, true, true)));
     }
 
-    // Reads that build the contract of 1 type at once agree, because each build reads the annotations with its own context.
+    // Each build has its own `NullabilityInfoContext`, because a context isn't thread-safe.
     [Test]
     public void Read_SameTypeFromSeveralThreadsAtOnce_EachRefusesTheSameItem()
     {
@@ -298,7 +284,6 @@ public class OptionsReaderNullTests
         Assert.That(verdicts, Is.All.False);
     }
 
-    // A null in a list or dictionary that reaches itself through its items fails where the annotation of the member doesn't allow it.
     [TestCase("""{"links":[null]}""", "links[0]")]
     [TestCase("""{"links":[{"next":[null]}]}""", "links[0].next[0]")]
     [TestCase("""{"maybeLinks":[{"next":[null]}]}""", "maybeLinks[0].next[0]")]
@@ -314,7 +299,7 @@ public class OptionsReaderNullTests
         Assert.That(Messages<Recursions>(json), Is.EqualTo($"'{path}' can't be null."));
     }
 
-    // A null in a recursive list or dictionary fails the same way when the read starts at the type of its items.
+    // The result doesn't depend on the type that the contract is built from.
     [Test]
     public void Read_NullInARecursiveCollectionFromItsItemType_ReturnsNullNotAllowed()
     {
@@ -331,7 +316,6 @@ public class OptionsReaderNullTests
         }
     }
 
-    // A recursive list or dictionary takes null where the annotation allows it, in the reader and in the schema.
     [TestCase("""{"maybeLinks":[null]}""")]
     [TestCase("""{"links":[{"maybeNext":[null]}]}""")]
     [TestCase("""{"maybeBranches":{"a":null}}""")]
@@ -346,7 +330,6 @@ public class OptionsReaderNullTests
         Assert.That((readerAccepts, schemaAccepts), Is.EqualTo((true, true)));
     }
 
-    // Without RespectNullableAnnotations every item of a recursive list or dictionary takes null.
     [Test]
     public void Read_NullInARecursiveCollectionWithoutRespectNullableAnnotations_Binds()
     {
@@ -355,7 +338,6 @@ public class OptionsReaderNullTests
         Assert.That(OptionsReader.Read<Recursions>(json, "a.jsonc", _oblivious).IsOk, Is.True);
     }
 
-    // A dictionary that reaches itself through 2 types refuses a null value that the annotation doesn't allow.
     [Test]
     public void Read_NullInACollectionThatReachesItselfThroughTwoTypes_ReturnsNullNotAllowed()
     {
@@ -369,7 +351,6 @@ public class OptionsReaderNullTests
         }
     }
 
-    // An array, an interface list and an interface dictionary that reach themselves follow the annotation of each member.
     [TestCase("""{"array":[{"array":[null]}]}""", "'array[0].array[0]' can't be null.")]
     [TestCase("""{"array":[{"maybeArray":[null]}]}""", "")]
     [TestCase("""{"list":[{"list":[null]}]}""", "'list[0].list[0]' can't be null.")]
@@ -381,7 +362,7 @@ public class OptionsReaderNullTests
         Assert.That(Messages<Grove>(json), Is.EqualTo(expected));
     }
 
-    // A recursive list of a nullable struct takes null at every depth, because Nullable<T> allows it whatever the annotation.
+    // The annotation can't disallow `null` for a `Nullable<T>` item.
     [Test]
     public void Read_NullInARecursiveListOfANullableStruct_Binds()
     {
@@ -390,7 +371,6 @@ public class OptionsReaderNullTests
         Assert.That((rope.Knots[0], rope.Knots[1]?.Knots?[0]), Is.EqualTo(((Knot?)null, (Knot?)null)));
     }
 
-    // A nullable member of a recursive dictionary takes null for itself but not for its values.
     [TestCase("""{"plain":{"a":{"children":null}}}""", "")]
     [TestCase("""{"plain":{"a":{"children":{"b":null}}}}""", "'plain.a.children.b' can't be null.")]
     [TestCase("""{"plain":{"a":null}}""", "'plain.a' can't be null.")]
@@ -399,7 +379,6 @@ public class OptionsReaderNullTests
         Assert.That(Messages<Orchard>(json), Is.EqualTo(expected));
     }
 
-    // A colon key into a recursive dictionary refuses a null value as the spelled-out key does.
     [Test]
     public void Read_NullThroughAColonKeyIntoARecursiveDictionary_ReturnsNullNotAllowed()
     {
@@ -410,14 +389,13 @@ public class OptionsReaderNullTests
         }
     }
 
-    // A recursive list as the root keeps the annotations of the members inside it.
     [Test]
     public void Read_NullInsideARecursiveListRoot_ReturnsNullNotAllowed()
     {
         Assert.That(Messages<List<Link>>("""[{"next":[{"next":[null]}]}]"""), Is.EqualTo("'[0].next[0].next[0]' can't be null."));
     }
 
-    // Reads that build the contract of the recursive collections at once agree, because each build completes its own copies.
+    // Each build completes its own copies of the recursive collections.
     [Test]
     public void Read_RecursiveCollectionsFromSeveralThreadsAtOnce_EachRefusesTheSameValue()
     {
@@ -432,8 +410,6 @@ public class OptionsReaderNullTests
         Assert.That(paths, Is.All.EqualTo("links[0].next[0]"));
     }
 
-    // The schema takes every document that the reader takes for collections that reach themselves through 2 types, arrays,
-    // interfaces and nullable structs.
     [TestCase("""{"hops":{"a":{"stop":{"maybeHops":{"b":null}}}}}""", typeof(Route))]
     [TestCase("""{"array":[{"maybeArray":[null]}],"list":[{"maybeList":[null]}],"forks":{"a":{"maybeForks":{"b":null}}}}""", typeof(Grove))]
     [TestCase("""{"knots":[null,{"knots":[null]}]}""", typeof(Rope))]
@@ -465,7 +441,7 @@ public class OptionsReaderNullTests
         }
     }
 
-    // Returns the messages of a read on separate lines, or an empty string when the read binds.
+    // Returns an empty string when the read succeeds.
     private static string Messages<T>(string json)
     {
         var result = OptionsReader.Read<T>(json, "a.jsonc");
@@ -506,7 +482,7 @@ file sealed class NullShapes
     public IReadOnlyList<string> View { get; set; } = [];
 }
 
-// Takes its items from the first type argument, so the annotation of the second one doesn't apply to them.
+// Takes its items from the first type argument, so the annotation of the second type argument doesn't apply to them.
 file sealed class Pair<TItem, TOther> : List<TItem>;
 
 // Derives from a list of strings, so its type argument isn't the type of the items.
@@ -533,7 +509,7 @@ file sealed class Link
     public List<Link> Next { get; set; } = [];
 }
 
-// Reaches each collection before the type of its items, so the build reaches each collection again from its own items.
+// Reaches each collection before the type of its items, so the build reaches the collection again from its own items.
 file sealed class Recursions
 {
     public Dictionary<string, Branch> Branches { get; set; } = [];
@@ -563,7 +539,7 @@ file sealed class Shelf
     public Dictionary<string, List<Shelf>> Shelves { get; set; } = [];
 }
 
-// Reaches its dictionary before Hop, so the dictionary is reached again through Hop and Stop.
+// Reaches its dictionary before `Hop`, so the build reaches the dictionary again through `Hop` and `Stop`.
 file sealed class Route
 {
     public Dictionary<string, Hop> Hops { get; set; } = [];
@@ -581,7 +557,7 @@ file sealed class Stop
     public Dictionary<string, Hop?> MaybeHops { get; set; } = [];
 }
 
-// Reaches each collection before Twig, so the build reaches each collection again from Twig.
+// Reaches each collection before `Twig`, so the build reaches the collection again from `Twig`.
 file sealed class Grove
 {
     public Twig[] Array { get; set; } = [];

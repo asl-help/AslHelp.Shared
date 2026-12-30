@@ -4,9 +4,6 @@ using D = AslHelp.Options.Analyzers.OptionsDescriptors;
 
 namespace AslHelp.Options.Analyzers.Tests;
 
-/// <summary>
-///     The cases for <c>[ChoiceAlias]</c> and the enums that an option reaches: <c>ASLOPT006</c> and <c>ASLOPT007</c>.
-/// </summary>
 internal static class ChoiceCases
 {
     private const string Enums = """
@@ -83,7 +80,7 @@ internal static class ChoiceCases
             At(3, D.AliasOnNonChoice),
             At(4, D.AliasOnNonChoice)),
 
-        // An alias on an option applies to every enum that the option reaches. It can stand for any value of the enum.
+        // An alias on an option applies to every enum that the option reaches, and can stand for any value of the enum.
         Clean("Analyze_AliasOnOptionThatReachesEnum_ReportsNothing", """
             [Options]
             public sealed class Aliases
@@ -139,7 +136,7 @@ internal static class ChoiceCases
             At(0, D.AliasEmpty),
             At(1, D.AliasOfAnotherType, "Red", "Temper")),
 
-        // [ChoiceAlias(member, alias)] on a member of the same enum stands for that member, such as an old name.
+        // `[ChoiceAlias(member, alias)]` on an enum member stands for the named member, for example to keep an old name.
         Clean("Analyze_AliasOnEnumMemberForAnotherMember_ReportsNothing", """
             public enum Status
             {
@@ -169,7 +166,6 @@ internal static class ChoiceCases
             """,
             At(0, D.EnumWithoutMembers, "Empty")),
 
-        // An enum is only checked when an option reaches it.
         Clean("Analyze_EnumWithoutMembersThatNoOptionReaches_ReportsNothing", """
             public enum Empty
             {
@@ -231,7 +227,7 @@ internal static class ChoiceCases
             At(1, D.ChoiceNameClash, "a", "A"),
             At(2, D.ChoiceNameClash, "ON", "on")),
 
-        // A name outside ASCII only matches itself, so É and é don't clash.
+        // Only ASCII letters match in any letter case, so `É` and `é` don't clash.
         Clean("Analyze_EnumNamesThatDifferOutsideAscii_ReportsNothing", """
             public enum Letters
             {
@@ -249,7 +245,7 @@ internal static class ChoiceCases
             }
             """),
 
-        // A name of several words depends on the JsonNamingPolicy of the settings, so it isn't checked.
+        // A name of several words depends on the `JsonNamingPolicy` of the settings, so the analyzer doesn't check it.
         Clean("Analyze_EnumNamesFromThePolicy_ReportsNothing", """
             public enum Build
             {
@@ -267,8 +263,7 @@ internal static class ChoiceCases
             }
             """),
 
-        // A member name of 1 word only changes its letter case under any naming policy, so a name or alias that matches it
-        // in any ASCII letter case clashes with it.
+        // A naming policy only changes the letter case of a 1-word member name, so a name or alias with the same letters always clashes.
         Flagged("Analyze_NameThatClashesWithAMemberName_ReportsAslopt007", """
             public enum Speed
             {
@@ -309,7 +304,7 @@ internal static class ChoiceCases
             At(1, D.ChoiceNameClash, "io", "io"),
             At(2, D.ChoiceNameClash, "Red", "red")),
 
-        // A converter reads the enum as 1 value, so its names don't matter to the reader.
+        // A converter reads the enum as 1 value, so the names of its members don't matter.
         Clean("Analyze_ConvertedEnum_SkipsEnumRules", """
             [JsonConverter(typeof(JsonStringEnumConverter))]
             public enum Wrapped
@@ -325,7 +320,7 @@ internal static class ChoiceCases
             }
             """),
 
-        // [ChoiceAlias(null, alias)] on an enum member stands for the member it's placed on.
+        // `[ChoiceAlias(null, alias)]` on an enum member stands for that member.
         Clean("Analyze_AliasWithNullMemberOnEnumMember_ReportsNothing", """
             public enum Step
             {
@@ -342,7 +337,7 @@ internal static class ChoiceCases
             }
             """),
 
-        // On an option, [ChoiceAlias(null, alias)] leaves out the member it stands for.
+        // An alias on an option has to name a member, so `null` isn't allowed there.
         Flagged("Analyze_AliasWithNullMemberOnOption_ReportsAslopt006", """
             [Options]
             public sealed class A
@@ -361,7 +356,7 @@ internal static class ChoiceCases
             At(0, D.AliasNeedsMember, "crimson"),
             At(1, D.AliasNeedsMember, "")),
 
-        // The values of a recursive dictionary reach it again, so the reader doesn't take an alias on it, even with enum keys.
+        // The values of the dictionary are the dictionary type itself, so an alias doesn't fit it, even with enum keys.
         Flagged("Analyze_AliasOnRecursiveDictionary_ReportsAslopt006", """
             [Options]
             public sealed class Forest
@@ -374,7 +369,7 @@ internal static class ChoiceCases
             """ + Enums,
             At(0, D.AliasOnNonChoice)),
 
-        // An alias on an option fits an enum of another assembly, and clashes with an explicit name in any ASCII letter case.
+        // An alias on an option can stand for a member of an enum from another assembly.
         Clean("Analyze_AliasOnEnumFromMetadata_ReportsNothing", """
             [Options]
             public sealed class Days
@@ -402,7 +397,7 @@ internal static class ChoiceCases
             """,
             At(0, D.ChoiceNameClash, "Alpha", "alpha")),
 
-        // An enum in the compilation is reported once, at the enum, however many options and marked types reach it.
+        // An enum with source is only reported once, at the enum, while the reader throws for every marked type that reaches it.
         Flagged("Analyze_EnumReachedBySeveralOptions_ReportsOnceAtTheEnum", """
             public enum Twice
             {
@@ -431,7 +426,7 @@ internal static class ChoiceCases
             """,
             At(0, D.ChoiceNameClash, "a", "A")) with { Refusals = [D.ChoiceNameClash, D.ChoiceNameClash] },
 
-        // An array passes as the value of the alias, which isn't a value of the enum.
+        // An array binds to the member parameter as 1 value, which isn't a value of the enum.
         Flagged("Analyze_AliasWithArrayMember_ReportsAslopt006", """
             public enum Mood
             {
@@ -479,7 +474,7 @@ internal static class ChoiceCases
             At(3, D.AliasOfAnotherType, "object[]", "Color"),
             At(4, D.AliasNeedsMember, "crimson")),
 
-        // [ChoiceAlias] allows multiple, so an overriding property keeps the aliases of the property it overrides.
+        // `[ChoiceAlias]` allows multiple, so an overriding property also inherits the aliases of its base.
         Flagged("Analyze_AliasesOfAnOverriddenProperty_ClashWithTheOverridingOnes", """
             public enum Mode
             {

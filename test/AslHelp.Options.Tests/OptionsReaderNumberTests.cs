@@ -11,10 +11,8 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class OptionsReaderNumberTests
 {
-    // Lists numbers with large exponents. Each one comes with whether System.Text.Json on .NET Framework reads it as a
-    // double or a float and whether it reads it as a decimal. System.Text.Json on .NET reads every one of them.
-    // 1.5e-2147483646 counts as 15e-2147483647 for the range of a double, because that range counts the digits as 1
-    // whole number.
+    // `IsDouble` and `IsDecimal` state if System.Text.Json reads the number on .NET Framework. On .NET it reads every number.
+    // The range of a `double` counts the digits as 1 whole number, so `1.5e-2147483646` counts as `15e-2147483647`.
     private static readonly (string Text, bool IsDouble, bool IsDecimal)[] _numbers =
     [
         ("1e-2147483647", true, true),
@@ -35,13 +33,8 @@ public class OptionsReaderNumberTests
         ("1e-99999999999999999999", false, false),
     ];
 
-    /// <summary>
-    ///     Gets each number with each floating-point type and whether System.Text.Json on .NET Framework reads it.
-    /// </summary>
     public static IEnumerable<TestCaseData> Numbers => _numbers.SelectMany(static number => Cases(number.Text, number.IsDouble, number.IsDecimal));
 
-    // System.Text.Json on .NET Framework reads exactly the numbers of the table, and System.Text.Json on .NET reads
-    // every one of them.
     [TestCaseSource(nameof(Numbers))]
     public void Deserialize_LargeExponent_MatchesTheTable(Type type, string text, bool isReadOnNetFramework)
     {
@@ -50,8 +43,7 @@ public class OptionsReaderNumberTests
         Assert.That(Deserialize(type, text) is not null, Is.EqualTo(isReadOnNetFramework || !isNetFramework));
     }
 
-    // A number that System.Text.Json reads on every framework reads as the same value. Any other number fails on every
-    // framework.
+    // A number that System.Text.Json on .NET Framework can't read fails on every framework.
     [TestCaseSource(nameof(Numbers))]
     public void Read_LargeExponent_ReadsWhatEveryFrameworkReads(Type type, string text, bool isReadOnNetFramework)
     {

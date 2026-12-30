@@ -11,7 +11,6 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class CheckContextTests
 {
-    // A check that throws inside a buffer leaves the writer of the document in place.
     [Test]
     public void Buffer_CheckThrows_RestoresWriter()
     {
@@ -28,7 +27,6 @@ public class CheckContextTests
         Assert.That(context.Writer, Is.SameAs(writer));
     }
 
-    // A value discarded inside a buffer doesn't reach the buffer. The writes after the discard still reach it.
     [Test]
     public void Buffer_DiscardInside_KeepsOnlyTheWritesOutsideTheDiscard()
     {
@@ -54,7 +52,6 @@ public class CheckContextTests
         Assert.That(Encoding.UTF8.GetString(buffered), Is.EqualTo("[1,3]"));
     }
 
-    // A discard inside a discard keeps the places off until the outer one ends.
     [Test]
     public void Discard_Nested_RestoresThePlacesOnlyAtTheOuterEnd()
     {
@@ -80,7 +77,6 @@ public class CheckContextTests
         }
     }
 
-    // A check that throws while its output is discarded leaves the writer and the places of the document in place.
     [Test]
     public void Discard_CheckThrows_RestoresWriterAndPlaces()
     {

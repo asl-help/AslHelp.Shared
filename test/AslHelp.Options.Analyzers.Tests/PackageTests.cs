@@ -12,20 +12,19 @@ namespace AslHelp.Options.Analyzers.Tests;
 [TestFixture]
 public class PackageTests
 {
-    // The build of this project writes RoslynVersion into its metadata. Roslyn assembly versions end in .0.
+    // Reads the version that the build writes into the metadata, and adds the `.0` that a Roslyn assembly version ends in.
     private static readonly Version _roslynVersion = Version.Parse(typeof(PackageTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(static attribute => attribute.Key == "RoslynVersion")
         .Value + ".0");
 
-    // The build of this project packs AslHelp.Options into the folder in its PackageFolder metadata.
+    // Reads the folder that the build packs AslHelp.Options into.
     private static readonly string _packageFolder = typeof(PackageTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(static attribute => attribute.Key == "PackageFolder")
         .Value!;
 
-    // NuGet passes every DLL under analyzers/dotnet/cs to the C# compiler of a project that references the package. The
-    // analyzer doesn't have a package of its own, so the package doesn't depend on one.
+    // The analyzer ships inside the package, because it doesn't have a package of its own.
     [Test]
     public void Package_AfterPack_HasTheAnalyzerUnderAnalyzersDotnetCs()
     {
@@ -47,8 +46,7 @@ public class PackageTests
         }
     }
 
-    // Visual Studio runs the compiler on .NET Framework and only loads an analyzer built against its compiler or an older
-    // one. So the package ships the netstandard2.0 build, compiled against RoslynVersion.
+    // Visual Studio runs the compiler on .NET Framework and can't load an analyzer built against a newer compiler.
     [Test]
     public void Package_AfterPack_HasTheNetStandardAnalyzerOfTheCompilerVersion()
     {

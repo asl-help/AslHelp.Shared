@@ -13,7 +13,7 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class OptionsReaderValidationTests
 {
-    // A validation attribute runs for a null value too, as Validator runs it for a null property.
+    // An attribute also runs for `null`, as in `Validator`.
     [Test]
     public void Read_NullForAMemberWithAnAttribute_RunsTheAttribute()
     {
@@ -22,7 +22,7 @@ public class OptionsReaderValidationTests
         Assert.That((error.Kind, error.Path, error.Message), Is.EqualTo((OptionsErrorKind.InvalidValue, "name", "'name' can't be null.")));
     }
 
-    // A null that the member doesn't take is 1 error, because the attribute only runs on a value without errors.
+    // An attribute only runs on a value without errors, so there's only 1 error.
     [Test]
     public void Read_NullForANonNullableMemberWithAnAttribute_IsNullNotAllowedOnly()
     {
@@ -31,7 +31,6 @@ public class OptionsReaderValidationTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.NullNotAllowed, "count")));
     }
 
-    // An attribute on the class runs on the bound section, with the position of the section.
     [Test]
     public void Read_ClassAttributeOnASection_ReportsTheSection()
     {
@@ -42,7 +41,6 @@ public class OptionsReaderValidationTests
             Is.EqualTo((OptionsErrorKind.InvalidValue, "bounds", "'bounds' needs min at most max.", 1, 11)));
     }
 
-    // An attribute on the class of the root runs on the bound document.
     [Test]
     public void Read_ClassAttributeOnTheRoot_ReportsTheDocument()
     {
@@ -51,7 +49,6 @@ public class OptionsReaderValidationTests
         Assert.That((error.Kind, error.Path, error.Message), Is.EqualTo((OptionsErrorKind.InvalidValue, "", "The document needs min at most max.")));
     }
 
-    // The section binds once the attribute passes.
     [Test]
     public void Read_ClassAttributePasses_Binds()
     {
@@ -60,7 +57,7 @@ public class OptionsReaderValidationTests
         Assert.That((holder.Bounds!.Min, holder.Bounds.Max), Is.EqualTo((1, 5)));
     }
 
-    // A section with an error isn't bound, so its own rules don't run.
+    // A section with an error isn't bound, so its rules don't run.
     [Test]
     public void Read_SectionWithAnError_SkipsTheClassAttribute()
     {
@@ -69,7 +66,7 @@ public class OptionsReaderValidationTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.InvalidNumber, "bounds.min")));
     }
 
-    // A result of Validate for a member goes to the key of that member, at the position of its value.
+    // The error is at the value of the member that `Validate` names.
     [Test]
     public void Read_ValidatableObjectWithAMemberName_ReportsTheKey()
     {
@@ -80,7 +77,6 @@ public class OptionsReaderValidationTests
             Is.EqualTo((OptionsErrorKind.InvalidValue, "endTime", "EndTime is before Start.", 1, 22)));
     }
 
-    // The C# member in a result of Validate maps to its key under the snake case policy.
     [Test]
     public void Read_ValidatableObjectUnderSnakeCase_ReportsTheKeyOfThePolicy()
     {
@@ -89,7 +85,7 @@ public class OptionsReaderValidationTests
         Assert.That(error.Path, Is.EqualTo("end_time"));
     }
 
-    // A result for a member the type doesn't have, or for no member, goes to the section.
+    // The error is at the section when `Validate` names an unknown member or no member.
     [TestCase("""{"items":[{"start":1,"endTime":2},{"start":0,"endTime":0}]}""", "items[1]")]
     [TestCase("""{"items":[{"start":-1,"endTime":2}]}""", "items[0]")]
     public void Read_ValidatableObjectWithoutAKnownMember_ReportsTheSection(string json, string path)
@@ -99,7 +95,6 @@ public class OptionsReaderValidationTests
         Assert.That((error.Kind, error.Path), Is.EqualTo((OptionsErrorKind.InvalidValue, path)));
     }
 
-    // Both the class attribute and Validate run on 1 bound value.
     [Test]
     public void Read_ClassAttributeAndValidatableObject_RunsBoth()
     {
@@ -108,7 +103,6 @@ public class OptionsReaderValidationTests
         Assert.That(errors.Select(static error => error.Message), Is.EqualTo(["The document needs min at most max.", "Max is too small."]));
     }
 
-    // The rules see the section that the sources merge into, as the bound value has it.
     [TestCase("""{"min":5}""", """{"max":1}""", false)]
     [TestCase("""{"min":1}""", """{"max":5}""", true)]
     public void Layers_ClassAttribute_ChecksTheMergedSection(string baseJson, string overrideJson, bool passes)
@@ -118,7 +112,6 @@ public class OptionsReaderValidationTests
         Assert.That(result.IsOk, Is.EqualTo(passes));
     }
 
-    // Every occurrence of a repeated key is checked, as for the other rules, though the last one wins.
     [Test]
     public void Read_RepeatedSection_ChecksTheReplacedOccurrence()
     {
@@ -127,7 +120,7 @@ public class OptionsReaderValidationTests
         Assert.That((error.Path, error.Line, error.Column), Is.EqualTo(("bounds", 1, 11)));
     }
 
-    // A getter-only section is filled into the object of the initializer, so the rules see the value it starts with.
+    // A getter-only section keeps the values of its initializer, so the rules check those too.
     [Test]
     public void Read_GetterOnlySection_ChecksTheFilledObject()
     {
@@ -141,7 +134,7 @@ public class OptionsReaderValidationTests
         }
     }
 
-    // A member that populates under JsonObjectCreationHandling is filled into the object of the initializer too.
+    // A populated section keeps the values of its initializer, so the rules check those too.
     [Test]
     public void Read_PopulatedSection_ChecksTheFilledObject()
     {
@@ -150,7 +143,7 @@ public class OptionsReaderValidationTests
         Assert.That((holder.Limits!.Min, holder.Limits.Max), Is.EqualTo((5, 10)));
     }
 
-    // The root of several types doesn't have a type of its own, so each part is checked after it binds.
+    // The root of several types doesn't have a type of its own, so its rules run after the bind and don't have a position.
     [Test]
     public void Read_SeveralTypes_ChecksEachPartWithoutAPosition()
     {
@@ -162,7 +155,6 @@ public class OptionsReaderValidationTests
             Is.EqualTo((OptionsErrorKind.InvalidValue, "", "The document needs min at most max.", "a.jsonc", (int?)null)));
     }
 
-    // A part that fails to bind keeps the errors of the parts before it.
     [Test]
     public void Read_SeveralTypesWithABindError_KeepsTheErrorsBefore()
     {
@@ -176,7 +168,6 @@ public class OptionsReaderValidationTests
             Is.EqualTo([("", "The document needs min at most max."), ("value", "failed the second time")]));
     }
 
-    // The object has to set a member of each [RequiredAnyOf].
     [Test]
     public void Read_RequiredAnyOfTwice_RequiresEachGroup()
     {
@@ -185,7 +176,6 @@ public class OptionsReaderValidationTests
         Assert.That((error.Kind, error.Message), Is.EqualTo((OptionsErrorKind.MissingRequired, "The document requires one of c, d.")));
     }
 
-    // [RequiredAnyOf] with 1 member requires that member.
     [Test]
     public void Read_RequiredAnyOfWithOneMember_RequiresIt()
     {
@@ -194,7 +184,6 @@ public class OptionsReaderValidationTests
         Assert.That(error.Message, Is.EqualTo("The document requires one of hash."));
     }
 
-    // A member listed twice counts once.
     [Test]
     public void Read_RequiredAnyOfWithARepeat_ListsTheMemberOnce()
     {
@@ -203,14 +192,13 @@ public class OptionsReaderValidationTests
         Assert.That(error.Message, Is.EqualTo("The document requires one of a, b."));
     }
 
-    // [RequiredAnyOf] without members doesn't require anything.
     [Test]
     public void Read_RequiredAnyOfWithoutMembers_Binds()
     {
         Assert.That(OptionsReader.Read<AnyOfEmpty>("{}", "a.jsonc").IsOk, Is.True);
     }
 
-    // The schema has 1 anyOf per group and leaves out a group without members, because anyOf: [] isn't a valid schema.
+    // A group without members isn't in the schema, because an empty `anyOf` isn't valid.
     [Test]
     public void Export_RequiredAnyOfGroups_WritesAnAnyOfPerGroup()
     {
@@ -224,7 +212,6 @@ public class OptionsReaderValidationTests
         }
     }
 
-    // A value listed twice in [RequiredWhen] counts once, also in the message.
     [Test]
     public void Read_RequiredWhenWithARepeatedValue_ListsTheValueOnce()
     {
@@ -233,7 +220,7 @@ public class OptionsReaderValidationTests
         Assert.That(error.Message, Is.EqualTo("'path' is required when 'kind' is \"file\"."));
     }
 
-    // A converter that throws while the rules of a section bind it ends in the error of the bind, at the value.
+    // The rules of a section read its values again, so a converter with its own state can throw there.
     [Test]
     public void Read_ConverterThatThrowsWhileTheClassAttributeBinds_ReturnsTheBindError()
     {
@@ -244,7 +231,7 @@ public class OptionsReaderValidationTests
             Is.EqualTo((OptionsErrorKind.InvalidValue, "bounds.value", "failed the second time", 1, 36)));
     }
 
-    // A converter that throws while a member attribute binds the value ends in the error of the bind, at the value.
+    // An attribute on a section reads its values again, so a converter with its own state can throw there.
     [Test]
     public void Read_ConverterThatThrowsWhileAMemberAttributeBinds_ReturnsTheBindError()
     {
@@ -255,7 +242,7 @@ public class OptionsReaderValidationTests
             Is.EqualTo((OptionsErrorKind.InvalidValue, "inner.value", "failed the second time", 1, 10)));
     }
 
-    // A converter that throws only while the rules of a section bind it still ends the read in the error of that bind.
+    // The read fails, even though the final bind would succeed.
     [Test]
     public void Read_ConverterThatThrowsOnlyWhileTheClassAttributeBinds_ReturnsTheBindError()
     {
@@ -264,7 +251,6 @@ public class OptionsReaderValidationTests
         Assert.That((error.Path, error.Message), Is.EqualTo(("bounds.value", "failed once")));
     }
 
-    // The error of a converter that throws while the rules of a section bind it comes with the other errors of the document.
     [Test]
     public void Read_ConverterThatThrowsWhileTheClassAttributeBindsAndAnotherError_ReturnsBoth()
     {
@@ -275,7 +261,6 @@ public class OptionsReaderValidationTests
             Is.EquivalentTo(["bounds.value", "unknown"]));
     }
 
-    // A converter that throws while the rules of a populated section fill its start object ends in the error of the bind.
     [Test]
     public void Read_ConverterThatThrowsWhileAPopulatedSectionFills_ReturnsTheBindError()
     {
@@ -284,7 +269,7 @@ public class OptionsReaderValidationTests
         Assert.That((error.Path, error.Message), Is.EqualTo(("bounds.value", "failed the second time")));
     }
 
-    // A result of Validate for a member of a part goes to the key of that member, without a position.
+    // A result of `Validate` for a part has the key of its member, but not a position.
     [Test]
     public void Read_SeveralTypesWithAValidateResultForAMember_ReportsTheKey()
     {
@@ -294,7 +279,7 @@ public class OptionsReaderValidationTests
         Assert.That((error.Path, error.Message, error.Line), Is.EqualTo(("endTime", "EndTime is before Start.", (int?)null)));
     }
 
-    // A result of Validate for a member that the document doesn't set goes to the key of that member, at the section.
+    // The document doesn't set the member, so the position is the position of the section.
     [Test]
     public void Read_ValidateResultForAnAbsentMember_ReportsTheKeyAtTheSection()
     {
@@ -303,7 +288,6 @@ public class OptionsReaderValidationTests
         Assert.That((error.Path, error.Message, error.Line, error.Column), Is.EqualTo(("items[0].endTime", "EndTime is before Start.", 1, 11)));
     }
 
-    // The class attribute runs on the value of a dictionary and on a struct as on any other section.
     [Test]
     public void Read_ClassAttributeOnADictionaryValueOrAStruct_ReportsTheValue()
     {
@@ -317,7 +301,6 @@ public class OptionsReaderValidationTests
         }
     }
 
-    // A type has to set a member of the [RequiredAnyOf] of its base class and of its own.
     [Test]
     public void Read_InheritedAndOwnRequiredAnyOf_RequiresEachGroup()
     {
@@ -328,14 +311,12 @@ public class OptionsReaderValidationTests
             Is.EquivalentTo(["The document requires one of c.", "The document requires one of a, b."]));
     }
 
-    // [RequiredAnyOf] with a null array doesn't require anything, as one without members.
     [Test]
     public void Read_RequiredAnyOfWithNull_Binds()
     {
         Assert.That(OptionsReader.Read<AnyOfNull>("{}", "a.jsonc").IsOk, Is.True);
     }
 
-    // A result of Validate without a message gets the message of an invalid value.
     [Test]
     public void Read_ValidateResultWithoutAMessage_ReportsAnInvalidValue()
     {
@@ -344,7 +325,6 @@ public class OptionsReaderValidationTests
         Assert.That((error.Kind, error.Message), Is.EqualTo((OptionsErrorKind.InvalidValue, "The document has a value that its type doesn't take.")));
     }
 
-    // The schema of several types has 1 anyOf for the group of each type.
     [Test]
     public void Export_SeveralTypesWithRequiredAnyOf_WritesAnAnyOfPerGroup()
     {
@@ -353,7 +333,6 @@ public class OptionsReaderValidationTests
         Assert.That(CountAnyOf(schema), Is.EqualTo(2));
     }
 
-    // Counts the rules of the object that are an anyOf.
     private static int CountAnyOf(JsonObject schema)
     {
         return schema["allOf"]?.AsArray().Count(static rule => rule!["anyOf"] is not null) ?? 0;
@@ -369,7 +348,7 @@ public class OptionsReaderValidationTests
     }
 }
 
-// Fails for null, so a case shows whether the attribute ran for a null value.
+// Fails for `null`, so a test shows whether the attribute ran.
 [AttributeUsage(AttributeTargets.Property)]
 file sealed class NotNullValueAttribute : ValidationAttribute
 {
@@ -449,7 +428,6 @@ file sealed class SecondTime
     public string? Value { get; set; }
 }
 
-// Reads a string the first time and throws every time after that, as a converter with state of its own could.
 file sealed class SecondTimeConverter : JsonConverter<string>
 {
     private int _reads;
@@ -465,7 +443,6 @@ file sealed class SecondTimeConverter : JsonConverter<string>
     }
 }
 
-// Throws only on the second read, as a converter with state of its own could.
 file sealed class OnceFailingConverter : JsonConverter<string>
 {
     private int _reads;

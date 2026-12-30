@@ -7,7 +7,7 @@ namespace AslHelp.Options.Tests;
 [TestFixture]
 public class WholeNumberTests
 {
-    // A JSON number with a whole value is a whole number in any of its forms, as in JSON Schema.
+    // A JSON number with a whole value is a whole number in every form, as in JSON Schema.
     [TestCase("0", false, 0UL)]
     [TestCase("-0", false, 0UL)]
     [TestCase("-0.0", false, 0UL)]
@@ -36,7 +36,7 @@ public class WholeNumberTests
         }
     }
 
-    // A fraction stays a fraction however small it is, because no floating-point type rounds it away.
+    // A small fraction isn't rounded to 0, because it isn't read as a floating-point number.
     [TestCase("1.5")]
     [TestCase("1e-400")]
     [TestCase("0.1")]
@@ -48,7 +48,6 @@ public class WholeNumberTests
         Assert.That(WholeNumber.TryReadNumber(text.AsSpan(), out _), Is.EqualTo(WholeNumberStatus.NotWhole));
     }
 
-    // A whole value past the range of ulong is out of range, also when only its exponent makes it large.
     [TestCase("18446744073709551616")]
     [TestCase("1e20")]
     [TestCase("1e400")]
@@ -59,7 +58,6 @@ public class WholeNumberTests
         Assert.That(WholeNumber.TryReadNumber(text.AsSpan(), out _), Is.EqualTo(WholeNumberStatus.OutOfRange));
     }
 
-    // A fraction of 150000 digits with an exponent of the same size is still read exactly.
     [Test]
     public void TryReadNumber_LongFractionWithALargeExponent_IsReadExactly()
     {
@@ -70,7 +68,7 @@ public class WholeNumberTests
         Assert.That((status, number), Is.EqualTo((WholeNumberStatus.Ok, new WholeNumber(IsNegative: false, 1))));
     }
 
-    // 400 digits are read without rounding: as out of range when whole, as a fraction when they have one.
+    // The digits aren't rounded, so a long number is out of range and a long fraction isn't whole.
     [Test]
     public void TryReadNumber_FourHundredDigits_IsReadExactly()
     {
@@ -83,7 +81,6 @@ public class WholeNumberTests
         }
     }
 
-    // Only the JSON number grammar reads, so a text source can't sneak in another spelling.
     [TestCase("")]
     [TestCase("-")]
     [TestCase("+1")]
@@ -101,7 +98,7 @@ public class WholeNumberTests
         Assert.That(WholeNumber.TryReadNumber(text.AsSpan(), out _), Is.EqualTo(WholeNumberStatus.Invalid));
     }
 
-    // The prefix and the digits take either case, while leading zeros don't count as significant digits.
+    // Leading zeros don't count as digits of the value.
     [TestCase("0x40", false, 64UL)]
     [TestCase("0X40", false, 64UL)]
     [TestCase("-0X10", true, 16UL)]
@@ -121,14 +118,13 @@ public class WholeNumberTests
         }
     }
 
-    // 17 significant hex digits don't fit in 64 bits, so the value is out of range instead of wrapping.
+    // 17 hex digits don't fit in 64 bits. The value must not wrap.
     [Test]
     public void TryReadHex_SeventeenDigits_IsOutOfRange()
     {
         Assert.That(WholeNumber.TryReadHex("0x10000000000000000".AsSpan(), out _), Is.EqualTo(WholeNumberStatus.OutOfRange));
     }
 
-    // Anything but -?0x followed by hex digits is invalid, also padding.
     [TestCase("0x")]
     [TestCase("-0x")]
     [TestCase("0x1G")]
@@ -142,7 +138,7 @@ public class WholeNumberTests
         Assert.That(WholeNumber.TryReadHex(text.AsSpan(), out _), Is.EqualTo(WholeNumberStatus.Invalid));
     }
 
-    // The bounds are inclusive on both ends, and a negative value needs a negative minimum, -0x0 included.
+    // The bounds are inclusive. A negative 0 counts as 0.
     [TestCase(false, 127UL, -128L, 127UL, true)]
     [TestCase(false, 128UL, -128L, 127UL, false)]
     [TestCase(true, 128UL, -128L, 127UL, true)]

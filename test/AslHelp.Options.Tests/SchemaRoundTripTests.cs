@@ -31,18 +31,15 @@ public class SchemaRoundTripTests
         "99999999999999999999",
     ];
 
-    /// <summary>
-    ///     Gets every case under every profile, with the cases of the default profile renamed for the others.
-    /// </summary>
     public static IEnumerable<TestCaseData> ProfiledCases
         => OptionsProfiles.All.SelectMany(static profile => OptionsCases.For(profile)
             .Select(@case => new TestCaseData(profile, @case).SetArgDisplayNames(profile.Name, @case.Name)));
 
-    // A document gets the same verdict from the reader and the schema of the same settings, apart from the listed exceptions.
+    // The schema only takes a document that fails to read if JSON Schema can't express the rule.
     [TestCaseSource(nameof(ProfiledCases))]
     public void Case_ReaderAndSchemaAgree(OptionsProfile profile, OptionsCase @case)
     {
-        // A pattern that times out in the reader would run without a limit in the validator.
+        // Skips a pattern that times out, because the validator doesn't have a time limit.
         if (@case.Expect is ExpectFail fail && fail.Errors.Any(static error => error.Kind == OptionsErrorKind.PatternTimeout))
         {
             Assert.Ignore("The validator matches without a time limit.");
@@ -79,7 +76,7 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Every exception a case names is on the list of 2.9, and each one that the corpus can show has a case.
+    // Every rule that the schema can't express needs a case, if a test run can show it.
     [Test]
     public void Exceptions_AreAllOnTheList()
     {
@@ -94,13 +91,11 @@ public class SchemaRoundTripTests
                 .OrderBy(static reason => reason),
         ];
 
-        // 5 needs a 32-bit process. 9 needs a reader on another framework than the exporter, because the frameworks
-        // fold some letters outside ASCII differently. A test run doesn't have either.
+        // Leaves out 5, which needs a 32-bit process, and 9, which needs a reader on another framework than the exporter.
         Assert.That(named, Is.EqualTo([1, 2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14]));
     }
 
-    // JSON Schema core 4.2.1 leaves an object with a key twice undefined. JsonSchema.Net 8.0.5 reads the first occurrence
-    // while the reader takes the last. So a decider set twice is a document the reader takes and the validator refuses.
+    // JSON Schema doesn't define a repeated key. JsonSchema.Net 8.0.5 reads the first value and the reader takes the last.
     [Test]
     public void Validate_RepeatedDecider_ReadsTheFirstOccurrence()
     {
@@ -113,8 +108,7 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Every document a profile reads, changed at every place, gets the same verdict from the reader and the schema of
-    // that profile. Where they disagree, the reader error has to be one the schema can't state, as IsOnTheList checks.
+    // Changes every document that reads at every place, because the cases alone don't cover every combination.
     [TestCaseSource(typeof(OptionsProfiles), nameof(OptionsProfiles.All))]
     public void Mutations_ReaderAndSchemaAgree(OptionsProfile profile)
     {
@@ -151,9 +145,7 @@ public class SchemaRoundTripTests
             $"{disagreements.Count} of {documents} documents disagree:\n{string.Join("\n", disagreements.Take(40))}");
     }
 
-    // The errors the schema can't state, by the list of 2.9: duplicate keys where the profile refuses repeated keys,
-    // depth, a hex string past its range, a dictionary key of a type without a pattern, a value that only fails in a
-    // leaf type, a converter or another validation attribute, and an enum string or key that isn't a name of the enum.
+    // Returns `true` for an error that the schema can't express, such as a value that only fails in a converter.
     private static bool IsOnTheList(OptionsError error)
     {
         bool isHexOutOfRange = error.Kind == OptionsErrorKind.OutOfRange
@@ -168,9 +160,7 @@ public class SchemaRoundTripTests
                 or OptionsErrorKind.UnknownChoice;
     }
 
-    // Changes the document at every place. It swaps each value for another kind, removes each key or writes it in another
-    // letter case, adds keys to each object, writes each key a 2nd time and turns each section into colon keys or sets it
-    // both ways.
+    // Changes values, removes, renames, adds and repeats keys, and turns sections into colon keys.
     private static IEnumerable<string> Mutations(JsonNode root)
     {
         foreach (var steps in Places(root, []))
@@ -250,7 +240,7 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Applies a change to a copy of the document, at the parent of the last step.
+    // Applies the change to a copy, so every change starts from the same document.
     private static string Change(
         JsonNode root,
         List<object> steps,
@@ -290,7 +280,7 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Returns the key with each ASCII letter in the other case. A key without one gets null.
+    // Returns `null` for a key without ASCII letters.
     private static string? OtherCase(string key)
     {
         char[] swapped = [.. key.Select(static c => c is >= 'a' and <= 'z' ? (char)(c - 32) : c is >= 'A' and <= 'Z' ? (char)(c + 32) : c)];
@@ -299,7 +289,7 @@ public class SchemaRoundTripTests
         return other == key ? null : other;
     }
 
-    // Writes the value of a key under another key, in the place of the key.
+    // Keeps the place of the key in the object.
     private static void Rename(
         JsonObject parent,
         string key,
@@ -314,20 +304,19 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Writes the last key of the steps a 2nd time with a copy of its value, at the end of its object. It copies the value
-    // because a validator reads the 1st occurrence and the reader takes the last, so another value is exception 11 either
-    // way. A JsonObject can't have a key twice, so the copy goes under a placeholder key whose text is then replaced.
+    // Repeats the key with the same value, because the validator reads the first value and the reader takes the last.
     private static string Repeat(
         JsonNode root,
         List<object> steps)
     {
         string key = (string)steps.Last();
+        // Writes the copy under a placeholder key and renames it in the text, because a `JsonObject` can't have a key twice.
         string text = Change(root, steps, static (parent, last) => parent![RepeatPlaceholder] = parent[(string)last!]?.DeepClone());
 
         return text.Replace(JsonValue.Create(RepeatPlaceholder).ToJsonString(), JsonValue.Create(key).ToJsonString(), StringComparison.Ordinal);
     }
 
-    // Turns "a": {"b": v} into "a:b": v, or keeps the section and adds "a:b" as well.
+    // Turns `"a": {"b": 1}` into `"a:b": 1`, or keeps the section and adds the first colon key.
     private static void Spread(
         JsonObject parent,
         string key,
@@ -350,8 +339,7 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Validates the document against the schema of the profile. Text the profile can't parse, such as a comment that
-    // it refuses, counts as refused.
+    // Counts text that doesn't parse under the profile as not valid.
     private static bool Validate(Type type, OptionsProfile profile, string json)
     {
         var schema = _schemas.GetOrAdd(
@@ -363,8 +351,7 @@ public class SchemaRoundTripTests
         return document is not null && schema.Evaluate(document.RootElement, new EvaluationOptions()).IsValid;
     }
 
-    // Parses a document that the mutations change. A document with a repeated key returns null, because a JsonObject
-    // throws when it enumerates a key twice.
+    // Returns `null` for a repeated key, because a `JsonObject` throws for it when something enumerates it.
     private static JsonNode? ParseNode(OptionsProfile profile, string json)
     {
         try
@@ -377,7 +364,7 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Parses the text with the options of DocumentOptionsOf. Text that doesn't parse returns null.
+    // Returns `null` for text that doesn't parse.
     private static JsonDocument? Parse(OptionsProfile profile, string json)
     {
         try
@@ -390,7 +377,7 @@ public class SchemaRoundTripTests
         }
     }
 
-    // Returns the options with the comments and trailing commas of the profile, without a depth limit.
+    // Leaves out the depth limit, because the schema can't express it.
     private static JsonDocumentOptions DocumentOptionsOf(OptionsProfile profile)
     {
         return new()

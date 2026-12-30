@@ -91,7 +91,7 @@ public partial class LoggerTests
         }
     }
 
-    // The logger reads the level of a sink when the sink is added, not once for every line.
+    // The logger reads the level of a sink once, when the sink is added.
     [Test]
     public void Log_ToASinkWhoseLevelChangesAfterItWasAdded_KeepsTheLevelItWasAddedWith()
     {
@@ -107,7 +107,7 @@ public partial class LoggerTests
         Assert.That(sink.Messages, Is.EqualTo(["worth knowing"]));
     }
 
-    // A disposed logger would never dispose a sink added to it, so the caller keeps it.
+    // A disposed logger doesn't take a sink, because the logger would never dispose that sink.
     [Test]
     public void AddSink_AfterDispose_Throws()
     {
@@ -127,7 +127,6 @@ public partial class LoggerTests
         Assert.That(() => logger.AddSink(null!), Throws.ArgumentNullException);
     }
 
-    // A sink that throws while it's disposed doesn't keep the sinks after it open.
     [Test]
     public void Dispose_ASinkThatThrows_StillDisposesTheOthersAndThrowsAfterwards()
     {
@@ -147,7 +146,7 @@ public partial class LoggerTests
         }
     }
 
-    // Writing takes no lock, so a sink that writes a line or adds a sink while it writes doesn't deadlock or throw.
+    // Writing doesn't take a lock, so a sink that writes a line or adds a sink during a write doesn't deadlock.
     [Test]
     public void Log_ASinkThatWritesAndAddsASinkWhileItWrites_Works()
     {
@@ -193,7 +192,6 @@ public partial class LoggerTests
         Assert.That(sink.Events.Select(static e => e.Indent), Is.EqualTo(depths));
     }
 
-    // A scope closes once, so disposing it again doesn't take the depth of the scope around it.
     [Test]
     public void BeginScope_DisposedTwice_KeepsTheOuterDepth()
     {
@@ -217,7 +215,7 @@ public partial class LoggerTests
         Assert.That(sink.Events.Select(static e => e.Indent), Is.EqualTo(depths));
     }
 
-    // A script disposes its scopes by hand, so it can dispose the outer one first, which closes the inner one with it.
+    // Disposing an outer scope first closes the inner scope with it.
     [Test]
     public void BeginScope_OuterDisposedBeforeInner_LeavesNoIndent()
     {
@@ -239,7 +237,6 @@ public partial class LoggerTests
         Assert.That(sink.Events.Select(static e => e.Indent), Is.EqualTo(depths));
     }
 
-    // Disposing an inner scope after its outer one doesn't close a scope that was opened after the outer one.
     [Test]
     public void BeginScope_InnerDisposedAfterItsOuter_KeepsALaterScopeOpen()
     {
@@ -260,7 +257,7 @@ public partial class LoggerTests
         Assert.That(sink.Events.Single().Indent, Is.EqualTo(1));
     }
 
-    // A stale inner scope doesn't close the newer scopes, even when they reach as deep as it did.
+    // A stale inner scope doesn't close newer scopes, even when they reach the same depth.
     [Test]
     public void BeginScope_InnerDisposedAfterNewerScopes_KeepsThemOpen()
     {
@@ -299,7 +296,7 @@ public partial class LoggerTests
         Assert.That(sink.Events.Single().Indent, Is.Zero);
     }
 
-    // Work started inside a scope starts at the depth of the scope.
+    // Work that starts inside a scope starts at the depth of the scope.
     [Test]
     public async Task Log_InATaskStartedInsideAScope_IsIndented()
     {
@@ -315,7 +312,7 @@ public partial class LoggerTests
         Assert.That(sink.Events.Single().Indent, Is.EqualTo(1));
     }
 
-    // A sink that formats later reads the depth from the event, so closing the scope first doesn't change the line.
+    // A sink that formats later reads the depth from the event, so the end of the scope doesn't change the line.
     [Test]
     public void Log_InsideAScope_KeepsTheDepthInTheEvent()
     {
@@ -333,7 +330,7 @@ public partial class LoggerTests
         Assert.That(LogFormatter.Create(LogLevel.Debug, includeTimestamp: false)(in logEvent), Is.EqualTo("[info]   => inner"));
     }
 
-    // The depth belongs to the async flow, so a line another thread writes while a scope is open isn't indented.
+    // The depth belongs to the async flow, so an open scope doesn't indent the lines of another thread.
     [Test]
     public void Log_OnAnotherThreadWhileAScopeIsOpen_IsNotIndented()
     {
@@ -364,7 +361,6 @@ public partial class LoggerTests
         Assert.That(sink.Events.Single().Indent, Is.Zero);
     }
 
-    // The logger adds its depth to the indent an event already has.
     [Test]
     public void Log_AnIndentedEventInsideAScope_AddsTheDepth()
     {
@@ -455,7 +451,7 @@ public partial class LoggerTests
 
         logger.Log(LogLevel.Trace, $"at 0x{address:X} and 0x{unsigned:X}");
 
-        // nint isn't IFormattable on .NET Framework 4.8.1, where the generic overload would render it in decimal.
+        // `nint` isn't `IFormattable` on .NET Framework, where the generic overload would write it in decimal.
         Assert.That(sink.Events.Single().Message, Is.EqualTo("at 0x7FF612345678 and 0x7FF612345678"));
     }
 
@@ -473,7 +469,7 @@ public partial class LoggerTests
     }
 
 #if NET
-    // An address appends through an overload of its own, so it costs no more than a long.
+    // An address has its own overload, so it allocates as much as a `long`.
     [Test]
     public void Log_AnAddressWithoutAFormat_AllocatesAsMuchAsALong()
     {
@@ -483,7 +479,7 @@ public partial class LoggerTests
         nint address = unchecked((nint)0x7FF612345678L);
         long number = 0x7FF612345678;
 
-        // The first lines warm up the cached builder and the list of events.
+        // Warms up the cached builder and the list of events.
         logger.Log(LogLevel.Trace, $"{address}");
         logger.Log(LogLevel.Trace, $"{number}");
 
@@ -499,8 +495,7 @@ public partial class LoggerTests
     }
 #endif
 
-    // A line reads the same on every machine, so a decimal separator never follows the culture of the thread.
-
+    // Values format in the invariant culture, so a line is the same on every machine.
     [Test]
     [SetCulture("de-DE")]
     public void Log_ANumberUnderACultureWithADecimalComma_WritesADecimalPoint()
@@ -562,10 +557,7 @@ public partial class LoggerTests
         Assert.That(sink.Events.Single().Message, Is.EqualTo("name bc True []"));
     }
 
-    // A value that writes a line of its own while it's formatted gets a builder of its own, so neither line mixes in
-
-    // the other.
-
+    // A value that logs while it's formatted uses its own builder, so the 2 lines don't mix.
     [Test]
     public void Log_AValueThatLogsWhileItIsFormatted_KeepsBothMessagesApart()
     {
@@ -652,8 +644,7 @@ public partial class LoggerTests
         Assert.That(sink.Events.Select(static e => (e.Message, e.Indent)), Is.EqualTo([("Reading 12 modules", 0), ("inside", 1)]));
     }
 
-    // A header that no sink writes opens no scope, so the lines under it aren't indented under a missing line.
-
+    // A header that no sink writes doesn't open a scope, because its lines would be indented under a missing line.
     [Test]
     public void BeginScope_WithAHeaderNoSinkWrites_IndentsNothing()
     {
@@ -731,7 +722,7 @@ public partial class LoggerTests
         }
     }
 
-    // A script passes a variable through `dynamic`, where the compiler doesn't warn about null.
+    // A script can pass `null` through `dynamic`, because the compiler doesn't warn there.
     [Test]
     public void Log_ANullMessageThroughDynamic_WritesAnEmptyMessage()
     {
@@ -830,7 +821,7 @@ public partial class LoggerTests
         }
     }
 
-    // A level below the sink skips the holes, so a value that costs something to read is never read.
+    // A level that no sink takes skips the holes, so the values in them aren't read.
     [TestCase(LogLevel.Trace)]
     [TestCase(LogLevel.Debug)]
     [TestCase(LogLevel.Information)]
@@ -855,7 +846,6 @@ public partial class LoggerTests
     }
 
 #if NET
-    // A trace line in a hot loop allocates nothing while trace is off.
     [TestCase(LogLevel.Trace)]
     [TestCase(LogLevel.Debug)]
     [TestCase(LogLevel.Information)]
@@ -877,8 +867,7 @@ public partial class LoggerTests
         Assert.That(allocated, Is.Zero);
     }
 
-    // Every marker shares the cached builder of the thread, so the first line at a new level takes the builder that a
-    // line at another level created. The lines run on a new thread, whose cache starts empty.
+    // All levels share the cached builder of the thread, so the first line at a new level doesn't create a builder.
     [Test]
     public void LogAtLevel_AfterALineAtAnotherLevel_ReusesTheCachedBuilder()
     {
@@ -888,7 +877,7 @@ public partial class LoggerTests
         int count = 12;
         double ratio = 0.5;
 
-        // Compiles every method on another thread, so the measured thread allocates nothing for the JIT.
+        // Compiles every method on another thread, so the JIT doesn't allocate on the measured thread.
         Thread compiler = new(() =>
         {
             foreach (var level in (LogLevel[])[LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error])
@@ -922,7 +911,7 @@ public partial class LoggerTests
         Assert.That(first, Is.EqualTo(second));
     }
 
-    // A string hole appends without a copy, and the marker isn't boxed, so the line allocates only its message.
+    // A string hole appends without a copy and nothing boxes, so the line only allocates its message.
     [Test]
     public void LogAtLevel_AnInterpolationASinkWrites_AllocatesOnlyTheMessage()
     {
@@ -932,14 +921,14 @@ public partial class LoggerTests
         string map = "Canyon";
         string message = $"Loaded {map}.";
 
-        // The first line creates the cached builder.
+        // Creates the cached builder.
         logger.LogInformation($"Loaded {map}.");
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         logger.LogInformation($"Loaded {map}.");
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-        // A string takes its header, 2 bytes for each character and a terminator, rounded up to 8 bytes.
+        // Allows 32 bytes for the header, the terminator and the rounding, and 2 bytes for each character.
         using (Assert.EnterMultipleScope())
         {
             Assert.That(allocated, Is.GreaterThanOrEqualTo(2L * message.Length));
@@ -999,7 +988,7 @@ public partial class LoggerTests
         }
     }
 
-    // A value that logs while it's formatted takes a builder of its own, so neither line is torn.
+    // A value that logs while it's formatted uses its own builder, so both lines stay whole.
     [Test]
     public void LogAtLevel_AValueThatLogsAtAnotherLevel_WritesBothLinesWhole()
     {
@@ -1015,7 +1004,7 @@ public partial class LoggerTests
             Is.EqualTo([(LogLevel.Debug, "inner 1"), (LogLevel.Warning, "outer nested end")]));
     }
 
-    // The marker for a level the call passes stands for `Off`, so a handler built without a level writes nothing.
+    // A handler without a level uses `LogLevel.Off`, so it doesn't write anything.
     [Test]
     public void Log_AnUnspecifiedHandlerBuiltWithoutALevel_WritesNothing()
     {
@@ -1035,8 +1024,7 @@ public partial class LoggerTests
         }
     }
 
-    // Each form binds at compile time. `null` goes to the string overload. An interpolation without holes or with only
-    // constant holes writes its text, whichever overload the compiler picks.
+    // Each call has to compile. `null` binds to the string overload, and an interpolation with constant holes writes its text.
     [Test]
     public void LogDebug_NullPlainAndConstantMessages_WriteTheExpectedMessages()
     {
@@ -1112,7 +1100,6 @@ public partial class LoggerTests
         return new(level, message, "", "", 0);
     }
 
-    // Calls the interpolated overload for the level, with a hole that renders `value` and a hole that calls `evaluate`.
     private static void LogAtLevel(Logger logger, LogLevel level, Counted value, Func<int> evaluate)
     {
         switch (level)

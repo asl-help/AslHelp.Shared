@@ -24,7 +24,7 @@ public class OptionsAnalyzerTests
         "ASLOPT006", "ASLOPT007", "ASLOPT008", "ASLOPT009", "ASLOPT010",
     ];
 
-    // The build of this project writes the repo folder into its RootFolder metadata.
+    // Reads the repo folder that the build writes into the metadata.
     private static readonly string _rootFolder = typeof(OptionsAnalyzerTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(static attribute => attribute.Key == "RootFolder")
@@ -32,7 +32,6 @@ public class OptionsAnalyzerTests
 
     private static IEnumerable<TestCaseData> Cases => AnalyzerCase.All.Select(static @case => new TestCaseData(@case).SetName(@case.Name));
 
-    // Each case reports exactly its diagnostics, with their messages, at their locations.
     [TestCaseSource(nameof(Cases))]
     public async Task Analyze_Case_ReportsTheExpectedDiagnostics(object testCase)
     {
@@ -41,7 +40,6 @@ public class OptionsAnalyzerTests
         await AnalyzerVerifier.VerifyAsync(@case.Source, @case.Expected).ConfigureAwait(false);
     }
 
-    // A compilation without AslHelp.Options can't mark a type, so nothing is reported and nothing fails.
     [Test]
     public async Task Analyze_OptionsAttributeMissingFromCompilation_ReportsNothing()
     {
@@ -56,7 +54,7 @@ public class OptionsAnalyzerTests
             referencesOptions: false).ConfigureAwait(false);
     }
 
-    // An attribute argument that doesn't compile is left to the compiler, which reports it already.
+    // The compiler already reports an argument that doesn't compile, so the analyzer ignores it.
     [Test]
     public async Task Analyze_AttributesThatDoNotCompile_ReportOnlyCompilerErrors()
     {
@@ -106,7 +104,7 @@ public class OptionsAnalyzerTests
             []).ConfigureAwait(false);
     }
 
-    // The readme sample reports the warning of the readme at line 7, column 6, which is where the attribute starts.
+    // The warning in the readme is at line 7, column 6, where the attribute starts.
     [Test]
     public async Task Analyze_ReadmeSample_ReportsTheReadmeWarning()
     {
@@ -124,8 +122,7 @@ public class OptionsAnalyzerTests
             [new DiagnosticResult(OptionsDescriptors.RuleDoesNotFit).WithSpan(7, 6, 7, 18).WithArguments("Range", "string")]).ConfigureAwait(false);
     }
 
-    // A base type of a project reference has source locations in a tree of the other project. Each diagnostic for it is
-    // reported at the marked type, because Roslyn throws for a diagnostic in a tree outside the compilation.
+    // Roslyn throws for a diagnostic in a tree of another project, so a base type from there is reported at the marked type.
     [Test]
     public async Task Analyze_BaseTypeFromProjectReference_ReportsAtTheMarkedType()
     {
@@ -147,8 +144,7 @@ public class OptionsAnalyzerTests
             """).ConfigureAwait(false);
     }
 
-    // An enum of a project reference has source locations in a tree of the other project, so each marked type reports
-    // the enum at its own option.
+    // An enum of another project is reported at the option of each marked type, because its own tree isn't in the compilation.
     [Test]
     public async Task Analyze_EnumFromProjectReference_ReportsAtEachOption()
     {
@@ -181,7 +177,7 @@ public class OptionsAnalyzerTests
             """).ConfigureAwait(false);
     }
 
-    // A collection whose item type grows at every level never repeats a type. The depth limit ends its checks.
+    // The item type grows at every level and never repeats, so only the depth limit ends the check.
     [Test]
     public async Task Analyze_CollectionThatGrowsWithoutEnd_Returns()
     {
@@ -206,7 +202,7 @@ public class OptionsAnalyzerTests
             []).ConfigureAwait(false);
     }
 
-    // The type argument of a type parameter only shows in a read, so a rule on it isn't checked against its constraints.
+    // A type parameter only gets its type argument in a read, so the analyzer doesn't check a rule on it.
     [Test]
     public async Task Analyze_RuleOnTypeParameter_ReportsNothing()
     {
@@ -222,7 +218,7 @@ public class OptionsAnalyzerTests
             []).ConfigureAwait(false);
     }
 
-    // The 10 IDs are warnings of 1 category. Each descriptor has a case, also when it shares its ID with other descriptors.
+    // Each descriptor needs a case, even if it shares its ID with other descriptors.
     [Test]
     public void Descriptors_EveryDescriptor_IsAWarningWithACase()
     {
@@ -244,7 +240,7 @@ public class OptionsAnalyzerTests
         }
     }
 
-    // Each ID links to the anchor GitHub builds for its 1 heading in the package readme.
+    // The link needs the anchor that GitHub creates for the heading of the ID.
     [Test]
     public void Descriptors_EveryDescriptor_LinksToTheReadmeHeadingOfItsId()
     {
