@@ -5,28 +5,22 @@ using System.Text.Json;
 namespace AslHelp.Options;
 
 /// <summary>
-///     Provides methods that read an integer written as a JSON number or as a <c>"0x"</c> hex string.
+///     Provides methods that read an integer written as a number or as a <c>"0x"</c> hex string.
 /// </summary>
 /// <remarks>
-///     JSON doesn't have hex literals, so a document writes a hex value as a string such as <c>"0x4D0"</c> or
-///     <c>"-0x10"</c>, with the prefix and digits in either case. A hex value outside the range fails like a number
-///     outside the range, instead of wrapping around to a negative number.
+///     The prefix and the digits of a hex string can be in either letter case.
 /// </remarks>
 public static class HexNumber
 {
     /// <summary>
-    ///     Converts the text of a whole number or a <c>"0x"</c> hex string to a signed integer, as the reader converts a
-    ///     <see cref="OptionsSource.Text"/> value for an integer option.
+    ///     Converts a whole number or a <c>"0x"</c> hex string to a signed integer.
     /// </summary>
     /// <param name="text">The text to convert, such as <c>1232</c>, <c>0x4D0</c> or <c>-0x10</c>.</param>
-    /// <param name="value">
-    ///     When this method returns, the integer that <paramref name="text"/> stands for, if the conversion succeeded;
-    ///     otherwise, 0.
-    /// </param>
+    /// <param name="value">The integer if the conversion succeeds, or 0 for a failure.</param>
     /// <returns>
-    ///     <see langword="true"/> if <paramref name="text"/> is a JSON number with a whole value, such as <c>16</c> or
-    ///     <c>1.6e1</c>, or a hex string, within the range of <see cref="long"/>; otherwise, <see langword="false"/>,
-    ///     including when <paramref name="text"/> is <see langword="null"/>.
+    ///     <see langword="true"/> if <paramref name="text"/> is a hex string or a JSON number with a whole value, such
+    ///     as <c>16</c> or <c>1.6e1</c>, and fits in a <see cref="long"/>, or <see langword="false"/> for any other
+    ///     text or <see langword="null"/>.
     /// </returns>
     public static bool TryParse(
         string? text,
@@ -36,18 +30,14 @@ public static class HexNumber
     }
 
     /// <summary>
-    ///     Converts the text of a whole number or a <c>"0x"</c> hex string to an unsigned integer, as the reader converts
-    ///     a <see cref="OptionsSource.Text"/> value for an unsigned option.
+    ///     Converts a whole number or a <c>"0x"</c> hex string to an unsigned integer.
     /// </summary>
-    /// <param name="text">The text to convert, such as <c>1232</c> or <c>0xFFFFFFFFFFFFFFFF</c>.</param>
-    /// <param name="value">
-    ///     When this method returns, the integer that <paramref name="text"/> stands for, if the conversion succeeded;
-    ///     otherwise, 0.
-    /// </param>
+    /// <param name="text">The text to convert, such as <c>1232</c> or <c>0x4D0</c>.</param>
+    /// <param name="value">The integer if the conversion succeeds, or 0 for a failure.</param>
     /// <returns>
-    ///     <see langword="true"/> if <paramref name="text"/> is a JSON number with a whole value, such as <c>16</c>,
-    ///     <c>-0</c> or <c>1.6e1</c>, or a hex string without a minus sign, within the range of <see cref="ulong"/>;
-    ///     otherwise, <see langword="false"/>, including when <paramref name="text"/> is <see langword="null"/>.
+    ///     <see langword="true"/> if <paramref name="text"/> is a hex string without a minus sign or a JSON number with
+    ///     a whole value, such as <c>16</c> or <c>1.6e1</c>, and fits in a <see cref="ulong"/>, or
+    ///     <see langword="false"/> for any other text or <see langword="null"/>.
     /// </returns>
     public static bool TryParse(
         string? text,
@@ -60,13 +50,11 @@ public static class HexNumber
     ///     Converts a JSON number or a <c>"0x"</c> hex string to a signed integer.
     /// </summary>
     /// <param name="element">The element to convert.</param>
-    /// <param name="value">
-    ///     When this method returns, the integer that <paramref name="element"/> stands for, if the conversion
-    ///     succeeded; otherwise, 0.
-    /// </param>
+    /// <param name="value">The integer if the conversion succeeds, or 0 for a failure.</param>
     /// <returns>
-    ///     <see langword="true"/> if <paramref name="element"/> is a number with a whole value, such as <c>16</c> or
-    ///     <c>1.6e1</c>, or a hex string, within the range of <see cref="long"/>; otherwise, <see langword="false"/>.
+    ///     <see langword="true"/> if <paramref name="element"/> is a hex string or a number with a whole value, such as
+    ///     <c>16</c> or <c>1.6e1</c>, and fits in a <see cref="long"/>, or <see langword="false"/> for any other
+    ///     element.
     /// </returns>
     public static bool TryParse(
         JsonElement element,
@@ -79,14 +67,11 @@ public static class HexNumber
     ///     Converts a JSON number or a <c>"0x"</c> hex string to an unsigned integer.
     /// </summary>
     /// <param name="element">The element to convert.</param>
-    /// <param name="value">
-    ///     When this method returns, the integer that <paramref name="element"/> stands for, if the conversion
-    ///     succeeded; otherwise, 0.
-    /// </param>
+    /// <param name="value">The integer if the conversion succeeds, or 0 for a failure.</param>
     /// <returns>
-    ///     <see langword="true"/> if <paramref name="element"/> is a number with a whole value, such as <c>16</c> or
-    ///     <c>-0</c>, or a hex string without a minus sign, within the range of <see cref="ulong"/>; otherwise,
-    ///     <see langword="false"/>.
+    ///     <see langword="true"/> if <paramref name="element"/> is a hex string without a minus sign or a number with a
+    ///     whole value, such as <c>16</c> or <c>1.6e1</c>, and fits in a <see cref="ulong"/>, or
+    ///     <see langword="false"/> for any other element.
     /// </returns>
     public static bool TryParse(
         JsonElement element,
@@ -95,7 +80,7 @@ public static class HexNumber
         return ToUInt64(TryRead(element, isSigned: false, out var number), number, out value);
     }
 
-    // A string with an escape of an unpaired surrogate can't be decoded, so it's no hex string either.
+    // `GetString` throws for an escaped unpaired surrogate, which isn't in a hex string either.
     private static string? ReadString(JsonElement element)
     {
         try
@@ -171,7 +156,7 @@ public static class HexNumber
             : WholeNumber.TryReadNumber(text.AsSpan(), out number) == WholeNumberStatus.Ok;
     }
 
-    // A hex string with a minus sign doesn't read as an unsigned value, also -0x0, as for an unsigned option.
+    // Checks the sign too, because `-0x0` is in the range of an unsigned integer but isn't valid for one.
     private static bool TryReadHex(
         string? text,
         bool isSigned,

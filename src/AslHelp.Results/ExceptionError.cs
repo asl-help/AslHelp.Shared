@@ -6,9 +6,8 @@ namespace AslHelp;
 ///     Represents a <see cref="ResultError"/> that wraps a caught exception.
 /// </summary>
 /// <remarks>
-///     Unlike the other errors, this record isn't sealed, because a library derives from it to add context, such as
-///     the file it couldn't read. <c>Unwrap</c> and <c>Expect</c> keep the exception of a derived error as the
-///     <see cref="Exception.InnerException"/> too.
+///     Derive from this record to add context, such as the path of a file that couldn't be read.
+///     <c>Unwrap</c> and <c>Expect</c> throw with the wrapped exception as the <see cref="Exception.InnerException"/>.
 /// </remarks>
 public record ExceptionError : ResultError
 {
@@ -18,7 +17,7 @@ public record ExceptionError : ResultError
     ///     Initializes a new instance of the <see cref="ExceptionError"/> class.
     /// </summary>
     /// <param name="exception">The exception to wrap.</param>
-    /// <param name="message">The message of the error, or <see langword="null"/> for the message of the exception.</param>
+    /// <param name="message">The error's message, or <see langword="null"/> for the exception's message.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="exception"/> is <see langword="null"/>.
     /// </exception>
@@ -36,22 +35,18 @@ public record ExceptionError : ResultError
     public Exception Exception { get; }
 
     /// <summary>
-    ///     Gets the message of the error.
+    ///     Gets the message the error was created with. Without one, this is the wrapped exception's message.
     /// </summary>
-    /// <value>
-    ///     The message the error was created with, or the message of the wrapped exception when it was created
-    ///     without one.
-    /// </value>
     public override string Message => _message ?? Exception.Message;
 
     /// <summary>
     ///     Creates an <see cref="ExceptionError"/> that wraps the specified exception.
     /// </summary>
     /// <param name="exception">The exception to wrap.</param>
-    /// <param name="message">The message of the error, or <see langword="null"/> for the message of the exception.</param>
+    /// <param name="message">The error's message, or <see langword="null"/> for the exception's message.</param>
     /// <returns>
-    ///     An <see cref="ExceptionError"/> whose message is <paramref name="message"/>, or the message of
-    ///     <paramref name="exception"/> when <paramref name="message"/> is <see langword="null"/>.
+    ///     An <see cref="ExceptionError"/> whose message is <paramref name="message"/>, or the exception's message when
+    ///     <paramref name="message"/> is <see langword="null"/>.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="exception"/> is <see langword="null"/>.

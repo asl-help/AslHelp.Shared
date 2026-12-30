@@ -1,7 +1,7 @@
 <Project>
 
   <PropertyGroup>
-    <Description>Logging for asl-help: a logger that writes to sinks, such as a file that trims itself.</Description>
+    <Description>Logging for asl-help. Provides a small logger that writes to sinks.</Description>
     <PackageTags>logging</PackageTags>
   </PropertyGroup>
 

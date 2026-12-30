@@ -64,7 +64,7 @@ jobs:
         if: matrix.package == 'Options.Analyzers'
         run: >
           dotnet test test/AslHelp.Options.Analyzers.Tests/AslHelp.Options.Analyzers.Tests.csproj
-          -p:AnalyzerTestOnFloor=true
+          -p:RoslynTestVersion=5.0.0
 
       - name: run samples
         if: matrix.package == 'Options' && runner.os == 'Linux'

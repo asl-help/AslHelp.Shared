@@ -10,32 +10,21 @@ namespace AslHelp.Options;
 ///     Provides methods that export the JSON schema for the documents that <see cref="OptionsReader"/> reads.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Every document the reader takes validates against the schema, because the schema comes from the same
-///         contract that the reader checks a document against. It covers the colon keys of every object, integers as a
-///         number or a hex string, the rules of the validation attributes, <see cref="RequiredWhenAttribute"/> and
-///         <see cref="RequiredAnyOfAttribute"/>.
-///     </para>
-///     <para>
-///         An enum lists its names and aliases for an editor to complete and takes any string. Only the reader refuses a
-///         string that isn't a value of the enum. A <see cref="RequiredWhenAttribute"/> on an enum sibling only matches
-///         the names, the aliases and the number of its value.
-///     </para>
-///     <para>
-///         The schema follows the settings. It takes keys in any letter case when
-///         <see cref="System.Text.Json.JsonSerializerOptions.PropertyNameCaseInsensitive"/> is on and takes unknown keys
-///         where the reader drops them. The depth, comment and trailing comma settings aren't part of a schema.
-///     </para>
-///     <para>
-///         The schema takes some documents that fail to read, because JSON Schema can't express their rules:
-///     </para>
+///     Some documents are valid in the schema but fail to read, for reasons such as:
 ///     <list type="bullet">
 ///         <item>
-///             <description>a key that's set twice when the settings don't allow repeated keys</description>
+///             <description>
+///                 a string that doesn't stand for a value of its enum
+///             </description>
 ///         </item>
 ///         <item>
 ///             <description>
-///                 a document that nests deeper than <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/>
+///                 a repeated key when the settings don't allow it
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 a value that nests deeper than <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/>
 ///             </description>
 ///         </item>
 ///         <item>
@@ -46,14 +35,19 @@ namespace AslHelp.Options;
 ///         </item>
 ///         <item>
 ///             <description>
-///                 a date, a URI or another value that System.Text.Json reads itself, which has the right form but still
-///                 isn't valid, such as the time span <c>25:00:00</c>
+///                 a value that only has the right form, such as the time span <c>25:00:00</c>
 ///             </description>
 ///         </item>
 ///         <item>
 ///             <description>
-///                 a value that fails in a converter, in another validation attribute or in
+///                 a value that fails in a converter, another validation attribute or
 ///                 <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/>
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 a missing <see cref="RequiredWhenAttribute"/> option when its enum sibling is written in another
+///                 form, such as <c>File</c> for <c>file</c>
 ///             </description>
 ///         </item>
 ///     </list>
@@ -61,14 +55,12 @@ namespace AslHelp.Options;
 public static class OptionsSchemaExporter
 {
     /// <summary>
-    ///     Exports the schema for the documents that <see cref="OptionsReader.Read{T}(string, string)"/> reads into an
-    ///     options type.
+    ///     Exports the schema for an options type.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
     /// <param name="title">The title of the schema.</param>
     /// <returns>
-    ///     A new draft 2020-12 schema whose first keys are <c>$schema</c> and <c>title</c>, with 1 <c>$defs</c> entry
-    ///     for each nested options type.
+    ///     A new draft 2020-12 schema.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="title"/> is <see langword="null"/>.
@@ -82,16 +74,13 @@ public static class OptionsSchemaExporter
     }
 
     /// <summary>
-    ///     Exports the schema for the documents that
-    ///     <see cref="OptionsReader.Read{T}(string, string, OptionsReaderSettings)"/> reads into an options type with the
-    ///     same settings.
+    ///     Exports the schema for an options type with the specified settings.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
     /// <param name="title">The title of the schema.</param>
-    /// <param name="settings">The settings of the read that the schema describes.</param>
+    /// <param name="settings">The settings that the documents are read with.</param>
     /// <returns>
-    ///     A new draft 2020-12 schema whose first keys are <c>$schema</c> and <c>title</c>, with 1 <c>$defs</c> entry
-    ///     for each nested options type.
+    ///     A new draft 2020-12 schema.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="title"/> or <paramref name="settings"/> is <see langword="null"/>.
@@ -110,14 +99,12 @@ public static class OptionsSchemaExporter
     }
 
     /// <summary>
-    ///     Exports the schema for the documents that
-    ///     <see cref="OptionsReader.Read(IReadOnlyList{Type}, OptionsSource, OptionsSource[])"/> reads into several
-    ///     options types that share the root object.
+    ///     Exports the schema for several options types that share the root object.
     /// </summary>
     /// <param name="types">The options types.</param>
     /// <param name="title">The title of the schema.</param>
     /// <returns>
-    ///     A new draft 2020-12 schema whose root contains the members and rules of every type.
+    ///     A new draft 2020-12 schema with the options of every type.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or contains <see langword="null"/>.
@@ -136,15 +123,13 @@ public static class OptionsSchemaExporter
     }
 
     /// <summary>
-    ///     Exports the schema for the documents that
-    ///     <see cref="OptionsReader.Read(OptionsReaderSettings, IReadOnlyList{Type}, OptionsSource, OptionsSource[])"/> reads
-    ///     into several options types that share the root object, with the same settings.
+    ///     Exports the schema for several options types that share the root object, with the specified settings.
     /// </summary>
     /// <param name="types">The options types.</param>
     /// <param name="title">The title of the schema.</param>
-    /// <param name="settings">The settings of the read that the schema describes.</param>
+    /// <param name="settings">The settings that the documents are read with.</param>
     /// <returns>
-    ///     A new draft 2020-12 schema whose root contains the members and rules of every type.
+    ///     A new draft 2020-12 schema with the options of every type.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or contains <see langword="null"/>.

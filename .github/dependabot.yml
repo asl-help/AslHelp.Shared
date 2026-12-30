@@ -31,13 +31,12 @@ updates:
       packages:
         patterns: ["*"]
     ignore:
-      # Keeps System.Memory at the version LiveSplit ships, because a plugin in LiveSplit gets the copy LiveSplit loaded.
+      # Stay at the versions LiveSplit ships, because a plugin gets the copies LiveSplit loaded.
       - dependency-name: System.Memory
-      # Keeps System.Text.Json at the version LiveSplit ships, because a plugin in LiveSplit gets the copy LiveSplit loaded.
       - dependency-name: System.Text.Json
-      # Keeps JsonSchema.Net at 8.0.5, the last version under the MIT license. Later versions add a maintenance fee.
+      # Stays at 8.0.5, because later versions aren't under the MIT license.
       - dependency-name: JsonSchema.Net
-      # Keeps Microsoft.CodeAnalysis.CSharp at 5.0.0, because a compiler only loads an analyzer built against its own version or an older version.
+      # Stays at 5.0.0, because an older compiler can't load an analyzer built against a newer version.
       - dependency-name: Microsoft.CodeAnalysis.CSharp
-      # Keeps Microsoft.CodeAnalysis.Analyzers out of the updates, because Dependabot raises Microsoft.CodeAnalysis.CSharp to the same version with it.
+      # Raised by hand, because Dependabot would raise Microsoft.CodeAnalysis.CSharp with it.
       - dependency-name: Microsoft.CodeAnalysis.Analyzers

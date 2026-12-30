@@ -6,8 +6,7 @@ namespace AslHelp.Logging;
 ///     Specifies the parts of a line that a formatter from <c>LogFormatter.Create</c> writes besides the message.
 /// </summary>
 /// <remarks>
-///     The message and the indent of a line in a scope are always written. The chosen parts are written in the order
-///     <c>[timestamp] [level] indent message (location)</c>.
+///     The message and its indent are always written.
 /// </remarks>
 [Flags]
 public enum LogParts

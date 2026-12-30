@@ -14,23 +14,16 @@ using System.Text.Json.Serialization.Metadata;
 namespace AslHelp.Options;
 
 /// <summary>
-///     Provides methods that read options documents into an options type and return every problem as a value.
+///     Provides methods that read 1 or more sources into options types and return every problem they find.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Under <see cref="OptionsReaderSettings.Default"/>, a document is JSON with comments and trailing commas. A key
-///         fails at every depth unless it matches the camel case member name or the name from
-///         <see cref="System.Text.Json.Serialization.JsonPropertyNameAttribute"/> exactly. A key such as
-///         <c>"output:kind"</c> sets <c>kind</c> in the section <c>output</c>. Other settings change these rules as
-///         <see cref="OptionsReaderSettings(JsonSerializerOptions)"/> describes.
-///     </para>
-///     <para>
-///         The reader checks every source before it binds, so a failed read returns all problems at once in an
-///         <see cref="OptionsErrors"/>, each with its path, its origin and, for JSON text or bytes, its line and column.
-///         The methods only throw for invalid arguments and invalid declarations in the options type, never for the
-///         content of a source. An exception from code in the options type, such as a setter, a converter, a validation
-///         attribute or <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/>, isn't caught.
-///     </para>
+///     In a read of several sources, sections and dictionaries are merged. Any other value is replaced, even by
+///     <see langword="null"/>.
+///     A value that a later source replaces isn't checked against the type and the rules of its option.
+///     The methods don't throw for the content of a document or a text source.
+///     A <see cref="JsonException"/> from a converter or a setter is returned as a problem.
+///     Any other exception from a setter, a converter, a validation attribute or
+///     <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/> isn't caught.
 /// </remarks>
 public static class OptionsReader
 {
@@ -38,10 +31,10 @@ public static class OptionsReader
     ///     Reads a JSONC document into an options type.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
-    /// <param name="json">The document text.</param>
-    /// <param name="origin">The document name that errors contain, such as its file name.</param>
+    /// <param name="json">The text of the document.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in the document on failure.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="json"/> or <paramref name="origin"/> is <see langword="null"/>.
@@ -57,14 +50,14 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a JSONC document into an options type with the given settings.
+    ///     Reads a JSONC document into an options type with the specified settings.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
-    /// <param name="json">The document text.</param>
-    /// <param name="origin">The document name that errors contain, such as its file name.</param>
+    /// <param name="json">The text of the document.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <param name="settings">The settings to read with.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in the document on failure.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="json"/>, <paramref name="origin"/> or <paramref name="settings"/> is <see langword="null"/>.
@@ -81,13 +74,13 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a JSONC document given as UTF-8 bytes into an options type.
+    ///     Reads the UTF-8 bytes of a JSONC document into an options type.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
-    /// <param name="utf8Json">The document as UTF-8 bytes, with or without a byte order mark.</param>
-    /// <param name="origin">The document name that errors contain, such as its file name.</param>
+    /// <param name="utf8Json">The UTF-8 bytes of the document, with or without a byte order mark.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in the document on failure.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="origin"/> is <see langword="null"/>.
@@ -103,14 +96,14 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a JSONC document given as UTF-8 bytes into an options type with the given settings.
+    ///     Reads the UTF-8 bytes of a JSONC document into an options type with the specified settings.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
-    /// <param name="utf8Json">The document as UTF-8 bytes, with or without a byte order mark.</param>
-    /// <param name="origin">The document name that errors contain, such as its file name.</param>
+    /// <param name="utf8Json">The UTF-8 bytes of the document, with or without a byte order mark.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <param name="settings">The settings to read with.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in the document on failure.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="origin"/> or <paramref name="settings"/> is <see langword="null"/>.
@@ -131,10 +124,9 @@ public static class OptionsReader
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
     /// <param name="document">The parsed document.</param>
-    /// <param name="origin">The document name that errors contain.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in the document on failure,
-    ///     without line and column because a <see cref="JsonElement"/> doesn't keep its position in the source text.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="document"/> is <see langword="default"/>.
@@ -145,6 +137,9 @@ public static class OptionsReader
     /// <exception cref="InvalidOperationException">
     ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration.
     /// </exception>
+    /// <remarks>
+    ///     The problems don't have a line or a column.
+    /// </remarks>
     public static Result<T> Read<T>(
         JsonElement document,
         string origin)
@@ -153,15 +148,14 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a parsed document into an options type with the given settings.
+    ///     Reads a parsed document into an options type with the specified settings.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
     /// <param name="document">The parsed document.</param>
-    /// <param name="origin">The document name that errors contain.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <param name="settings">The settings to read with.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in the document on failure,
-    ///     without line and column because a <see cref="JsonElement"/> doesn't keep its position in the source text.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="document"/> is <see langword="default"/>.
@@ -172,6 +166,9 @@ public static class OptionsReader
     /// <exception cref="InvalidOperationException">
     ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration.
     /// </exception>
+    /// <remarks>
+    ///     The problems don't have a line or a column.
+    /// </remarks>
     public static Result<T> Read<T>(
         JsonElement document,
         string origin,
@@ -181,31 +178,25 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a base source and overrides into an options type, where each override takes precedence over the
-    ///     sources before it.
+    ///     Reads 1 or more sources into an options type.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
-    /// <param name="source">The base source.</param>
-    /// <param name="overrides">The sources that override the base. Each also overrides the sources before it.</param>
+    /// <param name="source">The first source.</param>
+    /// <param name="overrides">The other sources. Each one overrides the sources before it.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in every source on failure,
-    ///     ordered by source and then by position in the source.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="overrides"/> contains <see langword="null"/>, or an object source contains an instance of a
-    ///     type other than <typeparamref name="T"/>.
+    ///     <paramref name="overrides"/> contains <see langword="null"/>, or an object source has an instance of a type
+    ///     other than <typeparamref name="T"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source"/> or <paramref name="overrides"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration, or the type of an object source
-    ///     has a member whose unset state can't be detected, as <see cref="OptionsSource.Object(object, string)"/>
-    ///     describes.
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration, or an object source has a member
+    ///     that <see cref="OptionsSource.Object(object, string)"/> doesn't support.
     /// </exception>
-    /// <remarks>
-    ///     <inheritdoc cref="Read{T}(OptionsReaderSettings, OptionsSource, OptionsSource[])" path="/remarks/node()"/>
-    /// </remarks>
     public static Result<T> Read<T>(
         OptionsSource source,
         params OptionsSource[] overrides)
@@ -214,35 +205,27 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a base source and overrides into an options type with the given settings, where each override takes
-    ///     precedence over the sources before it.
+    ///     Reads 1 or more sources into an options type with the specified settings.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
     /// <param name="settings">The settings to read with.</param>
-    /// <param name="source">The base source.</param>
-    /// <param name="overrides">The sources that override the base. Each also overrides the sources before it.</param>
+    /// <param name="source">The first source.</param>
+    /// <param name="overrides">The other sources. Each one overrides the sources before it.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> with every problem in every source on failure,
-    ///     ordered by source and then by position in the source.
+    ///     The bound value if the read succeeds, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="overrides"/> contains <see langword="null"/>, or an object source contains an instance of a
-    ///     type other than <typeparamref name="T"/>.
+    ///     <paramref name="overrides"/> contains <see langword="null"/>, or an object source has an instance of a type
+    ///     other than <typeparamref name="T"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="settings"/>, <paramref name="source"/> or <paramref name="overrides"/> is
     ///     <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration, or the type of an object source
-    ///     has a member whose unset state can't be detected, as <see cref="OptionsSource.Object(object, string)"/>
-    ///     describes.
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration, or an object source has a member
+    ///     that <see cref="OptionsSource.Object(object, string)"/> doesn't support.
     /// </exception>
-    /// <remarks>
-    ///     Sections merge member by member and dictionaries entry by entry, but any other value is replaced whole, even
-    ///     by <see langword="null"/>. The reader checks required members and the rules between members on the merged
-    ///     result and skips a value that a later source replaces.
-    /// </remarks>
     public static Result<T> Read<T>(
         OptionsReaderSettings settings,
         OptionsSource source,
@@ -258,55 +241,42 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a base source and overrides into an options type with the given settings, then runs a check on the bound
+    ///     Reads 1 or more sources into an options type with the specified settings and runs a check on the bound
     ///     value.
     /// </summary>
     /// <typeparam name="T">The options type.</typeparam>
     /// <param name="settings">The settings to read with.</param>
     /// <param name="check">
-    ///     The check to run on the bound value. It returns an error for each problem, such as an error from
-    ///     <see cref="OptionsError.Create(string, string)"/>, or an empty sequence when the value is valid.
+    ///     The check to run on the bound value. It returns an error for each problem, or an empty sequence for a valid
+    ///     value.
     /// </param>
-    /// <param name="source">The base source.</param>
-    /// <param name="overrides">The sources that override the base. Each also overrides the sources before it.</param>
+    /// <param name="source">The first source.</param>
+    /// <param name="overrides">The other sources. Each one overrides the sources before it.</param>
     /// <returns>
-    ///     The bound value on success; or an <see cref="OptionsErrors"/> on failure, with every problem in every source
-    ///     or, when the sources read, the errors from <paramref name="check"/> in the order it returns them. Each error
-    ///     from <paramref name="check"/> contains the origin of the source that last set the value at its path, plus line
-    ///     and column for JSON text or bytes.
+    ///     The bound value if the read and the check succeed, or an <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="overrides"/> contains <see langword="null"/>, or an object source contains an instance of a
-    ///     type other than <typeparamref name="T"/>.
+    ///     <paramref name="overrides"/> contains <see langword="null"/>, or an object source has an instance of a type
+    ///     other than <typeparamref name="T"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="settings"/>, <paramref name="check"/>, <paramref name="source"/> or
     ///     <paramref name="overrides"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration, or the type of an object source
-    ///     has a member whose unset state can't be detected, as <see cref="OptionsSource.Object(object, string)"/>
-    ///     describes.
+    ///     <typeparamref name="T"/> or a type it reaches has an invalid declaration, or an object source has a member
+    ///     that <see cref="OptionsSource.Object(object, string)"/> doesn't support.
     /// </exception>
     /// <remarks>
-    ///     <para>
-    ///         <inheritdoc cref="Read{T}(OptionsReaderSettings, OptionsSource, OptionsSource[])" path="/remarks/node()"/>
-    ///     </para>
-    ///     <para>
-    ///         The check only runs when the sources read without a problem. Write a path in an error from the check in
-    ///         the form of <see cref="OptionsError.Path"/>, with the keys that a document writes under the settings,
-    ///         such as <c>targets[0].size</c>.
-    ///     </para>
-    ///     <para>
-    ///         An error at a path that no source sets is placed like a missing option: at the nearest object around the
-    ///         path when there's 1 source, or with the origins of every source when there are several. An error that
-    ///         already contains an origin or a line keeps its own place.
-    ///     </para>
-    ///     <para>
-    ///         When the check returns an error, the read checks the sources a second time to find the place of each
-    ///         path. That second pass runs the converters, validation attributes and
-    ///         <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/> of the options type again.
-    ///     </para>
+    ///     The check only runs when the read succeeds.
+    ///     Create its errors with <see cref="OptionsError.Create(string, string)"/>. Write the keys in a path as a
+    ///     document does.
+    ///     An error without an origin and a line gets the place of the value at its path, or the place of a missing
+    ///     option when no source sets the path.
+    ///     An error that already has an origin or a line isn't changed.
+    ///     When the check returns an error, the converters, the validation attributes and
+    ///     <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/> of the options type run once
+    ///     more.
     /// </remarks>
     public static Result<T> Read<T>(
         OptionsReaderSettings settings,
@@ -340,7 +310,7 @@ public static class OptionsReader
             return result;
         }
 
-        // Checks the sources a second time to find the place of each path, because only a failed check needs them.
+        // Checks the sources again, because only a failed check needs the place of each path.
         Dictionary<string, Anchor> places = [];
         _ = Check(contract, sources, settings, places, out _);
 
@@ -348,23 +318,21 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a base source and overrides into several options types that share the root object. Each type takes the
-    ///     root keys it declares.
+    ///     Reads 1 or more sources into several options types that share the root object.
     /// </summary>
     /// <param name="types">
-    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member. 2 types can't
-    ///     declare the same root key.
+    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member. 2 types can't have
+    ///     the same root key.
     /// </param>
-    /// <param name="source">The base source.</param>
-    /// <param name="overrides">The sources that override the base. Each also overrides the sources before it.</param>
+    /// <param name="source">The first source.</param>
+    /// <param name="overrides">The other sources. Each one overrides the sources before it.</param>
     /// <returns>
-    ///     A value for each type, in the order of <paramref name="types"/>, on success; or an <see cref="OptionsErrors"/>
-    ///     with every problem in every source on failure. A root key that none of the types declares is an error that
-    ///     lists the keys of every type, unless every type drops unknown keys.
+    ///     A value for each type in the order of <paramref name="types"/> if the read succeeds, or an
+    ///     <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or contains <see langword="null"/>, <paramref name="overrides"/> contains
-    ///     <see langword="null"/>, or an object source contains an instance of a type that isn't in
+    ///     <see langword="null"/>, or an object source has an instance of a type that isn't in
     ///     <paramref name="types"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
@@ -372,8 +340,13 @@ public static class OptionsReader
     ///     <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     A type has an invalid declaration or the types can't share the root object.
+    ///     A type has an invalid declaration, the types can't share the root object, or an object source has a member
+    ///     that <see cref="OptionsSource.Object(object, string)"/> doesn't support.
     /// </exception>
+    /// <remarks>
+    ///     A root key that isn't in any of the types is an error, unless it's <c>$schema</c> or every type skips
+    ///     unknown keys.
+    /// </remarks>
     public static Result<IReadOnlyList<object>> Read(
         IReadOnlyList<Type> types,
         OptionsSource source,
@@ -383,24 +356,22 @@ public static class OptionsReader
     }
 
     /// <summary>
-    ///     Reads a base source and overrides into several options types that share the root object with the given
-    ///     settings. Each type takes the root keys it declares.
+    ///     Reads 1 or more sources into several options types that share the root object, with the specified settings.
     /// </summary>
     /// <param name="settings">The settings to read with.</param>
     /// <param name="types">
-    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member. 2 types can't
-    ///     declare the same root key.
+    ///     The options types. Each has to be an object without a <c>[JsonExtensionData]</c> member. 2 types can't have
+    ///     the same root key.
     /// </param>
-    /// <param name="source">The base source.</param>
-    /// <param name="overrides">The sources that override the base. Each also overrides the sources before it.</param>
+    /// <param name="source">The first source.</param>
+    /// <param name="overrides">The other sources. Each one overrides the sources before it.</param>
     /// <returns>
-    ///     A value for each type, in the order of <paramref name="types"/>, on success; or an <see cref="OptionsErrors"/>
-    ///     with every problem in every source on failure. A root key that none of the types declares is an error that
-    ///     lists the keys of every type, unless every type drops unknown keys.
+    ///     A value for each type in the order of <paramref name="types"/> if the read succeeds, or an
+    ///     <see cref="OptionsErrors"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="types"/> is empty or contains <see langword="null"/>, <paramref name="overrides"/> contains
-    ///     <see langword="null"/>, or an object source contains an instance of a type that isn't in
+    ///     <see langword="null"/>, or an object source has an instance of a type that isn't in
     ///     <paramref name="types"/>.
     /// </exception>
     /// <exception cref="ArgumentNullException">
@@ -408,8 +379,13 @@ public static class OptionsReader
     ///     <paramref name="overrides"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     A type has an invalid declaration or the types can't share the root object.
+    ///     A type has an invalid declaration, the types can't share the root object, or an object source has a member
+    ///     that <see cref="OptionsSource.Object(object, string)"/> doesn't support.
     /// </exception>
+    /// <remarks>
+    ///     A root key that isn't in any of the types is an error, unless it's <c>$schema</c> or every type skips
+    ///     unknown keys.
+    /// </remarks>
     public static Result<IReadOnlyList<object>> Read(
         OptionsReaderSettings settings,
         IReadOnlyList<Type> types,
@@ -425,7 +401,6 @@ public static class OptionsReader
         return errors is null ? BindParts(contract, normalized!, sources, settings) : OptionsErrors.Create(errors);
     }
 
-    // Returns the base and the overrides as one list, in source order.
     private static OptionsSource[] Layers(
         OptionsSource source,
         OptionsSource[] overrides)
@@ -441,8 +416,7 @@ public static class OptionsReader
         return [source, .. overrides];
     }
 
-    // Parses every source, checks them as one merged document and returns the normalized document, or the errors. The
-    // pass fills places with the place of each path when it's given.
+    // Returns the checked document, or `null` with the errors. Fills `places` when it isn't `null`.
     private static byte[]? Check(
         RootContract contract,
         OptionsSource[] sources,
@@ -595,7 +569,7 @@ public static class OptionsReader
         return new(document, default, utf8);
     }
 
-    // A parsed element keeps its text, so its strings are checked the same way, only without positions.
+    // Checks the strings, because the text of a parsed element can still contain an escaped unpaired surrogate.
     private static ParsedSource ParseElement(
         OptionsSource source,
         List<(int Source, OptionsError Error)> errors,
@@ -635,7 +609,7 @@ public static class OptionsReader
         }
     }
 
-    // Only catches what a converter or a callback does differently the second time, because the check found the rest.
+    // Catches errors from a converter or a callback, because the check already found every other problem.
     private static Result<T> Bind<T>(
         RootContract contract,
         byte[] normalized,
@@ -651,9 +625,6 @@ public static class OptionsReader
         }
     }
 
-    // Binds each type from the root keys it declares. The attributes on the class of each type and
-    // IValidatableObject.Validate run after the bind without a position, because the pass can't bind the root of
-    // several types. A type that fails to bind ends the read with the errors of the types before it.
     private static Result<IReadOnlyList<object>> BindParts(
         RootContract contract,
         byte[] normalized,
@@ -698,6 +669,7 @@ public static class OptionsReader
                 return OptionsErrors.Create(errors);
             }
 
+            // Validates each type here, because the check can't bind the root of several types.
             if (section.IsValidated)
             {
                 foreach (var result in section.Validate(values[i], OptionsError.Subject("")))

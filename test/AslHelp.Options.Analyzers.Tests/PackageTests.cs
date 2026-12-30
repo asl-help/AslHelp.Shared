@@ -12,10 +12,10 @@ namespace AslHelp.Options.Analyzers.Tests;
 [TestFixture]
 public class PackageTests
 {
-    // The build of this project writes AnalyzerCompilerVersion into its metadata. Roslyn assembly versions end in .0.
-    private static readonly Version _analyzerCompilerVersion = Version.Parse(typeof(PackageTests).Assembly
+    // The build of this project writes RoslynVersion into its metadata. Roslyn assembly versions end in .0.
+    private static readonly Version _roslynVersion = Version.Parse(typeof(PackageTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
-        .Single(static attribute => attribute.Key == "AnalyzerCompilerVersion")
+        .Single(static attribute => attribute.Key == "RoslynVersion")
         .Value + ".0");
 
     // The build of this project packs AslHelp.Options into the folder in its PackageFolder metadata.
@@ -48,7 +48,7 @@ public class PackageTests
     }
 
     // Visual Studio runs the compiler on .NET Framework and only loads an analyzer built against its compiler or an older
-    // one. So the package ships the netstandard2.0 build, compiled against AnalyzerCompilerVersion.
+    // one. So the package ships the netstandard2.0 build, compiled against RoslynVersion.
     [Test]
     public void Package_AfterPack_HasTheNetStandardAnalyzerOfTheCompilerVersion()
     {
@@ -75,7 +75,7 @@ public class PackageTests
             Assert.That(
                 references.Where(static reference => reference.Name.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal))
                     .Select(static reference => reference.Version),
-                Is.Not.Empty.And.All.EqualTo(_analyzerCompilerVersion));
+                Is.Not.Empty.And.All.EqualTo(_roslynVersion));
         }
     }
 

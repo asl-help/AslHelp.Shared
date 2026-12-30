@@ -8,12 +8,8 @@ namespace AslHelp.Logging;
 public interface ILogSink : IDisposable
 {
     /// <summary>
-    ///     Gets the lowest level the sink writes.
+    ///     Gets the lowest level the sink writes. Must not change once the sink is added to a <see cref="Logger"/>.
     /// </summary>
-    /// <remarks>
-    ///     A <see cref="Logger"/> reads it when the sink is added, so it must not change afterward. Lines below it never
-    ///     reach <see cref="Write"/>.
-    /// </remarks>
     LogLevel MinimumLevel { get; }
 
     /// <summary>
@@ -21,9 +17,9 @@ public interface ILogSink : IDisposable
     /// </summary>
     /// <param name="logEvent">The line to write.</param>
     /// <remarks>
-    ///     An implementation must not throw, because the <see cref="Logger"/> calls every sink in turn and a throw skips
-    ///     the rest. A line written while the logger is disposed can reach the sink after it was disposed, and an
-    ///     implementation drops that line.
+    ///     A <see cref="Logger"/> only passes lines at <see cref="MinimumLevel"/> or above.
+    ///     Must not throw, because an exception keeps the line from the sinks that were added later.
+    ///     Must ignore a line that arrives after the sink was disposed.
     /// </remarks>
     void Write(in LogEvent logEvent);
 }

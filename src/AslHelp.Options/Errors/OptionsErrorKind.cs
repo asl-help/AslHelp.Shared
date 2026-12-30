@@ -11,14 +11,14 @@ public enum OptionsErrorKind
     Syntax,
 
     /// <summary>
-    ///     A value nests deeper than <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/> allows, which is 64
-    ///     levels by default.
+    ///     A value nests deeper than <see cref="System.Text.Json.JsonSerializerOptions.MaxDepth"/> or the stack of the
+    ///     thread allows.
     /// </summary>
     TooDeep,
 
     /// <summary>
-    ///     An object sets a key twice and the settings don't allow repeated keys. Another spelling or a colon key of the
-    ///     same member counts as the same key.
+    ///     An object sets a key twice and the settings don't allow repeated keys. Another spelling counts as the same
+    ///     key, such as <c>0x1</c> for <c>1</c> in a dictionary with integer keys.
     /// </summary>
     DuplicateKey,
 
@@ -44,7 +44,7 @@ public enum OptionsErrorKind
     MissingRequired,
 
     /// <summary>
-    ///     An option is <see langword="null"/> but doesn't take <see langword="null"/>.
+    ///     A value is <see langword="null"/> where <see langword="null"/> isn't allowed.
     /// </summary>
     NullNotAllowed,
 
@@ -54,7 +54,8 @@ public enum OptionsErrorKind
     TypeMismatch,
 
     /// <summary>
-    ///     A number isn't whole, or a text isn't a valid number or <c>"0x"</c> hex string.
+    ///     A number isn't whole or has an exponent that is out of range, or a text isn't a valid number or <c>"0x"</c>
+    ///     hex string.
     /// </summary>
     InvalidNumber,
 
@@ -64,7 +65,7 @@ public enum OptionsErrorKind
     OutOfRange,
 
     /// <summary>
-    ///     A text isn't a name or an alias of the enum.
+    ///     A text doesn't stand for a value of the enum.
     /// </summary>
     UnknownChoice,
 
@@ -84,9 +85,9 @@ public enum OptionsErrorKind
     PatternTimeout,
 
     /// <summary>
-    ///     System.Text.Json, a converter, a validation attribute,
+    ///     A value isn't valid for System.Text.Json, a converter, a validation attribute,
     ///     <see cref="System.ComponentModel.DataAnnotations.IValidatableObject.Validate"/> or a check passed to
-    ///     <see cref="OptionsReader"/> found the value invalid.
+    ///     <see cref="OptionsReader"/>.
     /// </summary>
     InvalidValue,
 }

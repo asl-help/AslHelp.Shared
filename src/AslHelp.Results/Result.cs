@@ -4,10 +4,11 @@ using System.Diagnostics.CodeAnalysis;
 namespace AslHelp;
 
 /// <summary>
-///     Represents the outcome of an operation that returns no value.
+///     Represents the outcome of an action.
 /// </summary>
 /// <remarks>
-///     A result is a failure when it has an <see cref="Error"/>, so <c>default(Result)</c> is a success.
+///     A result is considered a failure when <see cref="Error"/> is not <see langword="null"/>.
+///     <c>default(Result)</c> is considered a success.
 /// </remarks>
 public readonly partial record struct Result
 {
@@ -17,12 +18,10 @@ public readonly partial record struct Result
     }
 
     /// <summary>
-    ///     Gets the error of a failure.
+    ///     Gets a value indicating whether the result is a success.
     /// </summary>
-    /// <value>
-    ///     The error of a failure, or <see langword="null"/> for a success.
-    /// </value>
-    public ResultError? Error { get; }
+    [MemberNotNullWhen(false, nameof(Error))]
+    public bool IsOk => Error is null;
 
     /// <summary>
     ///     Gets a value indicating whether the result is a failure.
@@ -31,13 +30,57 @@ public readonly partial record struct Result
     public bool IsErr => Error is not null;
 
     /// <summary>
-    ///     Gets a value indicating whether the result is a success.
+    ///     Gets the error of a failure, or <see langword="null"/> for a success.
     /// </summary>
-    [MemberNotNullWhen(false, nameof(Error))]
-    public bool IsOk => Error is null;
+    public ResultError? Error { get; }
 
     /// <summary>
-    ///     Returns a failed result with the specified error.
+    ///     Converts the specified error to a failed result.
+    /// </summary>
+    /// <param name="error">The error of the result.</param>
+    /// <returns>
+    ///     A failed <see cref="Result"/> with <paramref name="error"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="error"/> is <see langword="null"/>.
+    /// </exception>
+    public static implicit operator Result(ResultError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+
+        return new(error);
+    }
+
+    /// <summary>
+    ///     Creates a successful result.
+    /// </summary>
+    /// <returns>
+    ///     A successful <see cref="Result"/>.
+    /// </returns>
+    public static Result Ok()
+    {
+        return default;
+    }
+
+    /// <summary>
+    ///     Creates a successful result with the specified value.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the value.</typeparam>
+    /// <param name="value">The value of the result.</param>
+    /// <returns>
+    ///     A successful <see cref="Result{TValue}"/> with <paramref name="value"/>.
+    /// </returns>
+    /// <remarks>
+    ///     Use this method when implicit conversion from <typeparamref name="TValue"/> isn't possible, such as when
+    ///     <typeparamref name="TValue"/> is an interface.
+    /// </remarks>
+    public static Result<TValue> Ok<TValue>(TValue value)
+    {
+        return new(value);
+    }
+
+    /// <summary>
+    ///     Creates a failed result with the specified error.
     /// </summary>
     /// <param name="error">The error of the result.</param>
     /// <returns>
@@ -54,7 +97,7 @@ public readonly partial record struct Result
     }
 
     /// <summary>
-    ///     Returns a failed result with the specified error.
+    ///     Creates a failed result with the specified error.
     /// </summary>
     /// <typeparam name="TValue">The type of the value.</typeparam>
     /// <param name="error">The error of the result.</param>
@@ -65,8 +108,8 @@ public readonly partial record struct Result
     ///     <paramref name="error"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    ///     When <typeparamref name="TValue"/> is a <see cref="ResultError"/>, both implicit conversions take an error,
-    ///     so converting an error is ambiguous. This method is the way to make that failure.
+    ///     Use this method when <typeparamref name="TValue"/> is a <see cref="ResultError"/>, because when both
+    ///     implicit conversions take an error, converting is ambiguous.
     /// </remarks>
     public static Result<TValue> Err<TValue>(ResultError error)
     {
@@ -76,38 +119,10 @@ public readonly partial record struct Result
     }
 
     /// <summary>
-    ///     Returns a successful result.
-    /// </summary>
-    /// <returns>
-    ///     A successful <see cref="Result"/>.
-    /// </returns>
-    public static Result Ok()
-    {
-        return default;
-    }
-
-    /// <summary>
-    ///     Returns a successful result with the specified value.
-    /// </summary>
-    /// <typeparam name="TValue">The type of the value.</typeparam>
-    /// <param name="value">The value of the result.</param>
-    /// <returns>
-    ///     A successful <see cref="Result{TValue}"/> with <paramref name="value"/>.
-    /// </returns>
-    /// <remarks>
-    ///     Use this method where the implicit conversion from <typeparamref name="TValue"/> doesn't apply, such as
-    ///     when <typeparamref name="TValue"/> is an interface.
-    /// </remarks>
-    public static Result<TValue> Ok<TValue>(TValue value)
-    {
-        return new(value);
-    }
-
-    /// <summary>
-    ///     Throws an exception if the result is a failure.
+    ///     Throws an exception if the result is not a success.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    ///     The result is a failure. The message of the exception is the message of <see cref="Error"/>.
+    ///     The result is a failure. The exception's message is the message of <see cref="Error"/>.
     /// </exception>
     public void Unwrap()
     {
@@ -118,15 +133,14 @@ public readonly partial record struct Result
     }
 
     /// <summary>
-    ///     Throws an exception with the specified message if the result is a failure.
+    ///     Throws an exception with the specified message if the result is not a success.
     /// </summary>
-    /// <param name="message">The message of the exception, which describes the success the caller expected.</param>
+    /// <param name="message">The start of the exception's message. Describes the success the caller expected.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="message"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     The result is a failure. The message of the exception is <paramref name="message"/>, followed by the message
-    ///     of the error.
+    ///     The result is a failure. The exception's message is <paramref name="message"/>, followed by the error's message.
     /// </exception>
     public void Expect(string message)
     {
@@ -139,7 +153,7 @@ public readonly partial record struct Result
     }
 
     /// <summary>
-    ///     Returns the error of a failure.
+    ///     Returns the error if the result is a failure.
     /// </summary>
     /// <returns>
     ///     The error of the result.
@@ -158,9 +172,9 @@ public readonly partial record struct Result
     }
 
     /// <summary>
-    ///     Returns the error of a failure, or throws an exception with the specified message for a success.
+    ///     Returns the error if the result is a failure, or throws an exception with the specified message for a success.
     /// </summary>
-    /// <param name="message">The message of the exception, which describes the failure the caller expected.</param>
+    /// <param name="message">The exception's message. Describes the failure the caller expected.</param>
     /// <returns>
     ///     The error of the result.
     /// </returns>
@@ -168,7 +182,7 @@ public readonly partial record struct Result
     ///     <paramref name="message"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     The result is a success. The message of the exception is <paramref name="message"/>.
+    ///     The result is a success. The exception's message is <paramref name="message"/>.
     /// </exception>
     public ResultError ExpectErr(string message)
     {
@@ -186,7 +200,7 @@ public readonly partial record struct Result
     ///     Gets the error of a failure.
     /// </summary>
     /// <param name="error">
-    ///     When this method returns, contains the error of a failure, or <see langword="null"/> for a success.
+    ///     The error if the result is a failure, or <see langword="null"/> for a success.
     /// </param>
     /// <returns>
     ///     <see langword="true"/> if the result is a failure, or <see langword="false"/> for a success.
@@ -207,22 +221,5 @@ public readonly partial record struct Result
     public override string ToString()
     {
         return Error is null ? "Ok" : $"Err: {Error.Message}";
-    }
-
-    /// <summary>
-    ///     Converts the specified error to a failed result.
-    /// </summary>
-    /// <param name="error">The error of the result.</param>
-    /// <returns>
-    ///     A failed <see cref="Result"/> with <paramref name="error"/>.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="error"/> is <see langword="null"/>.
-    /// </exception>
-    public static implicit operator Result(ResultError error)
-    {
-        ArgumentNullException.ThrowIfNull(error);
-
-        return new(error);
     }
 }

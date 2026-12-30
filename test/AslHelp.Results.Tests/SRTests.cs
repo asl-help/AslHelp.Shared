@@ -14,8 +14,8 @@ public class SRTests
     {
         using (Assert.EnterMultipleScope())
         {
-            Assert.That(typeof(SR).FullName, Is.EqualTo("AslHelp.Results.SR"));
-            Assert.That(typeof(SR).Assembly.GetManifestResourceNames(), Does.Contain("AslHelp.Results.SR.resources"));
+            Assert.That(typeof(SR).FullName, Is.EqualTo("AslHelp.SR"));
+            Assert.That(typeof(SR).Assembly.GetManifestResourceNames(), Does.Contain("AslHelp.SR.resources"));
         }
     }
 
@@ -40,6 +40,6 @@ public class SRTests
     {
         Assert.That(
             () => Result.Ok().UnwrapErr(),
-            Throws.InvalidOperationException.With.Message.EqualTo("The result is a success and has no error."));
+            Throws.InvalidOperationException.With.Message.EqualTo("Cannot unwrap error on successful result."));
     }
 }

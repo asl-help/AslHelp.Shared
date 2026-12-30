@@ -5,11 +5,12 @@ using System.Linq;
 namespace AslHelp.Options.Errors;
 
 /// <summary>
-///     Represents a failed read, with every problem in every source.
+///     Represents the problems of a failed read.
 /// </summary>
 /// <remarks>
-///     The problems are ordered by source and then by position in the source. In a read of several sources, missing
-///     options come last because they don't belong to a single source.
+///     <see cref="OptionsReader"/> orders the problems it finds by source. In a read of several sources, missing
+///     options come last.
+///     Problems from a check stay in the order the check returned them.
 /// </remarks>
 public sealed record OptionsErrors : ResultError
 {
@@ -20,56 +21,26 @@ public sealed record OptionsErrors : ResultError
     }
 
     /// <summary>
-    ///     Gets the problems of the read, in a list that's never empty.
+    ///     Gets the problems of the read. The list is never empty.
     /// </summary>
     public IReadOnlyList<OptionsError> Errors { get; }
 
     /// <summary>
-    ///     Gets 1 line per problem, joined by line feeds, such as <c>settings.jsonc(4,3): 'level' must be one of …</c>.
+    ///     Gets the messages of the problems, joined by line feeds, such as
+    ///     <c>settings.jsonc(1,1): 'size' is required.</c>
     /// </summary>
     /// <remarks>
-    ///     A line starts with the origin and, when the problem has one, its line and column in parentheses. A problem
-    ///     without an origin is written as its bare message.
+    ///     The origin comes before each message, with the line and column when the problem has a line.
+    ///     A problem without an origin only has its message.
     /// </remarks>
     public override string Message { get; }
 
     /// <summary>
-    ///     Returns a value that indicates whether this instance and another instance have equal problems in the same order.
+    ///     Creates an error from the problems of a read.
     /// </summary>
-    /// <param name="other">The instance to compare with.</param>
+    /// <param name="errors">The problems. The list is copied.</param>
     /// <returns>
-    ///     <see langword="true"/> if <paramref name="other"/> contains equal problems in the same order; otherwise,
-    ///     <see langword="false"/>.
-    /// </returns>
-    public bool Equals(OptionsErrors? other)
-    {
-        return other is not null && Errors.SequenceEqual(other.Errors);
-    }
-
-    /// <summary>
-    ///     Returns the hash code of the problems.
-    /// </summary>
-    /// <returns>
-    ///     A hash code built from the problems in order.
-    /// </returns>
-    public override int GetHashCode()
-    {
-        HashCode hash = new();
-
-        foreach (var error in Errors)
-        {
-            hash.Add(error);
-        }
-
-        return hash.ToHashCode();
-    }
-
-    /// <summary>
-    ///     Creates the error of a failed read from its problems.
-    /// </summary>
-    /// <param name="errors">The problems. The error keeps a copy of the list.</param>
-    /// <returns>
-    ///     The error.
+    ///     An <see cref="OptionsErrors"/> with <paramref name="errors"/>.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="errors"/> is empty.
@@ -87,6 +58,37 @@ public sealed record OptionsErrors : ResultError
         }
 
         return new([.. errors]);
+    }
+
+    /// <summary>
+    ///     Determines whether another instance has equal problems in the same order.
+    /// </summary>
+    /// <param name="other">The instance to compare with.</param>
+    /// <returns>
+    ///     <see langword="true"/> if <paramref name="other"/> has equal problems in the same order, or
+    ///     <see langword="false"/> for any other instance or <see langword="null"/>.
+    /// </returns>
+    public bool Equals(OptionsErrors? other)
+    {
+        return other is not null && Errors.SequenceEqual(other.Errors);
+    }
+
+    /// <summary>
+    ///     Returns a hash code for the problems and their order.
+    /// </summary>
+    /// <returns>
+    ///     The hash code.
+    /// </returns>
+    public override int GetHashCode()
+    {
+        HashCode hash = new();
+
+        foreach (var error in Errors)
+        {
+            hash.Add(error);
+        }
+
+        return hash.ToHashCode();
     }
 
     private static string Describe(OptionsError error)

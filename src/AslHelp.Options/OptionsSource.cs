@@ -9,13 +9,8 @@ using System.Text.Json;
 namespace AslHelp.Options;
 
 /// <summary>
-///     Represents 1 layer of a read, which is a JSONC document, text values such as command line arguments, or the set
-///     members of an instance.
+///     Represents 1 source of a read, such as a document, command line arguments or an instance of the options type.
 /// </summary>
-/// <remarks>
-///     <see cref="OptionsReader.Read{T}(OptionsSource, OptionsSource[])"/> merges the sources in the order given, so a
-///     later source overrides an earlier source.
-/// </remarks>
 public sealed class OptionsSource
 {
     private static ReadOnlySpan<byte> Utf8Bom => [0xEF, 0xBB, 0xBF];
@@ -29,7 +24,7 @@ public sealed class OptionsSource
     }
 
     /// <summary>
-    ///     Gets the source name that errors contain, such as a file name or <c>command line</c>.
+    ///     Gets the name of the source, such as a file name or <c>command line</c>.
     /// </summary>
     public string Origin { get; }
 
@@ -41,7 +36,7 @@ public sealed class OptionsSource
 
     internal IReadOnlyList<KeyValuePair<string, string?>> Pairs { get; private init; } = [];
 
-    // The offset in Utf8 of the first half of a surrogate pair in the text the source was created from, or -1.
+    // The offset in `Utf8` of the first unpaired surrogate in the text, or -1.
     internal int UnpairedSurrogateAt { get; private init; } = -1;
 
     internal byte[]? Utf8 { get; private init; }
@@ -49,8 +44,8 @@ public sealed class OptionsSource
     /// <summary>
     ///     Creates a source from the text of a JSONC document.
     /// </summary>
-    /// <param name="json">The document text.</param>
-    /// <param name="origin">The document name that errors contain, such as its file name.</param>
+    /// <param name="json">The text of the document.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <returns>
     ///     The source.
     /// </returns>
@@ -64,10 +59,10 @@ public sealed class OptionsSource
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(origin);
 
-        // A byte order mark read into the text with the file is left out, as it is from bytes.
+        // Leaves out a byte order mark, because it isn't valid JSON.
         string text = json.Length > 0 && json[0] == '\uFEFF' ? json[1..] : json;
 
-        // Half of a surrogate pair doesn't have a UTF-8 form, so the encoder would replace it without a trace.
+        // Looks for an unpaired surrogate here, because the encoder replaces it.
         int unpaired = TextChecks.FindUnpairedSurrogate(text);
         int unpairedAt = unpaired < 0 ? -1 : Utf8Length(text, unpaired);
 
@@ -75,12 +70,12 @@ public sealed class OptionsSource
     }
 
     /// <summary>
-    ///     Creates a source from a JSONC document as UTF-8 bytes.
+    ///     Creates a source from the UTF-8 bytes of a JSONC document.
     /// </summary>
-    /// <param name="utf8Json">The document as UTF-8 bytes, with or without a byte order mark.</param>
-    /// <param name="origin">The document name that errors contain, such as its file name.</param>
+    /// <param name="utf8Json">The UTF-8 bytes of the document, with or without a byte order mark.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <returns>
-    ///     The source, with its own copy of the bytes.
+    ///     The source, with a copy of the bytes.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="origin"/> is <see langword="null"/>.
@@ -92,35 +87,13 @@ public sealed class OptionsSource
         return FromUtf8(utf8Json.Span, origin);
     }
 
-    // Copies the bytes once, without a byte order mark.
-    internal static OptionsSource FromUtf8(
-        ReadOnlySpan<byte> utf8Json,
-        string origin)
-    {
-        ArgumentNullException.ThrowIfNull(origin);
-
-        var bytes = utf8Json.StartsWith(Utf8Bom) ? utf8Json[Utf8Bom.Length..] : utf8Json;
-        return new(origin, OptionsSourceKind.Json) { Utf8 = bytes.ToArray() };
-    }
-
-    // Returns the number of UTF-8 bytes of the first characters of a text.
-    private static unsafe int Utf8Length(
-        string text,
-        int length)
-    {
-        fixed (char* chars = text)
-        {
-            return Encoding.UTF8.GetByteCount(chars, length);
-        }
-    }
-
     /// <summary>
     ///     Creates a source from a parsed document.
     /// </summary>
     /// <param name="document">The parsed document.</param>
-    /// <param name="origin">The document name that errors contain.</param>
+    /// <param name="origin">The name of the document, such as its file name.</param>
     /// <returns>
-    ///     The source, with its own copy of the element. Errors from this source don't contain a line and column.
+    ///     The source, with a copy of the document. Its problems don't have a line or a column.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     <paramref name="document"/> is <see langword="default"/>.
@@ -146,13 +119,12 @@ public sealed class OptionsSource
     ///     Creates a source from keys and text values, such as command line arguments.
     /// </summary>
     /// <param name="values">
-    ///     Pairs of a colon key from the root, such as <c>log:level</c>, and the text for the member at that key. A
-    ///     <see langword="null"/> text reads as JSON <see langword="null"/>. A repeated key adds an item to a list or a
-    ///     flags enum.
+    ///     The keys from the root, such as <c>log:level</c>, with the text of each value. A <see langword="null"/> text
+    ///     stands for a <see langword="null"/> value.
     /// </param>
-    /// <param name="origin">The source name that errors contain, such as <c>command line</c>.</param>
+    /// <param name="origin">The name of the source, such as <c>command line</c>.</param>
     /// <returns>
-    ///     The source. Errors from this source don't contain a line and column.
+    ///     The source. Its problems don't have a line or a column.
     /// </returns>
     /// <exception cref="ArgumentException">
     ///     A key in <paramref name="values"/> is <see langword="null"/>.
@@ -161,9 +133,9 @@ public sealed class OptionsSource
     ///     <paramref name="values"/> or <paramref name="origin"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    ///     For a list of single values, such as numbers or strings, a JSON array text such as <c>["a", "b"]</c> adds its
-    ///     items, while any other text adds 1 item. A <see cref="bool"/> takes <c>true</c> or <c>false</c> in any ASCII
-    ///     letter case.
+    ///     Repeat a key to add items to a flags enum or to a list of single values, such as numbers or strings.
+    ///     A text that is a JSON array, such as <c>["a", "b"]</c>, adds each of its items to such a list.
+    ///     A <see cref="bool"/> is <c>true</c> or <c>false</c> in any ASCII letter case.
     /// </remarks>
     public static OptionsSource Text(
         IEnumerable<KeyValuePair<string, string?>> values,
@@ -183,28 +155,27 @@ public sealed class OptionsSource
     }
 
     /// <summary>
-    ///     Creates a source from the set members of an instance.
+    ///     Creates a source from the members of an instance that are set.
     /// </summary>
     /// <param name="instance">
-    ///     An instance of the options type, or of 1 of the types in a read of several types. A member is set when it
-    ///     isn't <see langword="null"/>, even when it's an empty list or dictionary.
+    ///     An instance of the options type, or of 1 of the types in a read of several types. A <see langword="null"/>
+    ///     member isn't set.
     /// </param>
-    /// <param name="origin">The source name that errors contain, such as <c>command line</c>.</param>
+    /// <param name="origin">The name of the source, such as <c>command line</c>.</param>
     /// <returns>
-    ///     The source. Errors from this source don't contain a line and column.
+    ///     The source. Its problems don't have a line or a column.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="instance"/> or <paramref name="origin"/> is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    ///     The read throws an <see cref="InvalidOperationException"/> for a type with a member that can't be
-    ///     <see langword="null"/>, such as an <see cref="int"/>, because its default can't be told apart from a set
-    ///     value. It also throws for a getter-only list or dictionary that starts with items on a new instance, because
-    ///     those items can't be told apart from set items. A value without a JSON form, such as
-    ///     <see cref="double.NaN"/>, is an error in the source. Declare a list member as <c>List&lt;T&gt;?</c> to leave it
-    ///     unset with <see langword="null"/>, because an empty list replaces the list of an earlier source. A struct
-    ///     collection at its default, such as <c>default(ImmutableArray&lt;T&gt;)</c>, isn't set either, because it
-    ///     doesn't have items to enumerate.
+    ///     A read throws an <see cref="InvalidOperationException"/> for a member of a value type that isn't nullable,
+    ///     such as an <see cref="int"/>.
+    ///     It also throws for a getter-only list or dictionary that starts with items on a new instance.
+    ///     An empty list is set and replaces the list of an earlier source. Declare the member as <c>List&lt;T&gt;?</c>
+    ///     and leave it <see langword="null"/> to keep that list.
+    ///     A struct collection at its default, such as <c>default(ImmutableArray&lt;T&gt;)</c>, isn't set.
+    ///     A value without a JSON form, such as <see cref="double.NaN"/>, is a problem of the source.
     /// </remarks>
     [SuppressMessage(
         "Naming",
@@ -219,11 +190,28 @@ public sealed class OptionsSource
 
         return new(origin, OptionsSourceKind.Object) { Instance = instance };
     }
+
+    internal static OptionsSource FromUtf8(
+        ReadOnlySpan<byte> utf8Json,
+        string origin)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+
+        var bytes = utf8Json.StartsWith(Utf8Bom) ? utf8Json[Utf8Bom.Length..] : utf8Json;
+        return new(origin, OptionsSourceKind.Json) { Utf8 = bytes.ToArray() };
+    }
+
+    private static unsafe int Utf8Length(
+        string text,
+        int length)
+    {
+        fixed (char* chars = text)
+        {
+            return Encoding.UTF8.GetByteCount(chars, length);
+        }
+    }
 }
 
-/// <summary>
-///     Specifies the kind of an <see cref="OptionsSource"/>.
-/// </summary>
 internal enum OptionsSourceKind
 {
     Json,

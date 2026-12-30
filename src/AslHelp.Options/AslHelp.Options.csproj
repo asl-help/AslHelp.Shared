@@ -55,9 +55,7 @@
     <BeforePack>$(BeforePack);AddAnalyzerToPackage</BeforePack>
   </PropertyGroup>
 
-  <!-- Packs each reference marked PackAsAnalyzer under analyzers/dotnet/cs, because NuGet passes every DLL there to the C#
-       compiler of a project that references the package. GetTargetPath returns the DLL of the netstandard2.0 build, so the
-       path follows the output layout, as the analyzer packing of dotnet/runtime does. -->
+  <!-- Packs the analyzer into the folder that NuGet passes to the compiler. -->
   <Target Name="AddAnalyzerToPackage">
     <MSBuild Projects="@(ProjectReference)"
              Condition="'%(ProjectReference.PackAsAnalyzer)' == 'true'"

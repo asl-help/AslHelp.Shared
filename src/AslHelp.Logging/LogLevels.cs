@@ -3,12 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Provides the marker types of the levels, for the type argument of a <see cref="LogInterpolatedStringHandler{TLevel}"/>.
+///     Provides the marker types for the levels, used as the type argument of a <see cref="LogInterpolatedStringHandler{TLevel}"/>.
 /// </summary>
-/// <remarks>
-///     Each marker is an empty struct, so the JIT compiles the handler once for each marker and reads the level without
-///     boxing.
-/// </remarks>
 [SuppressMessage(
     "Design",
     "CA1034:Nested types should not be visible",
@@ -24,34 +20,7 @@ namespace AslHelp.Logging;
 public static class LogLevels
 {
     /// <summary>
-    ///     The marker of <see cref="LogLevel.Debug"/>.
-    /// </summary>
-    public readonly struct Debug : ILogLevel
-    {
-        /// <inheritdoc/>
-        public LogLevel Level => LogLevel.Debug;
-    }
-
-    /// <summary>
-    ///     The marker of <see cref="LogLevel.Error"/>.
-    /// </summary>
-    public readonly struct Error : ILogLevel
-    {
-        /// <inheritdoc/>
-        public LogLevel Level => LogLevel.Error;
-    }
-
-    /// <summary>
-    ///     The marker of <see cref="LogLevel.Information"/>.
-    /// </summary>
-    public readonly struct Information : ILogLevel
-    {
-        /// <inheritdoc/>
-        public LogLevel Level => LogLevel.Information;
-    }
-
-    /// <summary>
-    ///     The marker of <see cref="LogLevel.Trace"/>.
+    ///     Represents the marker for <see cref="LogLevel.Trace"/>.
     /// </summary>
     public readonly struct Trace : ILogLevel
     {
@@ -60,25 +29,50 @@ public static class LogLevels
     }
 
     /// <summary>
-    ///     The marker of a level that the type doesn't name, for
-    ///     <see cref="Logger.Log(LogLevel, ref LogInterpolatedStringHandler{Unspecified}, string, string, int)"/>.
+    ///     Represents the marker for <see cref="LogLevel.Debug"/>.
     /// </summary>
-    /// <remarks>
-    ///     The method that takes the handler passes the level to its constructor. A handler built without a level reads
-    ///     <see cref="LogLevel.Off"/> from this marker, so it writes nothing.
-    /// </remarks>
-    public readonly struct Unspecified : ILogLevel
+    public readonly struct Debug : ILogLevel
     {
         /// <inheritdoc/>
-        public LogLevel Level => LogLevel.Off;
+        public LogLevel Level => LogLevel.Debug;
     }
 
     /// <summary>
-    ///     The marker of <see cref="LogLevel.Warning"/>.
+    ///     Represents the marker for <see cref="LogLevel.Information"/>.
+    /// </summary>
+    public readonly struct Information : ILogLevel
+    {
+        /// <inheritdoc/>
+        public LogLevel Level => LogLevel.Information;
+    }
+
+    /// <summary>
+    ///     Represents the marker for <see cref="LogLevel.Warning"/>.
     /// </summary>
     public readonly struct Warning : ILogLevel
     {
         /// <inheritdoc/>
         public LogLevel Level => LogLevel.Warning;
+    }
+
+    /// <summary>
+    ///     Represents the marker for <see cref="LogLevel.Error"/>.
+    /// </summary>
+    public readonly struct Error : ILogLevel
+    {
+        /// <inheritdoc/>
+        public LogLevel Level => LogLevel.Error;
+    }
+
+    /// <summary>
+    ///     Represents the marker for a level that is passed as an argument.
+    /// </summary>
+    /// <remarks>
+    ///     A handler created without that argument never builds its message.
+    /// </remarks>
+    public readonly struct Unspecified : ILogLevel
+    {
+        /// <inheritdoc/>
+        public LogLevel Level => LogLevel.Off;
     }
 }

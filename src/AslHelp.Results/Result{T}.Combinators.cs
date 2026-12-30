@@ -11,8 +11,7 @@ public readonly partial record struct Result<TValue>
     /// <typeparam name="TResult">The type of the converted value.</typeparam>
     /// <param name="selector">The function to convert the value with.</param>
     /// <returns>
-    ///     A success with the converted value if this result is a success; otherwise, a failure with the error of this
-    ///     result.
+    ///     A result with the converted value if this result is a success, or a result with the same error for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="selector"/> is <see langword="null"/>.
@@ -34,7 +33,7 @@ public readonly partial record struct Result<TValue>
     /// </summary>
     /// <param name="selector">The function to convert the error with.</param>
     /// <returns>
-    ///     A failure with the converted error if this result is a failure; otherwise, this result.
+    ///     This result if it is a success, or a result with the converted error for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="selector"/> is <see langword="null"/>.
@@ -59,7 +58,7 @@ public readonly partial record struct Result<TValue>
     /// <param name="defaultValue">The value to return for a failure.</param>
     /// <param name="selector">The function to convert the value with.</param>
     /// <returns>
-    ///     The converted value if the result is a success; otherwise, <paramref name="defaultValue"/>.
+    ///     The converted value if the result is a success, or <paramref name="defaultValue"/> for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="selector"/> is <see langword="null"/>.
@@ -83,8 +82,8 @@ public readonly partial record struct Result<TValue>
     /// <param name="onOk">The function to call with the value of a success.</param>
     /// <param name="onErr">The function to call with the error of a failure.</param>
     /// <returns>
-    ///     The value that <paramref name="onOk"/> returns if the result is a success; otherwise, the value that
-    ///     <paramref name="onErr"/> returns.
+    ///     The value that <paramref name="onOk"/> returns if the result is a success, or the value that
+    ///     <paramref name="onErr"/> returns for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="onOk"/> or <paramref name="onErr"/> is <see langword="null"/>.
@@ -107,7 +106,7 @@ public readonly partial record struct Result<TValue>
     /// </summary>
     /// <param name="other">The result to return after a success.</param>
     /// <returns>
-    ///     <paramref name="other"/> if this result is a success; otherwise, a failure with the error of this result.
+    ///     <paramref name="other"/> if this result is a success, or a result with the same error for a failure.
     /// </returns>
     [Pure]
     public Result And(Result other)
@@ -118,10 +117,10 @@ public readonly partial record struct Result<TValue>
     /// <summary>
     ///     Returns the specified result if this result is a success.
     /// </summary>
-    /// <typeparam name="TResult">The type of the value of <paramref name="other"/>.</typeparam>
+    /// <typeparam name="TResult">The type of <paramref name="other"/>'s value.</typeparam>
     /// <param name="other">The result to return after a success.</param>
     /// <returns>
-    ///     <paramref name="other"/> if this result is a success; otherwise, a failure with the error of this result.
+    ///     <paramref name="other"/> if this result is a success, or a result with the same error for a failure.
     /// </returns>
     [Pure]
     public Result<TResult> And<TResult>(Result<TResult> other)
@@ -134,8 +133,8 @@ public readonly partial record struct Result<TValue>
     /// </summary>
     /// <param name="continuation">The function to call with the value.</param>
     /// <returns>
-    ///     The result that <paramref name="continuation"/> returns if this result is a success; otherwise, a failure
-    ///     with the error of this result.
+    ///     The result that <paramref name="continuation"/> returns if this result is a success, or a result with the
+    ///     same error for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="continuation"/> is <see langword="null"/>.
@@ -158,8 +157,8 @@ public readonly partial record struct Result<TValue>
     /// <typeparam name="TResult">The type of the value that <paramref name="continuation"/> returns.</typeparam>
     /// <param name="continuation">The function to call with the value.</param>
     /// <returns>
-    ///     The result that <paramref name="continuation"/> returns if this result is a success; otherwise, a failure
-    ///     with the error of this result.
+    ///     The result that <paramref name="continuation"/> returns if this result is a success, or a result with the
+    ///     same error for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="continuation"/> is <see langword="null"/>.
@@ -181,7 +180,7 @@ public readonly partial record struct Result<TValue>
     /// </summary>
     /// <param name="other">The result to return after a failure.</param>
     /// <returns>
-    ///     This result if it is a success; otherwise, <paramref name="other"/>.
+    ///     This result if it is a success, or <paramref name="other"/> for a failure.
     /// </returns>
     [Pure]
     public Result<TValue> Or(Result<TValue> other)
@@ -194,7 +193,7 @@ public readonly partial record struct Result<TValue>
     /// </summary>
     /// <param name="recovery">The function to call with the error.</param>
     /// <returns>
-    ///     This result if it is a success; otherwise, the result that <paramref name="recovery"/> returns.
+    ///     This result if it is a success, or the result that <paramref name="recovery"/> returns for a failure.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="recovery"/> is <see langword="null"/>.

@@ -6,18 +6,14 @@ using System.Text;
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Provides a handler that builds an interpolated log message only when a sink writes at its level.
+///     Represents an interpolated log message that is only built when a sink writes at its level.
 /// </summary>
 /// <typeparam name="TLevel">
-///     The marker of the level, such as <see cref="LogLevels.Debug"/>, or <see cref="LogLevels.Unspecified"/> for a level
-///     that the call passes.
+///     The level's marker type, such as <see cref="LogLevels.Debug"/>, or <see cref="LogLevels.Unspecified"/> for a level
+///     that is passed as an argument.
 /// </typeparam>
 /// <remarks>
-///     Trace lines sit inside loops that run thousands of times per tick, where the only cost is building a message
-///     that no sink writes. The compiler passes the parts in one at a time, so a level that is off allocates nothing.
-///     Values are formatted with the invariant culture, so a line reads the same on every machine. A
-///     <see cref="string"/>, a span of characters and the common value types append through overloads of their own,
-///     which don't box the value.
+///     Values are formatted with the invariant culture.
 /// </remarks>
 [InterpolatedStringHandler]
 public readonly ref struct LogInterpolatedStringHandler<TLevel>
@@ -36,16 +32,12 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
     /// <param name="formattedCount">The number of interpolated values in the message.</param>
     /// <param name="logger">The logger the message is written to.</param>
     /// <param name="isEnabled">
-    ///     When this constructor returns, <see langword="true"/> if a sink writes at the level of
-    ///     <typeparamref name="TLevel"/>, or <see langword="false"/>, which skips every append.
+    ///     <see langword="true"/> if a sink writes at the level of <typeparamref name="TLevel"/>, or
+    ///     <see langword="false"/> for a level no sink writes.
     /// </param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="logger"/> is <see langword="null"/>.
     /// </exception>
-    /// <remarks>
-    ///     The level is read from <c>default(TLevel)</c>. The JIT compiles the handler once for each marker struct, so
-    ///     the read is a direct call that doesn't box the marker.
-    /// </remarks>
     public LogInterpolatedStringHandler(int literalLength, int formattedCount, Logger logger, out bool isEnabled)
         : this(literalLength, formattedCount, logger, default(TLevel).Level, out isEnabled) { }
 
@@ -58,8 +50,8 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
     /// <param name="logger">The logger the message is written to.</param>
     /// <param name="level">The level the message is written at.</param>
     /// <param name="isEnabled">
-    ///     When this constructor returns, <see langword="true"/> if a sink writes at <paramref name="level"/>, or
-    ///     <see langword="false"/>, which skips every append.
+    ///     <see langword="true"/> if a sink writes at <paramref name="level"/>, or <see langword="false"/> for a level no
+    ///     sink writes.
     /// </param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="logger"/> is <see langword="null"/>.
@@ -402,13 +394,9 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
     /// <param name="format">
     ///     The format to render the address with, such as <c>"X"</c>, or <see langword="null"/> for a decimal number.
     /// </param>
-    /// <remarks>
-    ///     The address is rendered as the <see cref="int"/> or <see cref="long"/> of the width of the process, which
-    ///     gives the same text as <see cref="nint"/> on .NET, because <see cref="nint"/> isn't
-    ///     <see cref="IFormattable"/> on .NET Framework.
-    /// </remarks>
     public void AppendFormatted(nint value, string? format)
     {
+        // Casts to an integer of the same size, because `nint` isn't `IFormattable` on .NET Framework.
         if (IntPtr.Size == sizeof(int))
         {
             AppendFormatted((int)value, format);
@@ -430,11 +418,6 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
     /// <param name="format">
     ///     The format to render the address with, such as <c>"X"</c>, or <see langword="null"/> for a decimal number.
     /// </param>
-    /// <remarks>
-    ///     The address is rendered as the <see cref="int"/> or <see cref="long"/> of the width of the process, which
-    ///     gives the same text as <see cref="nint"/> on .NET, because <see cref="nint"/> isn't
-    ///     <see cref="IFormattable"/> on .NET Framework.
-    /// </remarks>
     public void AppendFormatted(nint value, int alignment, string? format = null)
     {
         if (_builder is null)
@@ -466,7 +449,7 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
         AppendFormatted((ulong)value, alignment, format);
     }
 
-    // Returns the message and hands the builder back to the cache of the thread. Called once, after the last append.
+    // Called once, after the last append, because the builder goes back to the thread's cache.
     internal string ToStringAndClear()
     {
         if (_builder is null)
@@ -485,8 +468,7 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
         return message;
     }
 
-    // Pads the text appended since `start` with spaces, on its left for a positive alignment and on its right for a
-    // negative one, until it's as wide as the alignment.
+    // Pads the text appended since `start`, on the left if `alignment` is positive or on the right if it's negative.
     private void Pad(int start, int alignment)
     {
         int width = alignment == int.MinValue ? int.MaxValue : Math.Abs(alignment);
@@ -509,6 +491,7 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
             return new(capacity);
         }
 
+        // Takes the builder out of the cache, because a value can log while it's formatted.
         MessageBuilderCache.Builder = null;
         _ = builder.EnsureCapacity(capacity);
 
@@ -516,9 +499,7 @@ public readonly ref struct LogInterpolatedStringHandler<TLevel>
     }
 }
 
-// Keeps one builder per thread for the next message, shared by every level marker, because a static field of the
-// generic handler would keep one builder per marker. A message takes it and returns it once built, so a value that
-// logs while it's formatted gets a builder of its own.
+// Has a type of its own, because a static field of the generic handler would keep one builder per marker type.
 file static class MessageBuilderCache
 {
     [ThreadStatic]

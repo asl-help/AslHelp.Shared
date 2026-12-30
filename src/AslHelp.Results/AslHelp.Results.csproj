@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <RootNamespace>AslHelp</RootNamespace>
     <TargetFramework>netstandard2.0</TargetFramework>
   </PropertyGroup>
 
@@ -15,9 +16,5 @@
       T:System.Runtime.CompilerServices.CallerArgumentExpressionAttribute;
     </MeziantouPolyfill_IncludedPolyfills>
   </PropertyGroup>
-
-  <ItemGroup>
-    <Using Include="AslHelp.Results" />
-  </ItemGroup>
 
 </Project>
