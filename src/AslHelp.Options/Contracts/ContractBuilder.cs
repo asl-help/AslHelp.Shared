@@ -15,38 +15,32 @@ using System.Text.RegularExpressions;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Builds the contracts of every type a root type reaches, from the System.Text.Json metadata of the types.
+///     Builds the contract of a type and of every type it reaches.
 /// </summary>
-/// <remarks>
-///     Each builder builds 1 whole graph with its own dictionary, so a recursive type resolves inside the build and
-///     other threads only get complete contracts. Every invalid declaration throws an
-///     <see cref="InvalidOperationException"/> with the type and the member in its message.
-/// </remarks>
 internal sealed class ContractBuilder(OptionsReaderSettings settings)
 {
-    // The ISO 8601 profile of System.Text.Json: a date, then optionally a time with or without seconds and fractions,
-    // then optionally an offset of hours with or without minutes. The hour stops at 23, because .NET reads 24:00 as
-    // the next day and .NET Framework fails to read it.
+    // Matches the ISO 8601 profile of System.Text.Json, but only up to hour 23, because .NET Framework can't read 24:00.
     private const string DateTimePattern = @"\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::\d{2})?)?)?";
 
+    // Not shared between builds, because a contract is added before it is complete.
     private readonly Dictionary<Type, TypeContract> _contracts = [];
 
-    // The bind options without a DictionaryKeyPolicy, created once per builder for the keys that a policy would change.
+    // The bind options without a `DictionaryKeyPolicy`.
     private JsonSerializerOptions? _keyWriteOptions;
 
-    // The forms of the types System.Text.Json reads itself. A pattern states the form System.Text.Json reads, and
-    // System.Text.Json still checks the value, such as the hours of a time span or the day of a date. A date and time
-    // gets no "date-time" format, because that format needs the seconds and the offset, which System.Text.Json reads
-    // without. A URI gets no "uri-reference" format either, because System.Uri takes any text as a relative
-    // reference. Base64 text has to end in a character whose unused bits are 0, because only .NET fails to read the others.
+    // Each pattern has to read the same in .NET and JavaScript, because the reader and the schema both use it.
+    // The patterns only check the form, because System.Text.Json still checks the value, such as the day of a date.
     private static readonly Dictionary<Type, LeafForm> _leafForms = new()
     {
+        // Leaves out the `date-time` format, because that format needs the seconds and the offset.
         [typeof(DateTime)] = new(SR.LeafDateTime, DateTimePattern, Format: null),
         [typeof(DateTimeOffset)] = new(SR.LeafDateTime, DateTimePattern, Format: null),
         [typeof(Guid)] = new(SR.LeafGuid, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", Format: "uuid"),
+        // Leaves out the `uri-reference` format, because `Uri` takes any text as a relative reference.
         [typeof(Uri)] = new(SR.LeafUri, Pattern: null, Format: null),
         [typeof(TimeSpan)] = new(SR.LeafTimeSpan, @"-?(?:\d+\.)?\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?", Format: null),
         [typeof(Version)] = new(SR.LeafVersion, @"\d+(?:\.\d+){1,3}", Format: null),
+        // Only takes text whose unused bits are 0, because .NET fails to read other text and .NET Framework doesn't.
         [typeof(byte[])] = new(
             SR.LeafBytes,
             "(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?",
@@ -55,13 +49,9 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         [typeof(char)] = new(SR.LeafChar, @"[^\uD800-\uDFFF]", Format: null),
     };
 
-    // Reads the annotations of the members with 1 context per build, because a context isn't thread-safe and 1 build
-    // runs on 1 thread.
+    // Not shared between builds, because a `NullabilityInfoContext` isn't thread-safe.
     private readonly NullabilityInfoContext _nullability = new();
 
-    /// <summary>
-    ///     Builds the contract of a type and of every type it reaches.
-    /// </summary>
     public TypeContract Build(Type type)
     {
         return Build(type, TypeNames.Display(type));
@@ -73,7 +63,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     {
         if (_contracts.TryGetValue(type, out var built))
         {
-            // A collection that is still waiting for its items is reached from its own items.
+            // Marks the collection as recursive, because only its own items can reach it before it is complete.
             if (built is CollectionContract { IsComplete: false } collection)
             {
                 collection.IsRecursive = true;
@@ -82,8 +72,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             return built;
         }
 
-        // Reads a type with a converter as 1 value, because the converter decides its JSON form. A converter of the
-        // settings for a number, a string or a bool counts too.
+        // Reads a type with a converter as 1 value, because its JSON form depends on the converter.
         var contract = IsConverted(type)
             ? new LeafContract(type, GetTypeInfo(type, label), form: null)
             : CreateScalar(type) ?? CreateComposite(type, label);
@@ -154,14 +143,12 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
     {
         var keyType = typeInfo.KeyType!;
 
-        // Reads an integer or string key with the reader of keys even under a converter of the settings, because
-        // System.Text.Json reads a key with its own converter when a custom one doesn't override ReadAsPropertyName.
+        // Ignores a converter for an integer or string key, because System.Text.Json reads the key itself unless `ReadAsPropertyName` is overridden.
         var key = CreateScalar(keyType) is (StringContract or IntegerContract) and var scalar ? scalar
             : keyType.IsEnum && !IsConverted(keyType) ? Build(keyType, label)
             : CreateSerializerKey(keyType, label);
 
-        // Lets a reference value take null, as System.Text.Json reads it, because only the member that reaches the
-        // dictionary has annotations. WithNullability narrows the copy of a member to the annotations of that member.
+        // Allows `null` for a reference value, because only a member has annotations, which `WithNullability` applies.
         var valueType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(valueType);
         DictionaryContract contract = new(type, key, underlying ?? valueType, valueIsNullable: underlying is not null || !valueType.IsValueType);
@@ -177,8 +164,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         JsonTypeInfo typeInfo,
         string label)
     {
-        // Lets a reference item take null, as System.Text.Json reads it, because only the member that reaches the list
-        // has annotations. WithNullability narrows the copy of a member to the annotations of that member.
+        // Allows `null` for a reference item, because only a member has annotations, which `WithNullability` applies.
         var itemType = typeInfo.ElementType!;
         var underlying = Nullable.GetUnderlyingType(itemType);
         ListContract contract = new(type, underlying ?? itemType, itemIsNullable: underlying is not null || !itemType.IsValueType);
@@ -189,7 +175,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         return contract;
     }
 
-    // Returns the member, or null when the property is no option: a getter-only member that the document can't fill.
+    // Returns `null` for a getter-only member that the document can't fill, because it isn't an option.
     private MemberContract? CreateMember(
         Type declaringType,
         JsonPropertyInfo property,
@@ -221,7 +207,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             object start = ContractRefusal.Guard(() => property.Get!(instance), SR.FormatContractGetterThrows, label)
                 ?? throw ContractRefusal.Create(SR.FormatContractGetterReturnsNull(label));
 
-            // An array or a read-only collection can't take the items of a document.
+            // Throws for an array or a read-only collection, because it can't take the items of a document.
             if (start is Array or IList { IsReadOnly: true } or IDictionary { IsReadOnly: true })
             {
                 throw ContractRefusal.Create(SR.FormatContractPopulatedReadOnly(label));
@@ -240,15 +226,13 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         type = WithOptionAliases(WithNullability(type, property), attributes.Get<ChoiceAliasAttribute>(), label);
 
-        // Reads the annotation of a reference member only under RespectNullableAnnotations, because System.Text.Json
-        // takes null for any reference member otherwise.
+        // Ignores the annotation without `RespectNullableAnnotations`, because System.Text.Json takes `null` for any reference member then.
         bool isNullable = underlying is not null
             || (!property.PropertyType.IsValueType
                 && !isPopulated
                 && (!settings.Json.RespectNullableAnnotations || (property.AssociatedParameter?.IsNullable ?? property.IsSetNullable)));
 
-        // Requires a constructor parameter without a default only under RespectRequiredConstructorParameters, because
-        // System.Text.Json passes the default of its type otherwise.
+        // Requires a constructor parameter only under `RespectRequiredConstructorParameters`, because System.Text.Json passes a default otherwise.
         bool isRequired = property.IsRequired
             || (settings.Json.RespectRequiredConstructorParameters && property.AssociatedParameter is { HasDefaultValue: false });
 
@@ -275,7 +259,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         string label = TypeNames.Display(type);
 
-        // A new instance is read for the defaults and for the object a getter-only member returns.
+        // Creates an instance to read the defaults and the objects of getter-only members from.
         object? instance = ContractRefusal.Guard(() => typeInfo.CreateObject?.Invoke(), SR.FormatContractConstructorThrows, label);
 
         List<MemberContract> members = [];
@@ -298,12 +282,10 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             member.RequiredWhen = PresenceRules.CreateRequiredWhen(member, members, instance);
         }
 
-        // Runs after the members are built, so an invalid declaration, such as an empty enum name, gets
-        // the same message on every framework.
+        // Runs after the members are built, so an invalid declaration gets the same message on every framework.
         ThrowIfNotCreatable(typeInfo, label);
 
-        // Takes the handling of the type over the one of the options, as JsonTypeInfo.EffectiveUnmappedMemberHandling
-        // does. The extension data keeps the unknown keys either way.
+        // Prefers the handling of the type, as `JsonTypeInfo.EffectiveUnmappedMemberHandling` does.
         var handling = typeInfo.UnmappedMemberHandling ?? settings.Json.UnmappedMemberHandling;
 
         contract.Complete(
@@ -335,10 +317,6 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         };
     }
 
-    // Probes the key type with an empty key, because System.Text.Json only throws a NotSupportedException for a key type
-    // it doesn't read once it reads a key. The empty key fails to read for most types. That failure still means the type
-    // is supported, also when a converter throws an exception other than a JsonException for it, because
-    // System.Text.Json only calls the converter for a key of the document.
     private SerializerKeyContract CreateSerializerKey(
         Type keyType,
         string label)
@@ -348,6 +326,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
 
         try
         {
+            // Reads an empty key, because System.Text.Json only throws for an unsupported key type once it reads a key.
             _ = JsonSerializer.Deserialize("""{"":0}""", dictionaryTypeInfo);
         }
         catch (NotSupportedException exception)
@@ -356,21 +335,21 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            // Ignores other failures, because a supported type can fail to read an empty key.
         }
 
-        // Writes a key without the DictionaryKeyPolicy, because System.Text.Json reads a key without it. A converter of
-        // an enum applies the policy to the keys it writes.
+        // Writes a key without the policy, because System.Text.Json also reads it without the policy.
         var writeTypeInfo = settings.BindOptions.DictionaryKeyPolicy is null
             ? dictionaryTypeInfo
             : GetTypeInfo(dictionaryType, label, _keyWriteOptions ??= new(settings.BindOptions) { DictionaryKeyPolicy = null });
 
-        // Leaves a key under a converter to the converter, which reads its own form, as Build does for a value.
+        // Leaves out the form for a key with a converter, because the converter reads its own form.
         var form = !IsConverted(keyType) && _leafForms.TryGetValue(keyType, out var leafForm) ? leafForm : null;
 
         return new(keyType, dictionaryTypeInfo, writeTypeInfo, form);
     }
 
-    // A converter declared on a member runs with options of its own, so the pass can read the value on its own.
+    // Adds the converter of a member to a copy of the options, so the value can be read without the member.
     private JsonTypeInfo GetConverterTypeInfo(
         Type type,
         JsonConverter converter,
@@ -423,7 +402,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             || settings.Json.Converters.Any(converter => converter.CanConvert(type));
     }
 
-    // A tuple has fields, which System.Text.Json doesn't read, so it would be an object without options.
+    // A `ValueTuple` only has fields, which System.Text.Json doesn't read by default.
     private static bool IsTuple(Type type)
     {
         return type.IsGenericType
@@ -431,9 +410,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
             && (type.Name.StartsWith("ValueTuple`", StringComparison.Ordinal) || type.Name.StartsWith("Tuple`", StringComparison.Ordinal));
     }
 
-    // System.Text.Json on .NET Framework throws for an empty enum name when it reads the metadata of a type with a member
-    // of that enum, so the names of the enums that the members reach are checked first, which keeps the message of
-    // the contract the same on every framework.
+    // Checks the enum names, so an empty name gets the same message on .NET Framework, where System.Text.Json throws for it.
     private void ThrowIfAnEnumIsInvalid(Type type)
     {
         var memberTypes = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -456,9 +433,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
     }
 
-    // Binds an empty object once, so a type System.Text.Json can't create, such as one with only a private
-    // constructor or one whose constructor throws for a default argument, fails here instead of at the first read
-    // that sets it. A missing required member is a document error, which doesn't matter here.
+    // Binds an empty object, so a type that System.Text.Json can't create fails here and not at the first read.
     private static void ThrowIfNotCreatable(
         JsonTypeInfo typeInfo,
         string label)
@@ -469,7 +444,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
         catch (JsonException)
         {
-            // The empty object misses a required member, which only a document can set.
+            // Ignores a missing required member, because only a document sets it.
         }
         catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
         {
@@ -491,9 +466,7 @@ internal sealed class ContractBuilder(OptionsReaderSettings settings)
         }
     }
 
-    // Copies a collection with the items that the annotations of the member allow to be null, because List<string> and
-    // List<string?> are 1 type with 1 contract. Without RespectNullableAnnotations the shared contract already takes
-    // null for every reference item.
+    // Copies a collection, because `List<string>` and `List<string?>` are 1 type with 1 contract.
     private TypeContract WithNullability(
         TypeContract type,
         JsonPropertyInfo property)

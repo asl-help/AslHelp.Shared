@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     A source parsed for the check. The document is null for an element that the caller passed. The bytes are null
-///     for a source without positions.
+///     Represents a parsed source, without a <see cref="Document"/> for an element from the caller and without
+///     <see cref="Utf8"/> for a source without positions.
 /// </summary>
 internal readonly record struct ParsedSource(
     JsonDocument? Document,
@@ -12,7 +12,7 @@ internal readonly record struct ParsedSource(
     byte[]? Utf8)
 {
     /// <summary>
-    ///     Whether the source is JSON, which a source with a syntax error isn't.
+    ///     Gets a value indicating whether the source parsed as JSON.
     /// </summary>
     public bool IsParsed => Document is not null || Element.ValueKind != JsonValueKind.Undefined;
 

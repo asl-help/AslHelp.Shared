@@ -6,8 +6,7 @@ using System.Text.RegularExpressions;
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     Checks a value against the rules of its validation attributes: <c>[Range]</c>, the lengths, the counts, the
-///     patterns and <c>[Required]</c>.
+///     Checks a value against the rules of its validation attributes.
 /// </summary>
 internal static class ValueRuleChecker
 {
@@ -32,8 +31,7 @@ internal static class ValueRuleChecker
         }
     }
 
-    // Compares the number against each [Range], exactly, as a JSON Schema validator compares it against the schema's
-    // bounds. The number is decimal text, and the message shows the text the source has, such as a hex string.
+    // Compares `number` but reports `text`, because the source can have another spelling, such as a hex string.
     public static void CheckRange(
         CheckContext context,
         ValueRules rules,
@@ -93,7 +91,6 @@ internal static class ValueRuleChecker
         CheckCounts(context, CountCodePoints(text), rules.Counts, SR.UnitCharacter, SR.UnitCharacters, path, place, PlaceToken.Value);
     }
 
-    // [Required] with a message of the author's uses it for a missing or null value too, as for an empty string.
     public static OptionsError MissingRequired(
         MemberContract member,
         OptionsPath path)
@@ -103,7 +100,6 @@ internal static class ValueRuleChecker
             : OptionsError.MissingRequired(path.ToString());
     }
 
-    // Creates the error of a rule whose attribute has a message of the author's, formatted with the quoted path.
     private static OptionsError AuthorError(
         OptionsErrorKind kind,
         string path,
@@ -172,7 +168,7 @@ internal static class ValueRuleChecker
         };
     }
 
-    // White space for [Required] is U+0020 and U+0009 to U+000D, as the schema pattern states it.
+    // Doesn't use `char.IsWhiteSpace`, because the schema pattern of `[Required]` has to match the same text.
     private static bool IsBlank(string text)
     {
         foreach (char c in text)

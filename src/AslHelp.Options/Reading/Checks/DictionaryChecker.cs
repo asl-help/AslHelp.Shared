@@ -10,26 +10,10 @@ namespace AslHelp.Options.Reading.Checks;
 /// <summary>
 ///     Checks and writes the merged entries of a dictionary, with each key in the form the dictionary compares.
 /// </summary>
-/// <param name="context">The state of the check, which the checker shares with <paramref name="valueChecker"/>.</param>
-/// <param name="valueChecker">Checks the value of each entry.</param>
 internal sealed class DictionaryChecker(
     CheckContext context,
     DocumentChecker valueChecker)
 {
-    /// <summary>
-    ///     Merges the entries of every source by key, then checks and writes each of them.
-    /// </summary>
-    /// <param name="entries">The keys of every source, in source order.</param>
-    /// <param name="dictionary">The contract of the dictionary.</param>
-    /// <param name="rules">The rules of the member whose value is the dictionary.</param>
-    /// <param name="path">The path of the dictionary.</param>
-    /// <param name="anchor">The place an error about the whole dictionary points at.</param>
-    /// <param name="depth">The depth of the entries.</param>
-    /// <remarks>
-    ///     An entry that a later source sets again replaces the earlier entry. A key that 1 source sets twice is a
-    ///     duplicate when AllowDuplicateProperties is off. The keys compare after their conversion with Equals, as
-    ///     System.Text.Json compares the keys it adds to a dictionary.
-    /// </remarks>
     public void CheckDictionary(
         List<Entry> entries,
         DictionaryContract dictionary,
@@ -38,6 +22,7 @@ internal sealed class DictionaryChecker(
         Anchor anchor,
         int depth)
     {
+        // Compares the keys after their conversion, because System.Text.Json does too.
         Dictionary<object, List<Entry>> slots = [];
         List<object> keys = [];
 
@@ -62,7 +47,7 @@ internal sealed class DictionaryChecker(
                 continue;
             }
 
-            // The rest of a colon key is one dictionary key, so its value is the whole value of the entry.
+            // Clears the colon state, because the rest of a colon key is 1 key of the dictionary.
             slot.Add(entry with { IsColon = false, ColonEntered = null });
         }
 
@@ -72,8 +57,7 @@ internal sealed class DictionaryChecker(
         {
             var slot = slots[key];
 
-            // Writes a key of another type as the source spells it, because System.Text.Json reads that text back as
-            // the same key.
+            // Writes a key of another type as the source spells it, because System.Text.Json reads that text as the same key.
             context.Writer.WritePropertyName(dictionary.Key is SerializerKeyContract ? slot[0].Key : (string)key);
 
             var entryPath = path.Append(slot[0].Key);
@@ -86,8 +70,7 @@ internal sealed class DictionaryChecker(
         ValueRuleChecker.CheckCounts(context, keys.Count, rules.Counts, SR.UnitEntry, SR.UnitEntries, path, anchor.Place, anchor.Token);
     }
 
-    // Returns the key as the dictionary compares it: an integer as decimal text, an enum as the text of its underlying
-    // number and a key of another type as the value System.Text.Json reads from it.
+    // Returns the key in the form the dictionary compares, or `null` for an invalid key, which it reports.
     private object? NormalizeKey(
         Entry entry,
         TypeContract keyType,
@@ -150,9 +133,7 @@ internal sealed class DictionaryChecker(
         }
     }
 
-    // A decimal key is digits, also with leading zeros, as System.Text.Json reads an integer key. A key of a signed type
-    // can start with a plus or a minus, which System.Text.Json fails to read for an unsigned type. The digits go to
-    // TryReadNumber without the zeros, because a JSON number can't start with them.
+    // Takes leading zeros, and a sign for a signed type, because System.Text.Json does too.
     private static WholeNumberStatus ReadDecimalKey(
         string key,
         bool isSigned,
@@ -175,6 +156,7 @@ internal sealed class DictionaryChecker(
             }
         }
 
+        // Drops the leading zeros, because `TryReadNumber` reads a JSON number, which can't start with them.
         string significant = digits.TrimStart('0') is { Length: > 0 } trimmed ? trimmed : "0";
 
         return WholeNumber.TryReadNumber((isNegative ? "-" + significant : significant).AsSpan(), out number);

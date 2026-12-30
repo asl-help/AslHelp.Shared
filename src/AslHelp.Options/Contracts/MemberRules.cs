@@ -8,22 +8,15 @@ using System.Text.RegularExpressions;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Builds the rules of a member from its validation attributes and throws for an attribute that doesn't fit the member.
+///     Builds the rules of a member from its validation attributes.
 /// </summary>
 internal static class MemberRules
 {
-    /// <summary>
-    ///     Creates the rules of the validation attributes that the pass runs on the bound value.
-    /// </summary>
     public static IEnumerable<AttributeRule> CreateAttributeRules(MemberAttributes attributes)
     {
         return attributes.GetValidation().Where(IsOther).Select(static attribute => new AttributeRule(attribute));
     }
 
-    /// <summary>
-    ///     Creates the rules of <see cref="MinLengthAttribute"/> and <see cref="MaxLengthAttribute"/> for the count of
-    ///     a string, list or dictionary.
-    /// </summary>
     public static IEnumerable<CountRule> CreateCountRules(
         MemberAttributes attributes,
         TypeContract type,
@@ -43,7 +36,7 @@ internal static class MemberRules
         {
             ThrowIfNotFitting(fits, "MaxLength", type, label);
 
-            // MaxLength without an argument has the length -1, which means the largest length allowed.
+            // Treats -1 as no limit, because that is the length of a `MaxLength` without an argument.
             int length = maximum.Length == -1 ? int.MaxValue : maximum.Length;
             ThrowIfLengthsInvalid(0, length, "MaxLength", label);
 
@@ -51,10 +44,6 @@ internal static class MemberRules
         }
     }
 
-    /// <summary>
-    ///     Creates the rules of <see cref="RangeAttribute"/>, <see cref="StringLengthAttribute"/> and
-    ///     <see cref="RegularExpressionAttribute"/> for the innermost values of a member.
-    /// </summary>
     public static IEnumerable<ValueRule> CreateItemRules(
         MemberAttributes attributes,
         TypeContract type,
@@ -93,15 +82,9 @@ internal static class MemberRules
         }
     }
 
-    /// <summary>
-    ///     Throws when the least count or length of a member is above its largest count or length.
-    /// </summary>
-    /// <remarks>
-    ///     The counts on the value of a member and the lengths of a string member all apply to 1 value. So a least count
-    ///     above a largest count fails for every document.
-    /// </remarks>
     public static void ThrowIfLengthsContradict(MemberContract member)
     {
+        // Adds the lengths of a string, because they apply to the same value as the counts.
         var lengths = member.Type is StringContract ? member.ItemRules.OfType<LengthRule>().Select(static rule => (rule.Minimum, rule.Maximum)) : [];
         var bounds = member.CountRules.Select(static rule => (rule.Minimum, rule.Maximum)).Concat(lengths).ToList();
 
@@ -111,8 +94,6 @@ internal static class MemberRules
         }
     }
 
-    // Anchors the pattern at both ends of the value with \z, which only matches at the very end, as `$` does in a
-    // JSON schema, and rewrites it to read as JavaScript reads it.
     private static Regex CreateRegex(
         RegularExpressionAttribute attribute,
         string label,
@@ -139,20 +120,19 @@ internal static class MemberRules
 
         try
         {
-            // Parses the pattern on its own first, so the reason of an invalid pattern points into the author's text.
+            // Parses the pattern as written first, so the reason of an invalid pattern refers to it and not to the rewritten pattern.
             _ = new Regex(attribute.Pattern, Options);
+            // Ends with `\z`, because `$` also matches before a line feed at the end.
             return new($"^(?:{JavaScriptPattern.ToDotNet(attribute.Pattern)})\\z", Options, timeout);
         }
-        // Lets the ArgumentOutOfRangeException of Regex for an invalid RegexMatchTimeout through, because that's an
-        // error of the settings and not of the pattern.
+        // Lets an `ArgumentOutOfRangeException` through, because an invalid `RegexMatchTimeout` isn't an error of the pattern.
         catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException)
         {
             throw ContractRefusal.Create(SR.FormatContractPatternInvalid(label, attribute.Pattern, exception.Message), exception);
         }
     }
 
-    // Returns the contract of the values that [Range], [StringLength] and [RegularExpression] check. A recursive
-    // collection doesn't have such values, so it returns the collection, which no rule fits.
+    // Returns a recursive collection itself, because it doesn't have innermost values.
     private static TypeContract Innermost(TypeContract type)
     {
         while (type is CollectionContract { IsRecursive: false } collection)

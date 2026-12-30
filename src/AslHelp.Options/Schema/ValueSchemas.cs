@@ -6,13 +6,11 @@ using System.Text.Json.Nodes;
 namespace AslHelp.Options.Schema;
 
 /// <summary>
-///     Creates the schemas of values that don't refer to <c>$defs</c>: numbers, enums, leaves, untyped values and the
-///     parts that state the rules of the validation attributes.
+///     Creates the schemas of values that don't refer to <c>$defs</c>, and of the rules of validation attributes.
 /// </summary>
 internal static class ValueSchemas
 {
-    // The rest of a colon key into a dictionary with string or enum keys. It takes any text but the empty string,
-    // because only the reader checks which names stand for an enum key.
+    // Takes any text but the empty string, because only the reader checks the names of an enum key.
     private const string StringKeyBody = @"[\s\S]+";
 
     public static JsonNode Any(AnyKind kind)
@@ -26,9 +24,7 @@ internal static class ValueSchemas
         };
     }
 
-    // Returns the schema of an enum value. It lists the names and aliases for an editor to complete and takes any
-    // string, because only the reader checks which strings stand for a value. When the settings take numbers, it also takes
-    // a JSON number of the underlying type.
+    // Lists the names for an editor to complete but takes any string, because only the reader checks the spelling.
     public static JsonObject Choice(ChoiceNames names)
     {
         JsonArray parts = [NameList(names), new JsonObject { ["type"] = "string" }];
@@ -41,15 +37,13 @@ internal static class ValueSchemas
         return new() { ["anyOf"] = parts };
     }
 
-    // Returns the schema of an enum key, which lists the names and aliases for an editor to complete and takes any key.
+    // Lists the names for an editor to complete but takes any key, because only the reader checks the spelling.
     public static JsonObject ChoiceKey(ChoiceNames names)
     {
         return new() { ["anyOf"] = new JsonArray(NameList(names), new JsonObject { ["type"] = "string" }) };
     }
 
-    // Returns the names and aliases that stand for exactly the value, then its number when the settings take numbers.
-    // Another spelling, such as names joined by commas, isn't listed, so the schema of a [RequiredWhen] leaves the member
-    // optional for it.
+    // Leaves out other spellings, such as names joined by commas, so the schema doesn't apply `[RequiredWhen]` to them.
     public static IEnumerable<JsonNode> ChoiceValues(
         ChoiceNames names,
         ulong bits)
@@ -100,8 +94,7 @@ internal static class ValueSchemas
         };
     }
 
-    // A float takes every number that reads as a double below the midpoint between float.MaxValue and 2^128, as the
-    // reader does, and that midpoint is a double.
+    // Excludes the midpoint between `float.MaxValue` and 2^128, because the reader does too.
     public static JsonObject Float(FloatContract number)
     {
         return number.IsSingle
@@ -121,7 +114,7 @@ internal static class ValueSchemas
 
     public static JsonObject Integer(IntegerContract integer)
     {
-        // A pointer-sized integer is described with the 64-bit range, whatever process exports the schema.
+        // Uses the 64-bit range for a pointer-sized integer, so every process exports the same schema.
         JsonNode minimum = integer.Type == typeof(nint) ? long.MinValue : integer.Type == typeof(nuint) ? 0 : integer.Minimum;
         JsonNode maximum = integer.Type == typeof(nint) ? long.MaxValue : integer.Type == typeof(nuint) ? ulong.MaxValue : integer.Maximum;
 
@@ -133,7 +126,7 @@ internal static class ValueSchemas
         };
     }
 
-    // The rest of a colon key into a dictionary, which the reader reads as one key of the dictionary.
+    // Matches 1 key of the dictionary, without anchors.
     public static string KeyBody(TypeContract key)
     {
         return key switch
@@ -145,13 +138,12 @@ internal static class ValueSchemas
         };
     }
 
-    // A converter of the author reads whatever it reads, so the schema takes any value. Every other leaf is a string
-    // of the form the reader checks, written here instead of taken from JsonSchemaExporter, whose output differs
-    // between the versions of System.Text.Json.
+    // Doesn't use `JsonSchemaExporter`, because its output differs between the versions of System.Text.Json.
     public static JsonNode Leaf(LeafContract leaf)
     {
         if (leaf.Form is not { } form)
         {
+            // Takes any value, because the schema can't state what the converter reads.
             return true;
         }
 
@@ -185,7 +177,7 @@ internal static class ValueSchemas
             {
                 case RangeRule range:
                 {
-                    // An infinite bound leaves its side open because JSON doesn't have a number for it.
+                    // Leaves out an infinite bound, because JSON doesn't have a number for it.
                     JsonObject part = [];
 
                     if (!range.Minimum.IsInfinite)
@@ -261,8 +253,7 @@ internal static class ValueSchemas
         return new() { ["enum"] = new JsonArray([.. names.Names.Select(static name => (JsonNode)name)]) };
     }
 
-    // Writes the number as the text it has, so a bound is exactly what the author declared and what the reader
-    // compares against, on every framework.
+    // Parses the text, because a conversion to `double` could change the bound.
     private static JsonNode NumberNode(string text)
     {
         return JsonNode.Parse(text)!;

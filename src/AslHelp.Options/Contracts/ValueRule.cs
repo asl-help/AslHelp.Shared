@@ -7,37 +7,24 @@ using System.Text.RegularExpressions;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     A rule from a validation attribute, read as a declaration and checked by the options layer itself.
+///     Represents a rule from a validation attribute.
 /// </summary>
-/// <remarks>
-///     Only the properties of the built-in attributes are read, because the attributes check a value differently on
-///     each framework. That keeps all 3 assets and the schema in agreement.
-/// </remarks>
 internal abstract class ValueRule(ValidationAttribute attribute)
 {
+    // Only runs for an `AttributeRule`, because the built-in attributes check a value differently on each framework.
     public ValidationAttribute Attribute { get; } = attribute;
 
-    /// <summary>
-    ///     Whether the author set a message of their own, which then replaces the message of the options layer.
-    /// </summary>
     public bool HasAuthorMessage => Attribute.ErrorMessage is not null || Attribute.ErrorMessageResourceName is not null;
 
-    /// <summary>
-    ///     Returns the author's message for the path, such as <c>'size'</c>.
-    /// </summary>
     public string FormatAuthorMessage(string quotedPath)
     {
         return Attribute.FormatErrorMessage(quotedPath);
     }
 }
 
-/// <summary>
-///     <c>[Range]</c> on a number, or on the innermost numbers of a list or a dictionary.
-/// </summary>
 internal sealed class RangeRule : ValueRule
 {
-    // MinimumIsExclusive and MaximumIsExclusive only exist on .NET 8 and later, and the netstandard2.0 asset can run
-    // there, so all 3 assets read them through reflection in this one place.
+    // Read through reflection, because the properties only exist on .NET 8 and later, where the `netstandard2.0` asset can also run.
     private static readonly PropertyInfo? _minimumIsExclusiveProperty = typeof(RangeAttribute).GetProperty("MinimumIsExclusive");
     private static readonly PropertyInfo? _maximumIsExclusiveProperty = typeof(RangeAttribute).GetProperty("MaximumIsExclusive");
 
@@ -61,7 +48,7 @@ internal sealed class RangeRule : ValueRule
     public bool MinimumIsExclusive { get; }
 
     /// <summary>
-    ///     Reads the bounds, or returns <see langword="null"/> when they aren't numbers.
+    ///     Creates the rule, or returns <see langword="null"/> when the bounds aren't numbers.
     /// </summary>
     public static RangeRule? Create(RangeAttribute attribute)
     {
@@ -70,9 +57,6 @@ internal sealed class RangeRule : ValueRule
             : null;
     }
 
-    /// <summary>
-    ///     Returns whether a number, written as decimal text, is within the bounds, compared exactly.
-    /// </summary>
     public bool Admits(string number)
     {
         return (Minimum.IsInfinite || (ExactNumber.Compare(number, Minimum.Text) is var low && (MinimumIsExclusive ? low > 0 : low >= 0)))
@@ -81,7 +65,7 @@ internal sealed class RangeRule : ValueRule
 }
 
 /// <summary>
-///     <c>[StringLength]</c> on a string, or on the innermost strings of a list or a dictionary, counted in code points.
+///     Represents a <c>[StringLength]</c>, counted in code points.
 /// </summary>
 internal sealed class LengthRule(
     StringLengthAttribute attribute) : ValueRule(attribute)
@@ -92,11 +76,9 @@ internal sealed class LengthRule(
 }
 
 /// <summary>
-///     <c>[MinLength]</c> or <c>[MaxLength]</c> on the member's own value: a string, a list or a dictionary.
+///     Represents a <c>[MinLength]</c> or <c>[MaxLength]</c>, with 0 or <see cref="int.MaxValue"/> for the bound it
+///     doesn't set.
 /// </summary>
-/// <param name="attribute">The attribute.</param>
-/// <param name="minimum">The least count, or 0.</param>
-/// <param name="maximum">The largest count, or <see cref="int.MaxValue"/>.</param>
 internal sealed class CountRule(
     ValidationAttribute attribute,
     int minimum,
@@ -107,13 +89,6 @@ internal sealed class CountRule(
     public int Minimum { get; } = minimum;
 }
 
-/// <summary>
-///     <c>[RegularExpression]</c> on a string, or on the innermost strings of a list or a dictionary.
-/// </summary>
-/// <remarks>
-///     The pattern is read as ECMAScript, so <c>\d</c> only takes ASCII digits. It has to match the whole value, like a
-///     JSON schema <c>pattern</c> anchored with <c>^(?:…)$</c>.
-/// </remarks>
 internal sealed class PatternRule(
     RegularExpressionAttribute attribute,
     Regex regex) : ValueRule(attribute)
@@ -123,10 +98,6 @@ internal sealed class PatternRule(
     public Regex Regex { get; } = regex;
 }
 
-/// <summary>
-///     <c>[Required]</c>: present, not <see langword="null"/> and, for a string without <c>AllowEmptyStrings</c>, not
-///     empty or white space.
-/// </summary>
 internal sealed class RequiredRule(
     RequiredAttribute attribute) : ValueRule(attribute)
 {
@@ -134,7 +105,7 @@ internal sealed class RequiredRule(
 }
 
 /// <summary>
-///     Any other validation attribute, which runs on the member's bound value.
+///     Represents any other validation attribute, which runs on the bound value.
 /// </summary>
 internal sealed class AttributeRule(
     ValidationAttribute attribute) : ValueRule(attribute);

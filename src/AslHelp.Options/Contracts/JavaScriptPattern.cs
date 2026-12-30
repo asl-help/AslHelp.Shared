@@ -4,46 +4,28 @@ using System.Text;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Reads the pattern of a <c>[RegularExpression]</c> the way a JSON Schema validator reads it, as a JavaScript
-///     regular expression, and rewrites it for .NET with
-///     <see cref="System.Text.RegularExpressions.RegexOptions.ECMAScript"/>.
+///     Rewrites a pattern so that .NET with <see cref="System.Text.RegularExpressions.RegexOptions.ECMAScript"/>
+///     matches it like a JSON Schema validator, which reads it as a JavaScript regular expression.
 /// </summary>
-/// <remarks>
-///     With that option, <c>\d</c> and <c>\w</c> only take ASCII characters, as in JavaScript. <c>\s</c>, <c>\S</c>,
-///     <c>.</c> and <c>$</c> take other characters than in JavaScript, so they're rewritten to the characters they take
-///     in JavaScript. A construct that 1 of the 2 reads differently or doesn't read at all can't be rewritten that way,
-///     so building the contract throws for the pattern.
-/// </remarks>
 internal static class JavaScriptPattern
 {
-    // The characters of \s in JavaScript: its white space and its line terminators.
+    // The characters that `\s` takes in ECMA-262.
     private const string WhiteSpace = @"\t\n\v\f\r    -     　﻿";
 
-    // The characters `.` doesn't take in JavaScript, which are its line terminators.
+    // The line terminators of ECMA-262, which `.` doesn't take.
     private const string LineTerminators = @"\n\r  ";
 
     /// <summary>
-    ///     Returns the first construct of the pattern that .NET and JavaScript read differently, or
-    ///     <see langword="null"/>.
+    ///     Returns the first construct that can't be rewritten, such as <c>\p</c>, or <see langword="null"/>.
     /// </summary>
-    /// <remarks>
-    ///     The constructs are inline options and other groups that start with <c>(?</c> apart from non-capturing
-    ///     groups, lookarounds and named groups, a group name that isn't a plain name, such as a balancing group, the
-    ///     escapes <c>\p</c>, <c>\P</c>, <c>\A</c>, <c>\Z</c>, <c>\z</c>, <c>\G</c>, <c>\a</c> and <c>\e</c>, class
-    ///     subtraction, an empty class and <c>\S</c> inside a class.
-    /// </remarks>
     public static string? FindDotNetOnly(string pattern)
     {
         return Scan(pattern, output: null);
     }
 
     /// <summary>
-    ///     Returns the pattern with <c>\s</c>, <c>\S</c>, <c>.</c> and <c>$</c> rewritten to the characters they take in
-    ///     JavaScript.
+    ///     Rewrites a pattern for which <see cref="FindDotNetOnly"/> returns <see langword="null"/>.
     /// </summary>
-    /// <remarks>
-    ///     <see cref="FindDotNetOnly"/> has to return <see langword="null"/> for the pattern.
-    /// </remarks>
     public static string ToDotNet(string pattern)
     {
         StringBuilder output = new(pattern.Length + 32);
@@ -52,8 +34,7 @@ internal static class JavaScriptPattern
         return output.ToString();
     }
 
-    // Enumerates the pattern once, writes the rewritten pattern when there's an output, and returns the first construct
-    // that can't be rewritten.
+    // Returns the first construct that can't be rewritten, and writes the rewritten pattern if there is an output.
     private static string? Scan(
         string pattern,
         StringBuilder? output)
@@ -100,7 +81,7 @@ internal static class JavaScriptPattern
 
             if (isInClass)
             {
-                // .NET reads `-[` as the start of a class it subtracts, JavaScript as a dash and a bracket.
+                // Stops at `-[`, because .NET reads it as the start of a class to subtract and JavaScript as a dash and a bracket.
                 if (c == '-' && next == '[')
                 {
                     return "-[";
@@ -117,7 +98,7 @@ internal static class JavaScriptPattern
                 {
                     int first = next == '^' ? i + 2 : i + 1;
 
-                    // JavaScript reads `[]` as a class without characters, .NET as the start of a class with `]`.
+                    // Stops at an empty class, because .NET reads its `]` as the first character of the class.
                     if (first < pattern.Length && pattern[first] == ']')
                     {
                         return pattern.Substring(i, first - i + 1);
@@ -135,7 +116,7 @@ internal static class JavaScriptPattern
                 }
                 case '$':
                 {
-                    // .NET also matches `$` before a line feed at the end.
+                    // Rewrites `$`, because .NET also matches it before a line feed at the end.
                     _ = output?.Append("\\z");
                     break;
                 }
@@ -160,8 +141,7 @@ internal static class JavaScriptPattern
         return null;
     }
 
-    // Returns the start of a group that begins with `(?` at the index when JavaScript doesn't read it the same way, or
-    // null for a non-capturing group, a lookaround or a group with a plain name.
+    // Returns the start of a group that JavaScript doesn't read the same way, or `null`.
     private static string? FindGroupConstruct(
         string pattern,
         int start)
@@ -191,7 +171,7 @@ internal static class JavaScriptPattern
         return IsPlainName(name) ? null : "(?<" + name;
     }
 
-    // A name that both read as a group name: a letter or an underscore, then letters, digits and underscores.
+    // Takes only names that .NET and JavaScript both read.
     private static bool IsPlainName(string name)
     {
         if (name.Length == 0 || !(IsLetter(name[0]) || name[0] == '_'))

@@ -10,24 +10,12 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     Converts the pairs of a text source into the JSON document they stand for, by the contract of each member.
+///     Converts the pairs of a text source into a JSON document, by the contract of each member.
 /// </summary>
-/// <remarks>
-///     The keys stay as given, so the pass checks them like the keys of a document: colon keys, unknown keys and keys
-///     set twice. A text becomes the JSON value its member reads, so its errors have the kinds and messages of a
-///     document's.
-/// </remarks>
 internal static class TextValue
 {
     private const char ColonSeparator = ':';
 
-    /// <summary>
-    ///     Writes the document of the pairs, and returns the errors of texts that should be JSON and aren't.
-    /// </summary>
-    /// <remarks>
-    ///     The pairs whose keys reach the same member join 1 group, which is written with the key of its first pair. So
-    ///     <c>--Size</c> and <c>--size</c> are 1 member when the settings match keys in any letter case.
-    /// </remarks>
     public static (byte[] Utf8, List<OptionsError> Errors) ToDocument(
         IReadOnlyList<KeyValuePair<string, string?>> pairs,
         TypeContract root,
@@ -40,6 +28,7 @@ internal static class TextValue
         {
             var (target, path, resolvedKey) = Resolve(root, key);
 
+            // Groups by the resolved key, so `--Size` and `--size` are 1 member when the settings ignore letter case.
             if (!groups.TryGetValue(resolvedKey ?? key, out var group))
             {
                 group = new(key, target, path, []);
@@ -59,14 +48,14 @@ internal static class TextValue
 
             foreach (var (key, target, path, texts) in ordered)
             {
-                // Half of a surrogate pair doesn't have a UTF-8 form, so the pair is an error, as the escape is in a document.
+                // Reports an unpaired surrogate, because it doesn't have a UTF-8 form.
                 if (TextChecks.HasUnpairedSurrogate(key) || texts.Exists(static text => text is not null && TextChecks.HasUnpairedSurrogate(text)))
                 {
                     errors.Add(OptionsError.Syntax(TextChecks.HasUnpairedSurrogate(key) ? "" : path?.ToString() ?? "", SR.UnpairedSurrogate));
                     continue;
                 }
 
-                // A null value in the pair is null for the member, also for a list or a flags enum.
+                // Writes a single `null` for the member itself, not as an item of its list or flags.
                 if (texts is [null] && target is ListContract or ChoiceContract { Names.IsFlags: true })
                 {
                     writer.WritePropertyName(key);
@@ -94,8 +83,7 @@ internal static class TextValue
                     continue;
                 }
 
-                // Writes every text of any other member, so the pass treats a member given twice as a key that a document
-                // sets twice.
+                // Writes every text, so the check treats a member given twice like a repeated key of a document.
                 foreach (string? text in texts)
                 {
                     if (target is null || IsScalar(target) || text is null)
@@ -117,8 +105,7 @@ internal static class TextValue
         return (buffer.ToArray(), errors);
     }
 
-    // Returns the contract of the value a key reaches, the path of that value and the key spelled with the key of each
-    // member. A key that doesn't reach a member doesn't get a contract and the pass reports it.
+    // Returns `null` for every part when the key doesn't reach a member, which the check reports.
     private static (TypeContract? Target, OptionsPath? Path, string? ResolvedKey) Resolve(
         TypeContract root,
         string key)
@@ -156,7 +143,7 @@ internal static class TextValue
                 }
                 case DictionaryContract dictionary:
                 {
-                    // Keeps the rest whole and in its letter case, because it's 1 key of the dictionary.
+                    // Keeps the rest whole, because it's 1 key of the dictionary.
                     string rest = string.Join(":", names, i + 1, names.Length - i - 1);
                     return (dictionary.Value, path.Append(rest), resolvedKey + ColonSeparator + rest);
                 }
@@ -176,8 +163,7 @@ internal static class TextValue
             or ChoiceContract { Names.IsFlags: false } or LeafContract { HasAuthorConverter: false };
     }
 
-    // Writes a text as the JSON value its member reads: a number or a boolean as a literal when it's one, anything
-    // else as a string, which the pass then checks like a string in a document.
+    // Writes a text that isn't a number or boolean literal as a string and leaves its errors to the check.
     private static void WriteScalar(
         Utf8JsonWriter writer,
         string? text,
@@ -222,8 +208,7 @@ internal static class TextValue
         }
     }
 
-    // Returns the UTF-8 of a text that is JSON, so it can be written as it is, or adds the error of the text, with the
-    // same kind a document gets for it, and returns null.
+    // Returns the UTF-8 of a text that is valid JSON, or adds an error and returns `null`.
     private static byte[]? ReadJson(
         string text,
         OptionsPath path,
@@ -232,7 +217,7 @@ internal static class TextValue
     {
         byte[] utf8 = Encoding.UTF8.GetBytes(text);
 
-        // The JSON text of a pair is written into the root object, so it can nest 1 level less than a document.
+        // Allows 1 level less than a document, because the text is written into the root object.
         int maxDepth = settings.ReaderMaxDepth - 1;
 
         try
@@ -261,9 +246,6 @@ internal static class TextValue
         return utf8;
     }
 
-    // Writes a list of single values with an item for each text, or with the items of a text that is a JSON array.
-    // Drops the key at the first array text with an error, as the JSON text of any other member does, because the
-    // items after it can't get their right indices then.
     private static void WriteList(
         Utf8JsonWriter writer,
         string key,
@@ -281,6 +263,7 @@ internal static class TextValue
         {
             arrays[i] = texts[i] is { } text ? ReadArrayItems(text, listPath, count, settings, errors) : null;
 
+            // Drops the whole key, because the items after the error can't get their right indices.
             if (errors.Count > errorCount)
             {
                 return;
@@ -309,10 +292,7 @@ internal static class TextValue
         writer.WriteEndArray();
     }
 
-    // Returns the items of a text that is a JSON array, with the comments and trailing commas the settings allow.
-    // Returns null for any other text, because the caller reads that text as 1 item. Adds the error that a document
-    // reports at the index of the item in the whole list and returns null when the array nests too deep or escapes half
-    // a surrogate pair.
+    // Returns `null` for a text that isn't a valid array, which the caller writes as 1 item unless there is an error.
     private static List<ReadOnlyMemory<byte>>? ReadArrayItems(
         string text,
         OptionsPath listPath,
@@ -320,8 +300,7 @@ internal static class TextValue
         OptionsReaderSettings settings,
         List<OptionsError> errors)
     {
-        // Returns early for a text that can't start an array, because a plain word would cost a failed parse. Only an
-        // array or a comment can come after the white space of JSON.
+        // Returns early when no array or comment can start here, because a plain word would cost a failed parse.
         int first = 0;
 
         while (first < text.Length && text[first] is ' ' or '\t' or '\n' or '\r')
@@ -337,7 +316,7 @@ internal static class TextValue
         byte[] utf8 = Encoding.UTF8.GetBytes(text);
         List<ReadOnlyMemory<byte>> items;
 
-        // The array is written into the root object, so it can nest 1 level less than a document.
+        // Allows 1 level less than a document, because the array is written into the root object.
         int maxDepth = settings.ReaderMaxDepth - 1;
 
         try
@@ -382,8 +361,7 @@ internal static class TextValue
         return items;
     }
 
-    // The number grammar of JSON: an optional minus, an integer part without a leading zero, then an optional
-    // fraction and exponent.
+    // Follows the number grammar of JSON in RFC 8259, section 6.
     private static bool IsJsonNumber(string text)
     {
         int i = 0;
@@ -446,8 +424,7 @@ internal static class TextValue
 }
 
 /// <summary>
-///     The pairs whose keys reach the same member, with the key of the first pair, the contract and path of the member
-///     and the text of each pair.
+///     Represents the pairs whose keys reach the same member, with the key of the first pair.
 /// </summary>
 file sealed record PairGroup(
     string Key,

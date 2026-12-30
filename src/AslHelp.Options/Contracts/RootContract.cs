@@ -7,12 +7,8 @@ using System.Text.Json.Serialization.Metadata;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     Represents the contract for 1 options type, or for several types that share the root object.
+///     Represents the contract for an options type, or for several types that share the root object.
 /// </summary>
-/// <remarks>
-///     Contracts are immutable once built. When 2 threads build the contract for the same types at once, the cache keeps
-///     either result, since both are equal.
-/// </remarks>
 internal sealed class RootContract
 {
     private RootContract(
@@ -29,15 +25,10 @@ internal sealed class RootContract
         Parts = parts;
     }
 
-    /// <summary>
-    ///     Whether the document can be <see langword="null"/>, which is true for a <see cref="Nullable{T}"/> root type
-    ///     and for a reference type when <see cref="OptionsReaderSettings.AllowNullDocument"/> is on.
-    /// </summary>
     public bool IsNullable { get; }
 
     /// <summary>
-    ///     The contract for each type in a read of several types, in the order given, or an empty list for a read of 1
-    ///     type.
+    ///     Gets the contract for each type in a read of several types, or an empty list for a read of 1 type.
     /// </summary>
     public IReadOnlyList<RootContract> Parts { get; }
 
@@ -46,41 +37,20 @@ internal sealed class RootContract
     public Type Type { get; }
 
     /// <summary>
-    ///     The metadata that binds the checked document, or <see langword="null"/> for several types because each part
-    ///     binds its own.
+    ///     Gets the metadata that binds the document, or <see langword="null"/> for several types.
     /// </summary>
     public JsonTypeInfo? TypeInfo { get; }
 
-    /// <summary>
-    ///     Returns the contract for the type under the settings, built on first use.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">
-    ///     The type or a type it reaches has an invalid declaration.
-    /// </exception>
     public static RootContract Get(
         Type type,
         OptionsReaderSettings settings)
     {
-        // Reads the cache before GetOrAdd, because the polyfill of the GetOrAdd overload with an argument for the factory
-        // allocates a closure on every call on netstandard2.0 and .NET Framework.
+        // Avoids the `GetOrAdd` overload with a factory argument, because its polyfill allocates a closure on every call.
         return settings.Contracts.TryGetValue(type, out var contract)
             ? contract
             : settings.Contracts.GetOrAdd(type, Create(type, settings));
     }
 
-    /// <summary>
-    ///     Returns the contract for several types that share the root object under the settings, built on first use.
-    /// </summary>
-    /// <exception cref="ArgumentException">
-    ///     <paramref name="types"/> is empty or contains <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    ///     <paramref name="types"/> is <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    ///     A type has an invalid declaration, isn't an object, has a <c>[JsonExtensionData]</c> member, is listed twice,
-    ///     or declares a root key that another type also declares.
-    /// </exception>
     public static RootContract Get(
         IReadOnlyList<Type> types,
         OptionsReaderSettings settings)
@@ -105,12 +75,11 @@ internal sealed class RootContract
     }
 
     /// <summary>
-    ///     Returns the part that binds instances of the type, or <see langword="null"/> when the read doesn't bind that
-    ///     type.
+    ///     Returns the part that binds the type, or <see langword="null"/> when the read doesn't bind it.
     /// </summary>
     public RootContract? FindPart(Type type)
     {
-        // Compares with the type inside Nullable<T>, because a boxed nullable struct is an instance of that type.
+        // Compares with the type inside `Nullable<T>`, because a boxed nullable struct is an instance of that type.
         return Parts.Count == 0
             ? (type == (Nullable.GetUnderlyingType(Type) ?? Type) ? this : null)
             : Parts.FirstOrDefault(part => part.Type == type);
@@ -150,7 +119,7 @@ internal sealed class RootContract
                 throw new InvalidOperationException(SR.FormatContractPartNotAnObject(label));
             }
 
-            // Throws for extension data because it would take the root keys of the other types.
+            // Throws for extension data, because it would take the root keys of the other types.
             if (section.KeepsUnknownKeys)
             {
                 throw new InvalidOperationException(SR.FormatContractPartExtensionData(label));
@@ -175,12 +144,8 @@ internal sealed class RootContract
 }
 
 /// <summary>
-///     The types in a read of several types, equal to another list with the same types in the same order.
+///     Represents a list of types that equals another list with the same types in the same order.
 /// </summary>
-/// <remarks>
-///     The types are compared by reference, not by name, so types with equal names from 2 loads of 1 assembly each get
-///     their own contract.
-/// </remarks>
 internal readonly struct TypeList(Type[] types) : IEquatable<TypeList>
 {
     public IReadOnlyList<Type> Types { get; } = types;

@@ -9,41 +9,14 @@ using System.Text.Json.Serialization;
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     Checks a document against a contract, collects every error and writes the document that STJ binds.
+///     Checks a document against a contract, collects every error and writes the document that System.Text.Json binds.
 /// </summary>
-/// <remarks>
-///     <para>
-///         The pass resolves every choice before System.Text.Json reads the document: integers as plain numbers, enums
-///         as their underlying numbers, colon keys spelled out as sections and dictionary keys in their canonical form.
-///         A dictionary key of a type that System.Text.Json reads itself stays as the source spells it. An error only
-///         ends the check of its own value, not the pass.
-///     </para>
-///     <para>
-///         The writer skips its own validation, because what the pass writes only matters when it didn't find any error.
-///     </para>
-///     <para>
-///         The checker creates 1 <see cref="SectionChecker"/> and 1 <see cref="DictionaryChecker"/>, which share its
-///         <see cref="CheckContext"/> and send the value of each member and entry back to <see cref="CheckSlot"/>.
-///     </para>
-/// </remarks>
 internal sealed class DocumentChecker
 {
     private readonly CheckContext _context;
     private readonly DictionaryChecker _dictionaryChecker;
     private readonly SectionChecker _sectionChecker;
 
-    /// <param name="writer">The writer of the normalized document.</param>
-    /// <param name="settings">
-    ///     The settings with the depth limit, the handling of repeated keys and the bind options that bind a value for its
-    ///     validation attributes.
-    /// </param>
-    /// <param name="sourceCount">The number of sources of the read.</param>
-    /// <param name="textSources">The indexes of the text sources, whose errors describe text instead of JSON.</param>
-    /// <param name="places">
-    ///     The map to fill with the place of the value at each checked path, or <see langword="null"/> to skip it. The
-    ///     pass checks the values of a path in source order, so each path maps to the value that the bind takes. The
-    ///     index of an item in a populated list counts the items that the list starts with.
-    /// </param>
     public DocumentChecker(
         Utf8JsonWriter writer,
         OptionsReaderSettings settings,
@@ -56,22 +29,11 @@ internal sealed class DocumentChecker
         _sectionChecker = new(_context, this);
     }
 
-    /// <summary>
-    ///     The errors the check found, in the order it found them.
-    /// </summary>
     public IReadOnlyList<PlacedError> Errors => _context.Errors;
 
     /// <summary>
-    ///     Checks the documents of every source as 1 merged document and writes the normalized form of it.
+    ///     Checks the documents of every source as 1 merged document and writes its normalized form.
     /// </summary>
-    /// <param name="roots">The root of each source, in source order, or <see langword="null"/> for a source that isn't JSON.</param>
-    /// <param name="root">The contract of the root.</param>
-    /// <param name="isNullable">Whether the root may be <see langword="null"/>.</param>
-    /// <remarks>
-    ///     The sources that parsed are checked even when another source didn't parse, which lets the read report their
-    ///     problems too. The rules about presence are skipped then, because the broken source may set a member that looks
-    ///     missing.
-    /// </remarks>
     public void CheckDocument(
         IReadOnlyList<JsonElement?> roots,
         TypeContract root,
@@ -87,6 +49,7 @@ internal sealed class DocumentChecker
             }
             else
             {
+                // Skips the rules about presence, because a source that isn't JSON may set a member that looks missing.
                 _context.ChecksPresence = false;
             }
         }
@@ -98,13 +61,8 @@ internal sealed class DocumentChecker
     }
 
     /// <summary>
-    ///     Checks the values of 1 place from every source and writes the value the bind takes.
+    ///     Checks the values of 1 place from every source and writes the value that the bind takes.
     /// </summary>
-    /// <remarks>
-    ///     A section or a dictionary merges the values after the last null, a populated list adds the values of the last
-    ///     source and anything else takes the last value. A later value in the same source replaces an earlier value,
-    ///     like a later source does. A populated section is filled into the start object, if there is one.
-    /// </remarks>
     public void CheckSlot(
         List<Entry> values,
         TypeContract type,
@@ -120,8 +78,7 @@ internal sealed class DocumentChecker
         {
             values = CheckReplaced(values, type, isNullable, rules, member, path, depth, out bool clears);
 
-            // Writes the null before the values after it, because System.Text.Json sets a populated member to null and
-            // then fills a new object.
+            // Writes the `null` first, because System.Text.Json then fills a new object instead of the populated object.
             if (clears)
             {
                 start = null;
@@ -134,13 +91,10 @@ internal sealed class DocumentChecker
 
         if (type is not (ObjectContract or DictionaryContract) || IsNull(last))
         {
-            // Counts the items of a populated list from the index they get in the bound list when the pass notes places,
-            // because the bound list starts with the items of the start object and adds the items of every occurrence.
-            // Errors keep the index in the document.
+            // Counts the items a populated list starts with, because the places use the index in the bound list.
             int firstItem = type is ListContract && start is IEnumerable items ? items.Cast<object?>().Count() : 0;
 
-            // Writes the key again before each later value of a populated list, because System.Text.Json adds the items
-            // of every occurrence. Only a populated list keeps more than 1 value here.
+            // Writes the key again for each value of a populated list, because System.Text.Json adds the items of all of them.
             for (int i = 0; i < values.Count - 1; i++)
             {
                 CheckSingle(values[i], type, isNullable, rules, member, path, depth, firstItem);
@@ -165,7 +119,7 @@ internal sealed class DocumentChecker
             return;
         }
 
-        // Validation attributes check the merged value, like [Required] does.
+        // Buffers the merged value, because the validation attributes check it before it's written.
         int errorCount = _context.ErrorCount;
         byte[] normalized;
 
@@ -178,7 +132,6 @@ internal sealed class DocumentChecker
         WriteValidated(normalized, errorCount, member, path, anchor);
     }
 
-    // Appends the keys of an object value to the entries of a section or a dictionary.
     private static void AddEntries(
         List<Entry> entries,
         JsonElement value,
@@ -194,8 +147,6 @@ internal sealed class DocumentChecker
         }
     }
 
-    // Checks the items of a list. The path of each item counts from firstItem, because a populated list adds the items to
-    // the ones it already has.
     private void CheckList(
         JsonElement value,
         ListContract list,
@@ -229,7 +180,7 @@ internal sealed class DocumentChecker
         int depth,
         int firstItem)
     {
-        // [Required] doesn't allow null for a member that takes null otherwise.
+        // Reports `null` for a nullable member too, because `[Required]` doesn't allow it.
         if (value.ValueKind == JsonValueKind.Null && member.Required is not null && member.IsNullable)
         {
             _context.Report(ValueRuleChecker.MissingRequired(member, path), place, PlaceToken.Value);
@@ -256,8 +207,6 @@ internal sealed class DocumentChecker
         WriteValidated(normalized, errorCount, member, path, anchor);
     }
 
-    // Merges the values of a section or a dictionary: the keys of each object value and the rests of the colon keys,
-    // in source order.
     private void CheckMerged(
         List<Entry> values,
         TypeContract type,
@@ -278,7 +227,7 @@ internal sealed class DocumentChecker
             {
                 anchor ??= new(value.Source, value.Place, PlaceToken.Key);
 
-                // The rest of a colon key is a key of the section, like a key of a spelled-out section.
+                // Adds the rest of a colon key like a key of a spelled-out section or dictionary.
                 entries.Add(value with { IsColon = false });
                 continue;
             }
@@ -293,7 +242,7 @@ internal sealed class DocumentChecker
 
         if (anchor is not { } at)
         {
-            // Stops because every value had the wrong kind and there is nothing to write.
+            // Doesn't write anything, because no value was an object within the depth limit.
             return;
         }
 
@@ -317,11 +266,7 @@ internal sealed class DocumentChecker
         }
     }
 
-    // Returns the values that make up the result of a place and checks each value that a later value of its own source
-    // replaces, because System.Text.Json converts every occurrence of a key. The values of a source before the result
-    // aren't checked, because a later source replaces them. A replaced value is checked without the rules about presence
-    // when the result merges several sources, because another source can set the member it misses. Returns whether a
-    // null of a populated member comes right before the result.
+    // Also checks a value that its own source replaces, because System.Text.Json converts every occurrence of a key.
     private List<Entry> CheckReplaced(
         List<Entry> values,
         TypeContract type,
@@ -334,8 +279,7 @@ internal sealed class DocumentChecker
     {
         bool merges = type is ObjectContract or DictionaryContract;
 
-        // Keeps every value of a populated member, because System.Text.Json fills the same object or list with each
-        // occurrence. OptionsReaderSettings resolves the handling of the type into each of its members.
+        // Keeps every value of a populated member, because System.Text.Json fills the same object or list with each of them.
         bool populates = member?.Property.ObjectCreationHandling == JsonObjectCreationHandling.Populate;
         List<Entry> kept = [];
         List<Entry> replaced = [];
@@ -345,15 +289,14 @@ internal sealed class DocumentChecker
         {
             var value = values[i];
 
-            // A source sets a place either through direct keys or through colon keys, so a direct value is replaced
-            // when the next value is from its source.
+            // Only looks at the next value, because the values of 1 source are either all direct or all from colon keys.
             if (!populates && !value.IsColon && i + 1 < values.Count && values[i + 1].Source == value.Source)
             {
                 replaced.Add(value);
                 continue;
             }
 
-            // A populated list adds the items of each later value of the same source, until a null.
+            // Adds the items of a populated list to the earlier values of the same source, until a `null`.
             bool adds = populates && start < kept.Count && kept[^1].Source == value.Source && !IsNull(kept[^1]);
 
             if (IsNull(value) || (!merges && !adds))
@@ -364,7 +307,7 @@ internal sealed class DocumentChecker
             kept.Add(value);
         }
 
-        // The values after the last null start the result over, unless the null is the last value.
+        // Skips a `null` with values after it, because they start the result over.
         if (merges && start < kept.Count - 1 && IsNull(kept[start]))
         {
             start++;
@@ -374,9 +317,10 @@ internal sealed class DocumentChecker
         clears = populates && start > 0 && IsNull(kept[start - 1]);
         int firstSource = result[0].Source;
         bool checksPresence = _context.ChecksPresence;
+        // Skips the rules about presence for several sources, because another source can set the missing member.
         _context.ChecksPresence &= firstSource == result[^1].Source;
 
-        // Checks the values that a null of a populated member clears too, because System.Text.Json converts them first.
+        // Checks the values that a `null` of a populated member clears too, because System.Text.Json converts them first.
         if (replaced.Count > 0 || start > 0)
         {
             using (_context.Discard())
@@ -425,7 +369,6 @@ internal sealed class DocumentChecker
         }
     }
 
-    // Checks 1 value of a place against its type and the rules of its member.
     private void CheckValue(
         JsonElement value,
         SourcePlace place,
@@ -508,7 +451,7 @@ internal sealed class DocumentChecker
             }
             case LeafContract leaf:
             {
-                // A converter reads whatever the value has, so its keys and its depth are checked as untyped first.
+                // Checks the keys and the depth as untyped first, because a converter can take any value.
                 int errorCount = _context.ErrorCount;
 
                 if (SerializerValueChecker.CheckAny(_context, value, path, place, depth, !_context.AllowsDuplicateKeys)
@@ -528,8 +471,6 @@ internal sealed class DocumentChecker
         return !value.IsColon && value.Value.ValueKind == JsonValueKind.Null;
     }
 
-    // Binds the buffered value for the validation attributes of its member when its check didn't find an error, then
-    // writes it into the document.
     private void WriteValidated(
         byte[] normalized,
         int errorCount,

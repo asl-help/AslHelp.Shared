@@ -8,49 +8,38 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     One thing the pass checks in an object, in the order of the keys: a member, an unknown key or a key error.
+///     Represents a member, an unknown key or a key error of an object.
 /// </summary>
 internal abstract class SectionItem;
 
 /// <summary>
-///     The keys of 1 object that reach 1 member, from every source: the key itself, or the colon keys that reach into
-///     it.
+///     Represents the keys of 1 object that reach 1 member, directly or as colon keys.
 /// </summary>
-/// <remarks>
-///     A source can set the key itself more than once. The pass then takes the last of them, unless System.Text.Json
-///     populates the member and the pass merges them.
-/// </remarks>
 internal sealed class MemberGroup(MemberContract member) : SectionItem
 {
     private int _lastDirectSource = -1;
 
     /// <summary>
-    ///     The entries in source order: a direct key with its value, or a colon key with the rest after the member's name.
+    ///     Gets the direct keys and the colon keys in source order.
     /// </summary>
     public List<Entry> All { get; } = [];
 
     public MemberContract Member { get; } = member;
 
-    /// <summary>
-    ///     Adds a direct key with its value.
-    /// </summary>
     public void AddDirect(Entry entry)
     {
         _lastDirectSource = entry.Source;
         All.Add(entry);
     }
 
-    /// <summary>
-    ///     Returns whether the source already sets the key directly and not through a colon key.
-    /// </summary>
     public bool HasDirectKeyFrom(int source)
     {
-        // Compares with the last source only, because the entries arrive in source order.
+        // Only compares with the last source, because the entries arrive in source order.
         return _lastDirectSource == source;
     }
 
     /// <summary>
-    ///     Returns the value a later source didn't replace, or <see langword="null"/> when only colon keys set the member.
+    ///     Returns the last direct value, or <see langword="null"/> when only colon keys set the member.
     /// </summary>
     public Entry? LastDirect()
     {
@@ -67,32 +56,28 @@ internal sealed class MemberGroup(MemberContract member) : SectionItem
 }
 
 /// <summary>
-///     An unknown key of an open object, whose value is checked as untyped and kept in the extension data or dropped.
+///     Represents an unknown key of an object that takes unknown keys.
 /// </summary>
 internal sealed class OpenKey(Entry entry, bool isDropped) : SectionItem
 {
     /// <summary>
-    ///     The earlier occurrence of the key that this occurrence replaces in the same source.
+    ///     Gets the earlier occurrence of the key in the same source.
     /// </summary>
     public OpenKey? Earlier { get; init; }
 
     public Entry Entry { get; } = entry;
 
     /// <summary>
-    ///     Whether the value is checked but not written, because the type drops unknown keys or a later key of the
-    ///     same source replaces it.
+    ///     Gets or sets a value indicating whether the value is checked but not written.
     /// </summary>
     public bool IsDropped { get; set; } = isDropped;
 
     /// <summary>
-    ///     Whether a later source sets the key again, so the reader doesn't check the value.
+    ///     Gets or sets a value indicating whether a later source sets the key again, so the value isn't checked.
     /// </summary>
     public bool IsReplaced { get; set; }
 }
 
-/// <summary>
-///     An error about a key, reported where the key is.
-/// </summary>
 internal sealed class KeyError(
     OptionsError error,
     int source,
@@ -109,15 +94,8 @@ internal sealed class KeyError(
 }
 
 /// <summary>
-///     Groups the keys of 1 object by the member they reach, and finds the keys that reach none.
+///     Groups the keys of 1 object by the member they reach, directly or as colon keys.
 /// </summary>
-/// <remarks>
-///     The grouping is how colon keys expand: <c>"output:kind"</c> joins the group of <c>output</c> with the rest
-///     <c>kind</c>. The result doesn't depend on the order of the keys, because the groups don't. Keys from several
-///     sources join the same groups. A key that 1 source sets twice joins its group twice, or is a duplicate when the
-///     settings don't allow repeated keys. The items come in the order of the keys, with a group at its first key,
-///     which keeps the errors of an object in document order.
-/// </remarks>
 internal sealed class SectionEntries(
     ObjectContract section,
     OptionsPath path,
@@ -133,7 +111,7 @@ internal sealed class SectionEntries(
     private int _schemaKeySource = -1;
 
     /// <summary>
-    ///     The members, unknown keys of an open object and key errors, in the order of their first key.
+    ///     Gets the members, unknown keys and key errors in the order of their first key.
     /// </summary>
     public IReadOnlyList<SectionItem> Items => _items;
 
@@ -146,7 +124,7 @@ internal sealed class SectionEntries(
     }
 
     /// <summary>
-    ///     Returns the value of the member that a later source didn't replace.
+    ///     Returns the last direct value of the member, or <see langword="null"/> when no source sets it directly.
     /// </summary>
     public Entry? DirectOf(MemberContract member)
     {
@@ -159,7 +137,7 @@ internal sealed class SectionEntries(
     }
 
     /// <summary>
-    ///     Whether the member is present and its final value isn't <see langword="null"/>.
+    ///     Determines whether the member is present and its final value isn't <see langword="null"/>.
     /// </summary>
     public bool IsSet(MemberContract member)
     {
@@ -228,8 +206,7 @@ internal sealed class SectionEntries(
         group.AddDirect(entry);
     }
 
-    // $schema points an editor at the schema, so the document may have it at the root, as a string. A type that drops
-    // unknown keys drops $schema too, so System.Text.Json takes it twice even when the settings don't allow repeated keys.
+    // Takes a repeated `$schema` in a type that drops unknown keys, because System.Text.Json drops it too.
     private void AddSchemaKey(Entry entry)
     {
         var schemaPath = path.Append(SchemaKey).ToString();
@@ -246,9 +223,6 @@ internal sealed class SectionEntries(
         }
     }
 
-    // Splits one name off the key. A key whose first name isn't a member is an unknown key, which an open object keeps
-    // whole. After a member, the rest has to name something: a member of the section, or one key of the dictionary,
-    // which may have colons of its own.
     private void AddColonKey(
         Entry entry,
         int colon)
@@ -317,10 +291,6 @@ internal sealed class SectionEntries(
             return;
         }
 
-        // An open object checks its unknown keys like any other. A key a later source sets again replaces the earlier
-        // value. A key that 1 source sets twice is checked twice and keeps the last value. It's a duplicate instead when
-        // the settings don't allow repeated keys. The pass doesn't report a dropped key as a duplicate, because
-        // System.Text.Json doesn't fail for it either.
         OpenKey? repeated = null;
 
         if (_openKeys.TryGetValue(entry.Key, out var earlier))
@@ -335,6 +305,7 @@ internal sealed class SectionEntries(
             }
             else if (allowsDuplicateKeys || section.DropsUnknownKeys)
             {
+                // Also takes a repeated key of a type that drops unknown keys, because System.Text.Json doesn't fail for it.
                 earlier.IsDropped = true;
                 repeated = earlier;
             }

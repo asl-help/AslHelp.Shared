@@ -12,9 +12,7 @@ namespace AslHelp.Options.Reading.Checks;
 /// </summary>
 internal static class SerializerValueChecker
 {
-    // Only the depth of an untyped value is checked, because it takes anything. Its keys are checked too when the
-    // settings don't allow repeated keys. It keeps a repeated key as written, as System.Text.Json keeps it. Returns
-    // whether the value stays within the depth limit, since only then can it be written again.
+    // Returns whether the value stays within the depth limit, because only then can it be written again.
     public static bool CheckAny(
         CheckContext context,
         JsonElement value,
@@ -71,7 +69,7 @@ internal static class SerializerValueChecker
         OptionsPath path,
         SourcePlace place)
     {
-        // The pattern of the form comes first, so the reader takes the strings the schema takes on every framework.
+        // Checks the pattern of the form first, so every framework takes the strings that the schema takes.
         if (leaf.Form is { Regex: { } regex } && value.ValueKind == JsonValueKind.String && !regex.IsMatch(value.GetString()!))
         {
             context.Report(OptionsError.InvalidLeaf(path.ToString(), leaf.Form.Expected), place, PlaceToken.Value);
@@ -92,7 +90,6 @@ internal static class SerializerValueChecker
         }
     }
 
-    // A JsonObject, JsonArray or JsonValue member takes only its own kinds of value.
     public static bool ExpectAnyKind(
         CheckContext context,
         JsonElement value,

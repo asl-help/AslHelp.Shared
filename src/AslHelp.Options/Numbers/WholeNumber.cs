@@ -3,9 +3,6 @@ using System.Globalization;
 
 namespace AslHelp.Options.Numbers;
 
-/// <summary>
-///     The reason a text didn't read as a whole number.
-/// </summary>
 internal enum WholeNumberStatus
 {
     Ok,
@@ -15,24 +12,20 @@ internal enum WholeNumberStatus
 }
 
 /// <summary>
-///     A whole number as a sign and a magnitude, read exactly from a JSON number or a <c>"0x"</c> hex text.
+///     Represents a whole number, read without rounding from a JSON number or a <c>"0x"</c> hex text.
 /// </summary>
-/// <remarks>
-///     A JSON number with a whole value is a whole number, as in JSON Schema, so <c>1.0</c>, <c>1e2</c> and
-///     <c>100.00e-2</c> read. The digits are read as they are written, without a <see cref="double"/> or
-///     <see cref="decimal"/> in between, so rounding can't turn a fraction into a whole number.
-/// </remarks>
 internal readonly record struct WholeNumber(
     bool IsNegative,
     ulong Magnitude)
 {
     private const string HexPrefix = "0x";
 
-    // ulong.MaxValue has 20 digits, so a value with more digits than this before the point is out of range.
+    // `ulong.MaxValue` has 20 digits.
     private const int MaxDigits = 20;
 
     /// <summary>
-    ///     Reads text in the JSON number grammar, such as <c>-12</c>, <c>1.0</c> or <c>1e2</c>.
+    ///     Reads a JSON number, which can be written as <c>1.0</c> or <c>1e2</c>, because JSON Schema counts them as
+    ///     whole.
     /// </summary>
     public static WholeNumberStatus TryReadNumber(ReadOnlySpan<char> text, out WholeNumber number)
     {
@@ -88,11 +81,8 @@ internal readonly record struct WholeNumber(
     }
 
     /// <summary>
-    ///     Reads a <c>"0x"</c> hex text, such as <c>0x4D0</c>, <c>0X4D0</c> or <c>-0x10</c>.
+    ///     Reads a hex text, such as <c>0x4D0</c> or <c>-0x10</c>, and keeps the sign even for <c>-0x0</c>.
     /// </summary>
-    /// <remarks>
-    ///     The sign stays as written, even for <c>-0x0</c>, so a caller can treat a sign on an unsigned type as an error.
-    /// </remarks>
     public static WholeNumberStatus TryReadHex(ReadOnlySpan<char> text, out WholeNumber number)
     {
         number = default;
@@ -130,9 +120,6 @@ internal readonly record struct WholeNumber(
         return WholeNumberStatus.Ok;
     }
 
-    /// <summary>
-    ///     Checks whether the number is between the specified bounds, both included.
-    /// </summary>
     public bool IsBetween(
         long minimum,
         ulong maximum)
@@ -147,16 +134,13 @@ internal readonly record struct WholeNumber(
     }
 
     /// <summary>
-    ///     Returns the number as a <see cref="long"/>, which the caller has checked it fits in.
+    ///     Returns the number as a <see cref="long"/>, without a range check.
     /// </summary>
     public long ToInt64()
     {
         return IsNegative ? unchecked(-(long)Magnitude) : (long)Magnitude;
     }
 
-    /// <summary>
-    ///     Writes the number in the plain decimal form, such as <c>-16</c>.
-    /// </summary>
     public override string ToString()
     {
         string digits = Magnitude.ToString(CultureInfo.InvariantCulture);
@@ -214,7 +198,7 @@ internal readonly record struct WholeNumber(
     {
         number = default;
 
-        // The value is digits × 10^exponent, with the digits of both parts in a row.
+        // The value is `digits` × 10^`exponent`.
         var digits = new DigitRow(integerDigits, fractionDigits).TrimZeros(ref exponent);
 
         if (digits.Length == 0)
@@ -223,7 +207,7 @@ internal readonly record struct WholeNumber(
             return WholeNumberStatus.Ok;
         }
 
-        // The digits end in a non-zero digit, so a negative exponent always leaves a fraction.
+        // A negative exponent always leaves a fraction, because the last digit isn't 0.
         if (exponent < 0)
         {
             return WholeNumberStatus.NotWhole;
@@ -265,7 +249,7 @@ internal readonly record struct WholeNumber(
     }
 }
 
-// The digits of the integer part and the fraction part of a JSON number as one row, without copying them.
+// Joins the integer and fraction digits of a JSON number without copying them.
 file readonly ref struct DigitRow
 {
     private readonly ReadOnlySpan<char> _integerDigits;
@@ -296,7 +280,7 @@ file readonly ref struct DigitRow
 
     public char this[int index] => At(_start + index);
 
-    // Drops the leading zeros and moves each trailing zero into the exponent.
+    // Drops the leading zeros and moves the trailing zeros into the exponent.
     public DigitRow TrimZeros(ref long exponent)
     {
         int start = _start;

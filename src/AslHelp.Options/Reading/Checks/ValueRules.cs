@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     The item rules of a member and the count rules that apply to its own value.
+///     Represents the rules of a member for the value being checked.
 /// </summary>
 internal readonly record struct ValueRules(
     IReadOnlyList<ValueRule> Items,
@@ -18,8 +18,7 @@ internal readonly record struct ValueRules(
         return new(member.ItemRules, member.CountRules, member.Required);
     }
 
-    // An item of a list or a dictionary keeps the item rules, while the counts and [Required] only apply to the
-    // member's own value.
+    // Drops the counts and `[Required]`, because they only apply to the value of the member itself.
     public ValueRules ForItems()
     {
         return new(Items, [], null);

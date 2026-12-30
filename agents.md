@@ -27,6 +27,6 @@ When an options test case, message or schema changes on purpose, the failing tes
 - Text a user reads goes in the project's `SR.resx`, sorted by key.
 - Every asl-help library declares an error as a `sealed record` that derives from `ResultError`, with a private constructor that takes the message and a static factory method for each case, such as `OptionsError.UnknownKey`. Only `ExceptionError` isn't sealed, because other libraries derive from it to add context.
 - Only an error that a per-tick path creates keeps its values in fields and formats its message when something reads it.
-- The factories of an internal error type get a `<summary>` with one sentence and nothing more. A `file` case record doesn't get a doc comment.
+- An internal type or member only gets a doc comment when its name doesn't explain it, as a `<summary>` with one sentence. A `file` case record and a test helper don't get one.
 - A `<param>` or `<typeparam>` can stay on one line while that line fits in `max_line_length`. Every other doc comment tag puts its opening tag, its text and its closing tag on lines of their own, however short the text is. The text is indented by 4 spaces after `///`.
 - Commit subjects are lowercase and imperative, with no body.

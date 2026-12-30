@@ -1,7 +1,7 @@
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     The place an error points at, which for an object is its opening token or the colon key that created it.
+///     Represents the place in a source that an error points at.
 /// </summary>
 internal readonly record struct Anchor(
     int Source,

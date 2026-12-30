@@ -7,20 +7,10 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading;
 
 /// <summary>
-///     Finds the line and column of physical places in JSON text, with one reader pass over the bytes.
+///     Finds the 1-based line and column of places in JSON text, with columns in UTF-16 code units.
 /// </summary>
-/// <remarks>
-///     It only runs for a read that failed. A line ends at a line feed, so a carriage return before it doesn't count
-///     and both line endings return the same numbers. A column counts UTF-16 units from 1.
-/// </remarks>
 internal static class SourcePositions
 {
-    /// <summary>
-    ///     Returns the line and column of each place found in the text.
-    /// </summary>
-    /// <param name="utf8">The text of a source that parsed.</param>
-    /// <param name="wanted">The places to find.</param>
-    /// <param name="readerOptions">The options the text parsed with.</param>
     public static Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)> Find(
         ReadOnlySpan<byte> utf8,
         IReadOnlyCollection<(SourcePlace Place, PlaceToken Token)> wanted,
@@ -34,7 +24,7 @@ internal static class SourcePositions
         Stack<(SourcePlace Place, int NextOrdinal)> containers = [];
         var pending = SourcePlace.Document;
 
-        // The tokens come in order, so the counter only moves forward, and the whole pass stays linear.
+        // Only moves the counter forward, because the tokens come in order.
         void note(SourcePlace place, PlaceToken token, ref Utf8JsonReader at, ref LineCounter lines)
         {
             if (remaining.Remove((place, token)))
@@ -83,11 +73,8 @@ internal static class SourcePositions
     }
 
     /// <summary>
-    ///     Returns the line and column of each wanted place, with 1 map per source.
+    ///     Finds the places in each source, with an empty map for a source without text.
     /// </summary>
-    /// <param name="wanted">The places to find, each with the index of its source.</param>
-    /// <param name="texts">The text of each source, or <see langword="null"/> for a source without positions.</param>
-    /// <param name="readerOptions">The options the texts parsed with.</param>
     public static Dictionary<(SourcePlace Place, PlaceToken Token), (int Line, int Column)>[] FindEach(
         IEnumerable<(int Source, SourcePlace Place, PlaceToken Token)> wanted,
         byte[]?[] texts,
@@ -124,9 +111,6 @@ internal static class SourcePositions
         return ((int)lineNumber + 1, CountUtf16(utf8[lineStart..end]) + 1);
     }
 
-    /// <summary>
-    ///     Returns the line and column of a byte offset.
-    /// </summary>
     public static (int Line, int Column) ToLineAndColumn(
         ReadOnlySpan<byte> utf8,
         int offset)
@@ -158,9 +142,6 @@ internal ref struct LineCounter(ReadOnlySpan<byte> utf8)
     private int _line = 1;
     private int _offset;
 
-    /// <summary>
-    ///     Returns the line and column of the offset, which is at or after the previous offset in the common case.
-    /// </summary>
     public (int Line, int Column) MoveTo(int offset)
     {
         offset = Math.Min(Math.Max(offset, 0), _utf8.Length);

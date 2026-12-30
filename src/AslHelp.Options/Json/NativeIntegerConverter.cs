@@ -6,12 +6,8 @@ using System.Text.Json.Serialization;
 namespace AslHelp.Options.Json;
 
 /// <summary>
-///     Binds an <see cref="nint"/> from the plain number the pass writes, as a value and as a dictionary key.
+///     Converts an <see cref="nint"/>, because System.Text.Json doesn't have a converter for it.
 /// </summary>
-/// <remarks>
-///     System.Text.Json doesn't have a converter for native integers. The pass has checked the range of the process
-///     already.
-/// </remarks>
 internal sealed class NativeIntegerConverter : JsonConverter<nint>
 {
     public override nint Read(
@@ -48,7 +44,7 @@ internal sealed class NativeIntegerConverter : JsonConverter<nint>
 }
 
 /// <summary>
-///     Binds an <see cref="nuint"/> from the plain number the pass writes, as a value and as a dictionary key.
+///     Converts an <see cref="nuint"/>, because System.Text.Json doesn't have a converter for it.
 /// </summary>
 internal sealed class NativeUnsignedIntegerConverter : JsonConverter<nuint>
 {

@@ -10,7 +10,7 @@ using System.Text.Json.Serialization;
 namespace AslHelp.Options.Contracts;
 
 /// <summary>
-///     A name or alias of an enum member, with the bits of the value that it stands for.
+///     Represents a name or alias, with the bits of the enum value it stands for.
 /// </summary>
 internal sealed record ChoiceName(
     string Name,
@@ -18,21 +18,8 @@ internal sealed record ChoiceName(
     bool IsAlias);
 
 /// <summary>
-///     The names, aliases and values of 1 enum, as 1 option reads them.
+///     Represents the names, aliases and values of an enum.
 /// </summary>
-/// <remarks>
-///     <para>
-///         A name is the member name converted by <see cref="OptionsReaderSettings.ChoiceNamingPolicy"/>, the member name
-///         itself without a policy, or the name from a <see cref="JsonStringEnumMemberNameAttribute"/>. An alias comes
-///         from a <see cref="ChoiceAliasAttribute"/> on a member or on the option. A text matches a name in any ASCII
-///         letter case, so 2 names that only differ in letter case can't belong to 1 enum.
-///     </para>
-///     <para>
-///         When <see cref="OptionsReaderSettings.AllowChoiceMemberNames"/> is on, a text also matches the C# name of a
-///         member in any ASCII letter case. A name or an alias takes precedence, so a C# name only adds a spelling that
-///         isn't a name or alias already.
-///     </para>
-/// </remarks>
 internal sealed class ChoiceNames
 {
     private readonly Dictionary<string, ulong> _bitsByName;
@@ -62,6 +49,7 @@ internal sealed class ChoiceNames
 
         foreach (var member in memberNames)
         {
+            // Skips a C# name that matches a name or alias, because the name or alias takes precedence.
             if (!_bitsByName.ContainsKey(member.Name))
             {
                 _bitsByName.Add(member.Name, member.Bits);
@@ -69,19 +57,10 @@ internal sealed class ChoiceNames
         }
     }
 
-    /// <summary>
-    ///     Gets whether a value also reads from a number of the underlying type.
-    /// </summary>
     public bool AllowsNumbers { get; }
 
-    /// <summary>
-    ///     Gets the names and aliases joined by commas, such as <c>trace, debug, info</c>.
-    /// </summary>
     public string DisplayList { get; }
 
-    /// <summary>
-    ///     Gets the enum type.
-    /// </summary>
     public Type EnumType { get; }
 
     /// <summary>
@@ -89,14 +68,8 @@ internal sealed class ChoiceNames
     /// </summary>
     public IReadOnlyList<ChoiceName> Entries { get; }
 
-    /// <summary>
-    ///     Gets whether the enum has <see cref="FlagsAttribute"/>.
-    /// </summary>
     public bool IsFlags { get; }
 
-    /// <summary>
-    ///     Gets whether the underlying type of the enum is signed.
-    /// </summary>
     public bool IsSigned => Minimum < 0;
 
     /// <summary>
@@ -109,17 +82,8 @@ internal sealed class ChoiceNames
     /// </summary>
     public long Minimum { get; }
 
-    /// <summary>
-    ///     Gets the names in member order, then the aliases.
-    /// </summary>
     public IReadOnlyList<string> Names { get; }
 
-    /// <summary>
-    ///     Returns the choices of an enum with the aliases on its own members, built once per enum and settings instance.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">
-    ///     The enum doesn't have any members, 2 of its names clash or an alias doesn't fit it.
-    /// </exception>
     public static ChoiceNames Get(
         Type enumType,
         OptionsReaderSettings settings)
@@ -130,33 +94,23 @@ internal sealed class ChoiceNames
     }
 
     /// <summary>
-    ///     Returns the first member name with exactly these bits, or else the first alias with them, or
-    ///     <see langword="null"/>.
+    ///     Returns the first member name with these bits, or else the first alias, or <see langword="null"/>.
     /// </summary>
     public string? FindName(ulong bits)
     {
         return (Entries.FirstOrDefault(entry => !entry.IsAlias && entry.Bits == bits) ?? Entries.FirstOrDefault(entry => entry.Bits == bits))?.Name;
     }
 
-    /// <summary>
-    ///     Returns the bits of an enum value.
-    /// </summary>
     public ulong ToBits(object value)
     {
         return ToBits(value, IsSigned);
     }
 
-    /// <summary>
-    ///     Returns the value of the enum with these bits.
-    /// </summary>
     public object ToEnum(ulong bits)
     {
         return IsSigned ? Enum.ToObject(EnumType, unchecked((long)bits)) : Enum.ToObject(EnumType, bits);
     }
 
-    /// <summary>
-    ///     Reads 1 name, alias or C# name in any ASCII letter case.
-    /// </summary>
     public bool TryGetBits(
         string text,
         out ulong bits)
@@ -164,9 +118,6 @@ internal sealed class ChoiceNames
         return _bitsByName.TryGetValue(text, out bits);
     }
 
-    /// <summary>
-    ///     Reads a number that's within the range of the underlying type.
-    /// </summary>
     public bool TryGetBits(
         WholeNumber number,
         out ulong bits)
@@ -182,13 +133,8 @@ internal sealed class ChoiceNames
     }
 
     /// <summary>
-    ///     Reads a text the way <see cref="JsonStringEnumConverter"/> reads a string: 1 name, a whole number when the
-    ///     settings take numbers, or names joined by commas, whose bits combine.
+    ///     Reads a name, a number or names joined by commas, as <see cref="JsonStringEnumConverter"/> does.
     /// </summary>
-    /// <remarks>
-    ///     White space around each name and a comma after the last name, as in <c>"read, write,"</c>, are allowed.
-    ///     System.Text.Json reads every enum this way, including an enum without <see cref="FlagsAttribute"/>.
-    /// </remarks>
     public bool TryParse(
         string text,
         out ulong bits)
@@ -199,12 +145,14 @@ internal sealed class ChoiceNames
         }
 
         bits = 0;
+        // Combines names for any enum, because System.Text.Json doesn't require `FlagsAttribute`.
         string[] parts = text.Split(',');
 
         for (int i = 0; i < parts.Length; i++)
         {
             string part = parts[i].Trim();
 
+            // Allows a comma after the last name, as System.Text.Json does.
             if (part.Length == 0 && i > 0 && i == parts.Length - 1)
             {
                 break;
@@ -222,9 +170,6 @@ internal sealed class ChoiceNames
         return true;
     }
 
-    /// <summary>
-    ///     Reads a string or number from a document, the way <see cref="JsonStringEnumConverter"/> reads it.
-    /// </summary>
     public bool TryRead(
         JsonElement value,
         out ulong bits)
@@ -248,12 +193,6 @@ internal sealed class ChoiceNames
         }
     }
 
-    /// <summary>
-    ///     Returns these names with the aliases an option adds through <c>[ChoiceAlias(member, alias)]</c>.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">
-    ///     An alias doesn't fit the enum or clashes with a name.
-    /// </exception>
     public ChoiceNames WithOptionAliases(
         IReadOnlyList<ChoiceAliasAttribute> aliases,
         string optionLabel)
@@ -278,9 +217,6 @@ internal sealed class ChoiceNames
         return new(EnumType, ThrowIfClashing(entries, optionLabel), _memberNames, AllowsNumbers);
     }
 
-    /// <summary>
-    ///     Writes the bits as the underlying number of the enum.
-    /// </summary>
     public void WriteNumber(
         Utf8JsonWriter writer,
         ulong bits)
@@ -295,8 +231,7 @@ internal sealed class ChoiceNames
         }
     }
 
-    // Returns the bits of the value an alias stands for. Any value of the enum type fits, also a combination of flags
-    // or a number that isn't the value of any member, because the alias is the name of that value.
+    // Takes any value of the enum type, because an alias can stand for a combination of flags.
     private static ulong AliasBits(
         object member,
         Type enumType,
@@ -331,7 +266,7 @@ internal sealed class ChoiceNames
                 ?? settings.ChoiceNamingPolicy?.ConvertName(field.Name)
                 ?? field.Name;
 
-            // Checks for an empty name here because System.Text.Json throws for it on .NET Framework but takes it on .NET.
+            // Throws for an empty name, because System.Text.Json only throws for it on .NET Framework.
             if (string.IsNullOrWhiteSpace(name))
             {
                 throw new InvalidOperationException(SR.FormatContractChoiceNameEmpty(label));
@@ -391,10 +326,7 @@ internal sealed class ChoiceNames
             : alias;
     }
 
-    // Reads a whole number with an optional sign and white space around it, which System.Text.Json matches with
-    // ^\s*(?:\+|\-)?[0-9]+\s*$. The \s of .NET regular expressions and string.Trim both match what char.IsWhiteSpace
-    // matches. A negative number reads as a long and any other number as a ulong. Together they cover the range of every
-    // underlying type.
+    // Takes the same text as System.Text.Json, which matches `^\s*(?:\+|\-)?[0-9]+\s*$`.
     private bool TryParseNumber(
         string text,
         out ulong bits)

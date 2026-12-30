@@ -8,20 +8,8 @@ using System.Text.Json;
 namespace AslHelp.Options.Reading.Checks;
 
 /// <summary>
-///     The state of 1 document check, which every checker of the check reads and changes.
+///     Represents the state of 1 document check, which every checker of the check shares.
 /// </summary>
-/// <remarks>
-///     <see cref="DocumentChecker"/> creates 1 context per read and passes it to the other checkers, so their errors,
-///     places and writer stay shared.
-/// </remarks>
-/// <param name="writer">The writer of the normalized document.</param>
-/// <param name="settings">
-///     The settings with the depth limit, the handling of repeated keys and the bind options that bind a value for its
-///     validation attributes.
-/// </param>
-/// <param name="sourceCount">The number of sources of the read.</param>
-/// <param name="textSources">The indexes of the text sources, whose errors describe text instead of JSON.</param>
-/// <param name="places">The map to fill with the place of the value at each checked path, or <see langword="null"/> to skip it.</param>
 internal sealed class CheckContext(
     Utf8JsonWriter writer,
     OptionsReaderSettings settings,
@@ -34,58 +22,40 @@ internal sealed class CheckContext(
     private Utf8JsonWriter? _discard;
     private bool _tooDeepReported;
 
-    /// <summary>
-    ///     Whether the settings allow a key that 1 object sets twice.
-    /// </summary>
     public bool AllowsDuplicateKeys { get; } = settings.Json.AllowDuplicateProperties;
 
     /// <summary>
-    ///     Whether the check runs the rules about presence, which it skips while another source can set a missing member.
+    ///     Gets or sets a value indicating whether missing members are reported. It's off while another source could
+    ///     set them.
     /// </summary>
     public bool ChecksPresence { get; set; } = true;
 
-    /// <summary>
-    ///     The number of errors the check found so far.
-    /// </summary>
     public int ErrorCount => _errors.Count;
 
-    /// <summary>
-    ///     The errors the check found so far.
-    /// </summary>
     public IReadOnlyList<PlacedError> Errors => _errors;
 
-    /// <summary>
-    ///     Whether the current source is a text source.
-    /// </summary>
     public bool IsTextSource => textSources.Contains(Source);
 
     /// <summary>
-    ///     The place of the value at each checked path, or <see langword="null"/> to skip filling it.
+    ///     Gets the place of the value at each checked path, or <see langword="null"/> while places aren't collected.
     /// </summary>
     public Dictionary<string, Anchor>? Places { get; private set; } = places;
 
-    /// <summary>
-    ///     The settings of the read.
-    /// </summary>
     public OptionsReaderSettings Settings { get; } = settings;
 
     /// <summary>
-    ///     The index of the source that the checked value comes from.
+    ///     Gets or sets the index of the source that the checked value comes from.
     /// </summary>
     public int Source { get; set; }
 
     /// <summary>
-    ///     The writer of the normalized document, or of a buffer while a value is checked on its own.
+    ///     Gets the writer of the normalized document, or the writer of the open scope.
     /// </summary>
     public Utf8JsonWriter Writer { get; private set; } = writer;
 
     /// <summary>
     ///     Sends what the check writes into a buffer until the scope is disposed.
     /// </summary>
-    /// <returns>
-    ///     The scope, whose <see cref="BufferScope.ToArray"/> returns what the check wrote. Disposing it restores the
-    ///     writer, even when the check throws.
-    /// </returns>
     public BufferScope Buffer()
     {
         MemoryStream stream = new();
@@ -93,12 +63,8 @@ internal sealed class CheckContext(
     }
 
     /// <summary>
-    ///     Discards what the check writes until the scope is disposed. Errors are still reported but places aren't,
-    ///     because the bind doesn't take the value.
+    ///     Discards what the check writes and its places until the scope is disposed, but still reports its errors.
     /// </summary>
-    /// <returns>
-    ///     The scope. Disposing it restores the writer and the places, even when the check throws.
-    /// </returns>
     public DiscardScope Discard()
     {
         return new(this);
@@ -120,8 +86,7 @@ internal sealed class CheckContext(
         return false;
     }
 
-    // Reports the first value past the depth limit or past the stack of the thread. The error then lists the depth the
-    // pass reached.
+    // Reports only the first value past the depth limit or past the stack of the thread.
     public bool IsTooDeep(
         int depth,
         OptionsPath path,
@@ -148,8 +113,7 @@ internal sealed class CheckContext(
         SourcePlace place,
         PlaceToken token)
     {
-        // Uses the null-conditional assignment of C# 14, which skips the index, the value and the path text when Places
-        // is null, because only a failed check needs the places.
+        // Doesn't build the path text or the anchor when `Places` is `null`.
         Places?[path.ToString()] = new(source, place, token);
     }
 
@@ -170,7 +134,7 @@ internal sealed class CheckContext(
         _errors.Add(new(error, source, place, token, IsAbsence: false));
     }
 
-    // An error about a member that no source sets belongs to every source, so it only has a position when there's 1.
+    // Marks the error as belonging to every source when there are several, because no single source causes it.
     public void ReportAbsent(
         OptionsError error,
         Anchor anchor)
@@ -178,14 +142,6 @@ internal sealed class CheckContext(
         _errors.Add(new(error, anchor.Source, anchor.Place, anchor.Token, IsAbsence: sourceCount > 1));
     }
 
-    /// <summary>
-    ///     Sends the writes of a check into a buffer while it's alive.
-    /// </summary>
-    /// <remarks>
-    ///     It's a struct with <see cref="IDisposable"/>, because a <see langword="using"/> statement disposes a struct
-    ///     without boxing it. The <see langword="finally"/> block of that statement restores the writer when the check
-    ///     throws.
-    /// </remarks>
     public readonly struct BufferScope : IDisposable
     {
         private readonly CheckContext _context;
@@ -193,9 +149,6 @@ internal sealed class CheckContext(
         private readonly MemoryStream _stream;
         private readonly Utf8JsonWriter _writer;
 
-        /// <param name="context">The context whose writer the scope replaces.</param>
-        /// <param name="stream">The buffer, which the scope disposes.</param>
-        /// <param name="writer">The writer into <paramref name="stream"/>, which the scope disposes.</param>
         public BufferScope(
             CheckContext context,
             MemoryStream stream,
@@ -208,9 +161,6 @@ internal sealed class CheckContext(
             context.Writer = writer;
         }
 
-        /// <summary>
-        ///     Restores the writer of the context and frees the buffer.
-        /// </summary>
         public void Dispose()
         {
             _context.Writer = _previousWriter;
@@ -218,9 +168,6 @@ internal sealed class CheckContext(
             _stream.Dispose();
         }
 
-        /// <summary>
-        ///     Returns what the check wrote so far.
-        /// </summary>
         public byte[] ToArray()
         {
             _writer.Flush();
@@ -228,20 +175,12 @@ internal sealed class CheckContext(
         }
     }
 
-    /// <summary>
-    ///     Discards the writes and the places of a check while it's alive.
-    /// </summary>
-    /// <remarks>
-    ///     It's a struct for the same reason as <see cref="BufferScope"/>. It shares 1 writer per context, which writes
-    ///     into <see cref="Stream.Null"/>.
-    /// </remarks>
     public readonly struct DiscardScope : IDisposable
     {
         private readonly CheckContext _context;
         private readonly Dictionary<string, Anchor>? _previousPlaces;
         private readonly Utf8JsonWriter _previousWriter;
 
-        /// <param name="context">The context whose writer and places the scope replaces.</param>
         public DiscardScope(CheckContext context)
         {
             _context = context;
@@ -251,9 +190,6 @@ internal sealed class CheckContext(
             context.Places = null;
         }
 
-        /// <summary>
-        ///     Restores the writer and the places of the context.
-        /// </summary>
         public void Dispose()
         {
             _context._discard!.Flush();
