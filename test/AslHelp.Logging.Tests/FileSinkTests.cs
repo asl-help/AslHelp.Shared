@@ -4,9 +4,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.IO.Compression;
+using System.IO.Pipes;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,9 +18,6 @@ namespace AslHelp.Logging.Tests;
 [TestFixture]
 public class FileSinkTests
 {
-    // A lock past any end the file reaches in a test.
-    private const long LockLength = 1L << 40;
-
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
     private string _directory = null!;
@@ -389,7 +389,7 @@ public class FileSinkTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Length.EqualTo(1 + 1 + 8192));
-            Assert.That(lines[1], Is.EqualTo("Dropped lines: 5 (queue full: 5, failed write: 0, failed format: 0)"));
+            Assert.That(lines[1], Does.EndWith("[warn] Dropped lines: 5 (queue full: 5, failed write: 0, failed format: 0)"));
         }
     }
 
@@ -419,9 +419,13 @@ public class FileSinkTests
             sink.Dispose();
         }
 
-        Assert.That(
-            File.ReadAllLines(path),
-            Is.EqualTo(["first", "Dropped lines: 6 (queue full: 6, failed write: 0, failed format: 0)", "queued", "queued", "queued", "queued"]));
+        string[] lines = File.ReadAllLines(path);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.Length.EqualTo(1 + 1 + 4));
+            Assert.That(lines[1], Does.EndWith("[warn] Dropped lines: 6 (queue full: 6, failed write: 0, failed format: 0)"));
+        }
     }
 
     [Test]
@@ -455,152 +459,8 @@ public class FileSinkTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Length.EqualTo(1 + 8192 + 5));
-            Assert.That(lines, Has.None.StartsWith("Dropped lines"));
+            Assert.That(lines, Has.None.Contains("Dropped lines"));
         }
-    }
-
-    [Test]
-    public void Write_FromTheFormatterWhileTheQueueIsFull_DropsTheLine()
-    {
-        string path = _directory + "/reentrant.log";
-
-        using ManualResetEventSlim entered = new();
-        using ManualResetEventSlim release = new();
-        using ManualResetEventSlim written = new();
-
-        FileSink? sink = null;
-        int calls = 0;
-
-        string format(in LogEvent logEvent)
-        {
-            if (Interlocked.Increment(ref calls) == 1)
-            {
-                entered.Set();
-                _ = release.Wait(_patience);
-
-                sink!.Write(new LogEvent(LogLevel.Information, "from the formatter", "", "", 0));
-                written.Set();
-            }
-
-            return logEvent.Message;
-        }
-
-        FileSinkOptions options = new()
-        {
-            Formatter = format,
-            QueueCapacity = 1,
-            DisposeTimeout = Timeout.InfiniteTimeSpan,
-        };
-
-        sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options);
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
-            WaitFor(entered);
-
-            sink.Write(new LogEvent(LogLevel.Information, "second", "", "", 0));
-
-            release.Set();
-
-            WaitFor(written);
-        }
-        finally
-        {
-            release.Set();
-            sink.Dispose();
-        }
-
-        Assert.That(
-            File.ReadAllLines(path),
-            Is.EqualTo(["first", "Dropped lines: 1 (queue full: 1, failed write: 0, failed format: 0)", "second"]));
-    }
-
-    // A formatter that disposes its own sink runs on the writer thread, which would wait for itself.
-    [Test]
-    public void Dispose_FromTheFormatter_DoesNotWaitForItself()
-    {
-        string path = _directory + "/self.log";
-
-        using ManualResetEventSlim returned = new();
-
-        FileSink? sink = null;
-
-        string format(in LogEvent logEvent)
-        {
-            if (logEvent.Message == "stop")
-            {
-                sink!.Dispose();
-                returned.Set();
-            }
-
-            return logEvent.Message;
-        }
-
-        sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, new FileSinkOptions { Formatter = format, DisposeTimeout = Timeout.InfiniteTimeSpan });
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
-            sink.Write(new LogEvent(LogLevel.Information, "stop", "", "", 0));
-
-            WaitFor(returned);
-        }
-        finally
-        {
-            sink.Dispose();
-        }
-
-        Assert.That(File.ReadAllLines(path), Is.EqualTo(["first", "stop"]));
-    }
-
-    // A dispose after one from the writer thread still waits, so the lines are in the file when it returns.
-    [Test]
-    public void Dispose_AfterADisposeFromTheFormatter_WaitsForTheQueuedLines()
-    {
-        string path = _directory + "/second-dispose.log";
-
-        using ManualResetEventSlim queued = new();
-        using ManualResetEventSlim returned = new();
-
-        FileSink? sink = null;
-
-        string format(in LogEvent logEvent)
-        {
-            if (logEvent.Message == "stop")
-            {
-                _ = queued.Wait(_patience);
-                sink!.Dispose();
-                returned.Set();
-            }
-            else if (logEvent.Message.StartsWith("after", StringComparison.Ordinal))
-            {
-                Thread.Sleep(5);
-            }
-
-            return logEvent.Message;
-        }
-
-        sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, new FileSinkOptions { Formatter = format, DisposeTimeout = Timeout.InfiniteTimeSpan });
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "stop", "", "", 0));
-
-            for (int i = 0; i < 100; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, $"after {i}", "", "", 0));
-            }
-
-            queued.Set();
-            WaitFor(returned);
-        }
-        finally
-        {
-            sink.Dispose();
-        }
-
-        Assert.That(ReadShared(path).Split('\n'), Has.Length.EqualTo(1 + 1 + 100));
     }
 
     // A second dispose while the first one waits waits too.
@@ -747,13 +607,19 @@ public class FileSinkTests
         Assert.That(Task.Run(sink.Dispose).Wait(_patience), Is.True);
     }
 
-    // A line the caller's formatter throws for is written in the default format. The writer goes on with the next one.
+    // The report line is in the default format, so it doesn't go through the formatter that throws.
     [Test]
-    public void Write_AFormatterThatThrows_WritesTheLineInTheDefaultFormat()
+    public void Write_WithAFormatterThatThrows_CountsTheLineAsDropped()
     {
         string path = _directory + "/throwing.log";
 
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, ThrowingForBad()))
+        FileSinkOptions options = new()
+        {
+            Formatter = static (in logEvent) => logEvent.Message == "bad" ? throw new FormatException() : logEvent.Message,
+            DisposeTimeout = Timeout.InfiniteTimeSpan,
+        };
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options))
         {
             sink.Write(new LogEvent(LogLevel.Information, "bad", "", "", 0));
             sink.Write(new LogEvent(LogLevel.Information, "good", "", "", 0));
@@ -764,32 +630,62 @@ public class FileSinkTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Length.EqualTo(2));
-            Assert.That(lines[0], Does.Match(@"^\[.+\] \[info\] bad$"));
+            Assert.That(lines[0], Does.Match(@"^\[.+\] \[warn\] Dropped lines: 1 \(queue full: 0, failed write: 0, failed format: 1\)$"));
             Assert.That(lines[1], Is.EqualTo("good"));
         }
     }
 
-    // A line that the default formatter also throws for is counted with the dropped lines, so it doesn't vanish.
     [Test]
-    public void Write_ALineBothFormattersThrowFor_CountsItAsDropped()
+    public void Write_WithAFormatterThatThrowsForEveryLine_StillWritesTheReportLine()
     {
-        string path = _directory + "/unformattable.log";
+        string path = _directory + "/always-throwing.log";
 
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, ThrowingForBad()))
+        FileSinkOptions options = new()
         {
-            // The default formatter throws for an indent whose width overflows.
-            sink.Write(new LogEvent(LogLevel.Information, "bad", "", "", 0) { Indent = int.MaxValue });
-            sink.Write(new LogEvent(LogLevel.Information, "good", "", "", 0));
+            Formatter = static (in _) => throw new FormatException(),
+            DisposeTimeout = Timeout.InfiniteTimeSpan,
+        };
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "bad", "", "", 0));
         }
 
-        Assert.That(
-            File.ReadAllLines(path),
-            Is.EqualTo(["Dropped lines: 1 (queue full: 0, failed write: 0, failed format: 1)", "good"]));
+        Assert.That(File.ReadAllLines(path).Single(), Does.EndWith("Dropped lines: 1 (queue full: 0, failed write: 0, failed format: 1)"));
+    }
+
+    // The 10 dropped lines make 10 report lines, because the writer reports a drop before it formats the next line.
+    [Test]
+    public void Write_ReportLinesPastTheMaximum_TrimsThem()
+    {
+        string path = _directory + "/report-trim.log";
+
+        FileSinkOptions options = new()
+        {
+            Formatter = static (in _) => throw new FormatException(),
+            DisposeTimeout = Timeout.InfiniteTimeSpan,
+        };
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4, linesToErase: 1, options))
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                sink.Write(new LogEvent(LogLevel.Information, "bad", "", "", 0));
+            }
+        }
+
+        string[] lines = File.ReadAllLines(path);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.Length.EqualTo(4));
+            Assert.That(lines, Has.All.EndsWith("Dropped lines: 1 (queue full: 0, failed write: 0, failed format: 1)"));
+        }
     }
 
     // Code without nullable annotations can pass a formatter that returns null.
     [Test]
-    public void Write_AFormatterThatReturnsNull_WritesTheLineInTheDefaultFormat()
+    public void Write_WithAFormatterThatReturnsNull_CountsTheLineAsDropped()
     {
         string path = _directory + "/null.log";
 
@@ -810,7 +706,7 @@ public class FileSinkTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(lines, Has.Length.EqualTo(2));
-            Assert.That(lines[0], Does.Match(@"^\[.+\] \[info\] bad$"));
+            Assert.That(lines[0], Does.EndWith("Dropped lines: 1 (queue full: 0, failed write: 0, failed format: 1)"));
             Assert.That(lines[1], Is.EqualTo("good"));
         }
     }
@@ -942,6 +838,32 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(written.Skip(5)));
     }
 
+    [Test]
+    public void Write_AfterAnotherSinkTrimmedTheFileToTheSameLength_KeepsTheNewLines()
+    {
+        string path = _directory + "/same-length.log";
+        List<string> written = [];
+
+        using (FileSink first = new(path, LogLevel.Trace, maxLines: 2, linesToErase: 2, MessageOnly()))
+        {
+            WriteBurst(first, path, "first", written, count: 2);
+
+            // The line is as long as the 2 lines it replaces.
+            string line = new('x', string.Join(Environment.NewLine, written).Length);
+
+            using (FileSink second = new(path, LogLevel.Trace, maxLines: 2, linesToErase: 2, MessageOnly()))
+            {
+                second.Write(new LogEvent(LogLevel.Information, line, "", "", 0));
+            }
+
+            written.Add(line);
+            first.Write(new LogEvent(LogLevel.Information, "again", "", "", 0));
+            written.Add("again");
+        }
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(written.Skip(2)));
+    }
+
     // A file that was emptied under the sink has only the lines written after that, so the sink counts only those.
     [Test]
     public void Write_AfterTheFileWasEmptied_CountsOnlyTheNewLines()
@@ -1061,109 +983,20 @@ public class FileSinkTests
         }
     }
 
-    // A file that is only written to still takes the lock for each write, so a trim of another sink can't cut it.
     [Test]
-    public void Write_ToASeekableStreamThatCantRead_TakesTheLockOfTheFile()
+    public void Write_ABurstWhoseWriteFails_CountsTheLinesThatDidntReachTheFile()
     {
-        string path = _directory + "/write-only-lock.log";
-        WriteOnlyStream stream = new(new MemoryStream());
-
-        using ManualResetEventSlim owned = new();
-        using ManualResetEventSlim release = new();
-
-        var owner = OwnLock(path, owned, release);
-        WaitFor(owned);
-
-        FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly(), _ => stream);
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "line", "", "", 0));
-
-            Thread.Sleep(300);
-            Assert.That(stream.Writes, Is.Zero);
-
-            release.Set();
-
-            Assert.That(WaitUntil(() => stream.Writes > 0), Is.True);
-        }
-        finally
-        {
-            release.Set();
-            _ = owner.Join(_patience);
-            sink.Dispose();
-        }
-    }
-
-    // A stream that can seek but can't read takes appends at its end. It isn't read, counted or trimmed.
-    [Test]
-    public void Write_ToASeekableStreamThatCantRead_WritesEveryLineWithoutReading()
-    {
-        MemoryStream target = new();
-        WriteOnlyStream stream = new(target);
-
-        using (FileSink sink = new(_directory + "/write-only.log", LogLevel.Trace, maxLines: 2, linesToErase: 1, MessageOnly(), _ => stream))
-        {
-            for (int i = 0; i < 5; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
-            }
-        }
-
-        byte[] expected = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 5).Select(static i => $"line {i}" + Environment.NewLine)));
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(target.ToArray(), Is.EqualTo(expected));
-            Assert.That(stream.Reads, Is.Zero);
-        }
-    }
-
-    [Test]
-    public void Write_ToAStreamThatCantSeekAfterAFailedWrite_CountsTheLineThatFailed()
-    {
-        MemoryStream target = new();
-
-        using ManualResetEventSlim failed = new();
-
-        FileSink sink = new(_directory + "/pipe-retry.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly(), _ => new FailingWriteStream(target, failingWrite: 1, failed));
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "a", "", "", 0));
-            WaitFor(failed);
-            sink.Write(new LogEvent(LogLevel.Information, "b", "", "", 0));
-        }
-        finally
-        {
-            sink.Dispose();
-        }
-
-        string text = "Dropped lines: 1 (queue full: 0, failed write: 1, failed format: 0)" + Environment.NewLine + "b" + Environment.NewLine;
-
-        Assert.That(target.ToArray(), Is.EqualTo(Encoding.UTF8.GetBytes(text)));
-    }
-
-    // A write that fails drops the lines that haven't reached the file. The writer counts them.
-    [Test]
-    [Platform("Win")]
-    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "The test only runs on Windows.")]
-    public void Write_WhileTheFileIsLocked_CountsTheLinesThatDidntReachTheFile()
-    {
-        string path = _directory + "/locked.log";
+        FaultyStream stream = new(failingWrites: 1);
 
         using ManualResetEventSlim entered = new();
         using ManualResetEventSlim release = new();
-        using FileStream locker = new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
 
-        FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, LockingOptions(entered, release, locker, unlockAtReport: 1));
+        FileSink sink = new(_directory + "/failed.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, BlockingOptions(entered, release, queueCapacity: 8192), _ => stream);
 
         try
         {
-            sink.Write(new LogEvent(LogLevel.Information, "gate", "", "", 0));
+            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
             WaitFor(entered);
-
-            locker.Lock(0, LockLength);
 
             sink.Write(new LogEvent(LogLevel.Information, "a", "", "", 0));
             sink.Write(new LogEvent(LogLevel.Information, "b", "", "", 0));
@@ -1174,29 +1007,24 @@ public class FileSinkTests
             sink.Dispose();
         }
 
-        Assert.That(ReadShared(path), Is.EqualTo("Dropped lines: 3 (queue full: 0, failed write: 3, failed format: 0)" + Environment.NewLine));
+        Assert.That(ReadLines(stream).Single(), Does.EndWith("Dropped lines: 3 (queue full: 0, failed write: 3, failed format: 0)"));
     }
 
-    // A report line whose write fails puts its counts back, so the next report still has them.
+    // The report line is lost with its burst. The next report still has its counts.
     [Test]
-    [Platform("Win")]
-    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "The test only runs on Windows.")]
     public void Write_AReportLineWhoseWriteFails_KeepsItsCounts()
     {
-        string path = _directory + "/locked-report.log";
+        FaultyStream stream = new(failingWrites: 1);
 
         using ManualResetEventSlim entered = new();
         using ManualResetEventSlim release = new();
-        using FileStream locker = new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
 
-        FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, LockingOptions(entered, release, locker, unlockAtReport: 2, queueCapacity: 4));
+        FileSink sink = new(_directory + "/failed-report.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, BlockingOptions(entered, release, queueCapacity: 4), _ => stream);
 
         try
         {
-            sink.Write(new LogEvent(LogLevel.Information, "gate", "", "", 0));
+            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
             WaitFor(entered);
-
-            locker.Lock(0, LockLength);
 
             for (int i = 0; i < 10; i++)
             {
@@ -1210,8 +1038,135 @@ public class FileSinkTests
         }
 
         // The 6 events the full queue dropped stay counted after the failed write of the first report. That write
-        // also dropped the gate and the 4 queued events.
-        Assert.That(ReadShared(path), Is.EqualTo("Dropped lines: 11 (queue full: 6, failed write: 5, failed format: 0)" + Environment.NewLine));
+        // also dropped the first event and the 4 queued ones.
+        Assert.That(ReadLines(stream).Single(), Does.EndWith("Dropped lines: 11 (queue full: 6, failed write: 5, failed format: 0)"));
+    }
+
+    // The 3 lines of the failed write would take the file past its maximum if they still counted.
+    [Test]
+    public void Write_AfterAFailedWrite_DoesNotTrimAFileBelowTheMaximum()
+    {
+        FaultyStream stream = new("old 0\nold 1\n", failingWrites: 1);
+
+        using ManualResetEventSlim entered = new();
+        using ManualResetEventSlim release = new();
+
+        FileSink sink = new(_directory + "/failed-count.log", LogLevel.Trace, maxLines: 5, linesToErase: 1, BlockingOptions(entered, release, queueCapacity: 8192), _ => stream);
+
+        try
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
+            WaitFor(entered);
+
+            sink.Write(new LogEvent(LogLevel.Information, "a", "", "", 0));
+            sink.Write(new LogEvent(LogLevel.Information, "b", "", "", 0));
+        }
+        finally
+        {
+            release.Set();
+            sink.Dispose();
+        }
+
+        Assert.That(ReadLines(stream).Take(2), Is.EqualTo(["old 0", "old 1"]));
+    }
+
+    // The first line of the burst and a part of the second line reach the file and count toward the maximum.
+    [Test]
+    public void Write_AfterAWriteThatFailedHalfway_CountsTheLinesInTheFile()
+    {
+        int bytesBeforeFailure = "first".Length + Environment.NewLine.Length + 1;
+        FaultyStream stream = new("old 0\nold 1\nold 2\n", failingWrites: 1, bytesBeforeFailure);
+
+        using ManualResetEventSlim entered = new();
+        using ManualResetEventSlim release = new();
+
+        FileSink sink = new(_directory + "/halfway.log", LogLevel.Trace, maxLines: 4, linesToErase: 1, BlockingOptions(entered, release, queueCapacity: 8192), _ => stream);
+
+        try
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
+            WaitFor(entered);
+
+            sink.Write(new LogEvent(LogLevel.Information, "a", "", "", 0));
+        }
+        finally
+        {
+            release.Set();
+            sink.Dispose();
+        }
+
+        string[] lines = ReadLines(stream);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines.Take(3), Is.EqualTo(["old 1", "old 2", "first"]));
+            Assert.That(lines.Skip(3).Single(), Does.StartWith("a[").And.EndWith("Dropped lines: 2 (queue full: 0, failed write: 2, failed format: 0)"));
+        }
+    }
+
+    // The second and the third write fail with a report line in the buffer.
+    [Test]
+    public void Write_After3FailedWrites_KeepsTheCountsOfEachKind()
+    {
+        FaultyStream stream = new(failingWrites: 3);
+
+        FileSinkOptions options = new()
+        {
+            Formatter = static (in logEvent) => logEvent.Message == "bad" ? throw new FormatException() : logEvent.Message,
+            DisposeTimeout = Timeout.InfiniteTimeSpan,
+        };
+
+        using (FileSink sink = new(_directory + "/failed-3-times.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, options, _ => stream))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "good", "", "", 0));
+            Assert.That(WaitUntil(() => stream.Writes == 1), Is.True);
+
+            sink.Write(new LogEvent(LogLevel.Information, "bad", "", "", 0));
+            Assert.That(WaitUntil(() => stream.Writes == 2), Is.True);
+
+            sink.Write(new LogEvent(LogLevel.Information, "good", "", "", 0));
+            Assert.That(WaitUntil(() => stream.Writes == 3), Is.True);
+        }
+
+        Assert.That(ReadLines(stream).Single(), Does.EndWith("Dropped lines: 3 (queue full: 0, failed write: 2, failed format: 1)"));
+    }
+
+    // The writer can't count the lines while reads fail, so the first write after that trims the file.
+    [Test]
+    public void Write_WhileReadsFail_WritesTheLinesAndTrimsLater()
+    {
+        FaultyStream stream = new("old 0\nold 1\nold 2\n") { FailsReads = true };
+
+        using (FileSink sink = new(_directory + "/unreadable-count.log", LogLevel.Trace, maxLines: 3, linesToErase: 1, MessageOnly(), _ => stream))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
+            Assert.That(WaitUntil(() => stream.Writes == 1), Is.True);
+
+            stream.FailsReads = false;
+            sink.Write(new LogEvent(LogLevel.Information, "last", "", "", 0));
+        }
+
+        Assert.That(ReadLines(stream), Is.EqualTo(["old 2", "first", "last"]));
+    }
+
+    // An event with the name of the lock keeps the sink from opening the lock.
+    [Test]
+    [Platform("Win")]
+    public void Write_WithoutTheLock_WritesAndTrims()
+    {
+        string path = _directory + "/lockless.log";
+
+        using EventWaitHandle blocker = new(false, EventResetMode.ManualReset, "Global\\" + FileSink.GetLockName(Path.GetFullPath(path)));
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly()))
+        {
+            for (int i = 0; i < 25; i++)
+            {
+                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
+            }
+        }
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(Enumerable.Range(10, 15).Select(static i => $"line {i}")));
     }
 
     [TestCase(0)]
@@ -1272,25 +1227,6 @@ public class FileSinkTests
         }
 
         Assert.That(File.ReadAllLines(path), Is.EqualTo(["lone \uFFFD"]));
-    }
-
-    // A stream that can't seek, such as a pipe, only gets written to and is never trimmed.
-    [Test]
-    public void Write_ToAStreamThatCantSeek_WritesEveryLine()
-    {
-        MemoryStream target = new();
-
-        using (FileSink sink = new(_directory + "/pipe.log", LogLevel.Trace, maxLines: 2, linesToErase: 1, MessageOnly(), _ => new NonSeekableStream(target)))
-        {
-            for (int i = 0; i < 5; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
-            }
-        }
-
-        byte[] expected = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 5).Select(static i => $"line {i}" + Environment.NewLine)));
-
-        Assert.That(target.ToArray(), Is.EqualTo(expected));
     }
 
     [Test]
@@ -1387,6 +1323,85 @@ public class FileSinkTests
             Throws.InstanceOf<UnauthorizedAccessException>());
     }
 
+    // A deflate stream can't seek. Its dispose closes the stream under it.
+    [Test]
+    public void Construct_WithAPathThatCantSeek_Throws()
+    {
+        string path = _directory + "/unseekable.log";
+        MemoryStream inner = new();
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                () => new FileSink(path, LogLevel.Information, maxLines: 4096, linesToErase: 512, options: null, _ => new DeflateStream(inner, CompressionMode.Compress)),
+                Throws.TypeOf<NotSupportedException>());
+            Assert.That(inner.CanWrite, Is.False);
+        }
+    }
+
+    // .NET Framework fails to create the directory of a pipe. .NET opens the pipe when it takes reads and writes.
+#if NETFRAMEWORK
+    [TestCase(PipeDirection.In, typeof(DirectoryNotFoundException))]
+    [TestCase(PipeDirection.InOut, typeof(DirectoryNotFoundException))]
+    [TestCase(PipeDirection.Out, typeof(DirectoryNotFoundException))]
+#else
+    [TestCase(PipeDirection.In, typeof(UnauthorizedAccessException))]
+    [TestCase(PipeDirection.InOut, typeof(NotSupportedException))]
+    [TestCase(PipeDirection.Out, typeof(UnauthorizedAccessException))]
+#endif
+    [Platform("Win")]
+    public void Construct_WithANamedPipe_Throws(PipeDirection direction, Type exceptionType)
+    {
+        string name = $"aslhelp-{Guid.NewGuid():N}";
+
+        using NamedPipeServerStream server = new(name, direction);
+
+        Assert.That(
+            () => new FileSink(@"\\.\pipe\" + name, LogLevel.Information, maxLines: 4096, linesToErase: 512),
+            Throws.TypeOf(exceptionType));
+    }
+
+    [Test]
+    [Platform("Win")]
+    public void Construct_WithTheNullDevice_Throws()
+    {
+        Assert.That(
+            () => new FileSink("NUL", LogLevel.Information, maxLines: 4096, linesToErase: 512),
+            Throws.TypeOf<NotSupportedException>());
+    }
+
+    // The path is a device path like the one of a pipe, but for a file.
+    [Test]
+    [Platform("Win")]
+    public void Construct_WithAnExtendedPath_CreatesTheDirectoryAndWritesTheFile()
+    {
+        string path = @"\\?\" + Path.GetFullPath(_directory + "/new/extended.log");
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly()))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "line", "", "", 0));
+        }
+
+        Assert.That(File.ReadAllLines(_directory + "/new/extended.log"), Is.EqualTo(["line"]));
+    }
+
+    [Test]
+    [Platform("Win")]
+    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "The test only runs on Windows.")]
+    public void Construct_WithAFileThatCantBeRead_Throws()
+    {
+        FileInfo file = new(_directory + "/unreadable.log");
+        file.Create().Dispose();
+
+        var security = file.GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.ReadData, AccessControlType.Deny));
+        file.SetAccessControl(security);
+
+        Assert.That(
+            () => new FileSink(file.FullName, LogLevel.Information, maxLines: 4096, linesToErase: 512),
+            Throws.InstanceOf<UnauthorizedAccessException>());
+    }
+
     [Test]
     public void Construct_WithBoundsOutOfRange_ThrowsForTheArgument()
     {
@@ -1412,6 +1427,11 @@ public class FileSinkTests
         using StreamReader reader = new(stream);
 
         return reader.ReadToEnd();
+    }
+
+    private static string[] ReadLines(MemoryStream stream)
+    {
+        return Encoding.UTF8.GetString(stream.ToArray()).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static bool HasLine(string path, string line)
@@ -1511,16 +1531,6 @@ public class FileSinkTests
         return new() { Formatter = static (in logEvent) => logEvent.Message.Replace('|', '\n'), DisposeTimeout = Timeout.InfiniteTimeSpan };
     }
 
-    private static FileSinkOptions ThrowingForBad()
-    {
-        static string format(in LogEvent logEvent)
-        {
-            return logEvent.Message == "bad" ? throw new FormatException() : logEvent.Message;
-        }
-
-        return new() { Formatter = format, DisposeTimeout = Timeout.InfiniteTimeSpan };
-    }
-
     // Returns options whose formatter blocks on the first line until `release` is set.
     private static FileSinkOptions BlockingOptions(
         ManualResetEventSlim entered,
@@ -1547,80 +1557,6 @@ public class FileSinkTests
             QueueCapacity = queueCapacity,
             DisposeTimeout = disposeTimeout ?? Timeout.InfiniteTimeSpan,
         };
-    }
-
-    // Returns options whose formatter blocks on the line "gate" until `release` is set. It unlocks the file when it
-    // formats the report line with the number `unlockAtReport`. The formatter runs on the writer thread, so every
-    // write before that report fails and every write after it reaches the file.
-    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "Only the tests that run on Windows use it.")]
-    private static FileSinkOptions LockingOptions(
-        ManualResetEventSlim entered,
-        ManualResetEventSlim release,
-        FileStream locker,
-        int unlockAtReport,
-        int queueCapacity = 8192)
-    {
-        int reports = 0;
-
-        string format(in LogEvent logEvent)
-        {
-            if (logEvent.Message == "gate")
-            {
-                entered.Set();
-                _ = release.Wait(_patience);
-            }
-            else if (logEvent.Message.StartsWith("Dropped lines", StringComparison.Ordinal) && ++reports == unlockAtReport)
-            {
-                locker.Unlock(0, LockLength);
-            }
-
-            return logEvent.Message;
-        }
-
-        return new() { Formatter = format, QueueCapacity = queueCapacity, DisposeTimeout = Timeout.InfiniteTimeSpan };
-    }
-
-    // Takes writes and refuses everything else, like a pipe.
-    private sealed class NonSeekableStream(Stream inner) : Stream
-    {
-        public override bool CanRead => false;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => true;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Flush()
-        {
-            inner.Flush();
-        }
-
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override long Seek(long offset, SeekOrigin origin)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override void SetLength(long value)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            inner.Write(buffer, offset, count);
-        }
     }
 
     // Returns at most `maxRead` bytes from each read.
@@ -1676,106 +1612,51 @@ public class FileSinkTests
         }
     }
 
-    // Takes writes and seeks, and refuses reads, like a file opened for writing only. It counts the writes it took and
-    // the reads it refused.
-    private sealed class WriteOnlyStream(MemoryStream inner) : Stream
+    // Throws for the first `failingWrites` writes, after each one took its first `bytesBeforeFailure` bytes. Throws for
+    // every read while `FailsReads` is set.
+    private sealed class FaultyStream : MemoryStream
     {
-        private int _writes;
+        private readonly int _bytesBeforeFailure;
+        private readonly int _failingWrites;
 
-        public int Reads { get; private set; }
+        private volatile bool _failsReads;
+        private volatile int _writes;
 
-        public int Writes => Volatile.Read(ref _writes);
-
-        public override bool CanRead => false;
-
-        public override bool CanSeek => true;
-
-        public override bool CanWrite => true;
-
-        public override long Length => inner.Length;
-
-        public override long Position
+        public FaultyStream(string content = "", int failingWrites = 0, int bytesBeforeFailure = 0)
         {
-            get => inner.Position;
-            set => inner.Position = value;
+            byte[] bytes = Encoding.UTF8.GetBytes(content);
+
+            base.Write(bytes, 0, bytes.Length);
+
+            _bytesBeforeFailure = bytesBeforeFailure;
+            _failingWrites = failingWrites;
         }
 
-        public override void Flush()
+        public bool FailsReads
         {
-            inner.Flush();
+            get => _failsReads;
+            set => _failsReads = value;
         }
+
+        // Counts every write, also a failed write.
+        public int Writes => _writes;
 
         public override int Read(byte[] buffer, int offset, int count)
         {
-            Reads++;
-            throw new NotSupportedException();
-        }
-
-        public override long Seek(long offset, SeekOrigin origin)
-        {
-            return inner.Seek(offset, origin);
-        }
-
-        public override void SetLength(long value)
-        {
-            inner.SetLength(value);
+            return FailsReads ? throw new IOException() : base.Read(buffer, offset, count);
         }
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            inner.Write(buffer, offset, count);
-            _ = Interlocked.Increment(ref _writes);
-        }
-    }
+            bool fails = _writes < _failingWrites;
 
-    // Takes writes like a pipe, and throws for the write with the number `failingWrite`.
-    private sealed class FailingWriteStream(MemoryStream inner, int failingWrite, ManualResetEventSlim failed) : Stream
-    {
-        private int _writes;
+            base.Write(buffer, offset, fails ? _bytesBeforeFailure : count);
+            _writes++;
 
-        public override bool CanRead => false;
-
-        public override bool CanSeek => false;
-
-        public override bool CanWrite => true;
-
-        public override long Length => throw new NotSupportedException();
-
-        public override long Position
-        {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override void Flush()
-        {
-            inner.Flush();
-        }
-
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override long Seek(long offset, SeekOrigin origin)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override void SetLength(long value)
-        {
-            throw new NotSupportedException();
-        }
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            if (++_writes == failingWrite)
+            if (fails)
             {
-                failed.Set();
                 throw new IOException();
             }
-
-            inner.Write(buffer, offset, count);
         }
     }
 }

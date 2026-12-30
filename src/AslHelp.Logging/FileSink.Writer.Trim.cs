@@ -70,7 +70,8 @@ public partial class FileSink
         // Counts the lines of the file again when the count is stale, then trims the file when it has too many lines.
         private void TrimIfDue()
         {
-            if (_isStale)
+            // Counts again before each trim, because another sink can have trimmed the file and left it at the same length.
+            if (_isStale || _lines > maxLines)
             {
                 _lines = Count();
             }
@@ -90,22 +91,7 @@ public partial class FileSink
         {
             try
             {
-                int wanted = LinesToErase(_lines);
-                long start = FindLineStart(wanted, out int found);
-
-                // The file has fewer lines than counted.
-                if (found < wanted)
-                {
-                    _lines = found;
-
-                    if (found <= maxLines)
-                    {
-                        return;
-                    }
-
-                    wanted = LinesToErase(found);
-                    start = FindLineStart(wanted, out _);
-                }
+                long start = FindLineStart(LinesToErase(_lines), out _);
 
                 _lines = MoveToStart(start);
                 _end = _stream.Length;

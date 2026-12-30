@@ -38,26 +38,18 @@ public partial class FileSink
 
     private sealed partial class Writer
     {
-        // Opens the lock that every sink for the file shares. It tries the global name first, so the processes of every
-        // session share the lock. When that is refused, it opens the plain name, a lock that only the processes of this
-        // session share. Only when both fail, such as when another user created both, does the writer work without a
-        // lock.
+        // Opens the lock that the sinks of every process and session share for the file. Returns null when the lock can't
+        // be opened, such as when another user created it.
         private static Mutex? OpenLock(string path)
         {
-            string name = GetLockName(path);
-
-            foreach (string scopedName in (ReadOnlySpan<string>)["Global\\" + name, name])
+            try
             {
-                try
-                {
-                    return new Mutex(initiallyOwned: false, scopedName);
-                }
-                catch (Exception e) when (e is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException or ArgumentException or PlatformNotSupportedException)
-                {
-                }
+                return new Mutex(initiallyOwned: false, "Global\\" + GetLockName(path));
             }
-
-            return null;
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException or ArgumentException or PlatformNotSupportedException)
+            {
+                return null;
+            }
         }
 
         // Waits up to 5 seconds for the lock of the file. Returns false when the writer goes on without the lock. After a

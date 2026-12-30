@@ -25,13 +25,10 @@ namespace AslHelp.Logging;
 ///     <para>
 ///         Several sinks and processes can write the same file. Each burst of lines takes a named lock for the file,
 ///         once for the write and its trim, so no line of another sink is torn or cut while the lock is held. When a
-///         burst finds the end of the file where it
-///         didn't leave it, another sink changed the file, so the sink counts the lines of the file again before it
-///         decides whether to trim. The lock is shared by every session. When that is refused, the sink takes a lock
-///         that only its own session shares, and only when that fails too does it write without a lock. When the lock
-///         isn't free after 5 seconds, the sink writes the burst without the lock and skips the trim. A line of
-///         another sink can then be torn. A file that can seek but not read is written to with the lock,
-///         without a count or a trim. A path that can't seek, such as a pipe, is only written to.
+///         burst finds the end of the file where it didn't leave it, another sink changed the file. The sink then counts
+///         the lines of the file again before a trim. The lock is shared by every session. When the lock can't be
+///         opened, the sink writes without it. When the lock isn't free after 5 seconds, the sink writes the burst
+///         without the lock and skips the trim. A line of another sink can then be torn.
 ///     </para>
 /// </remarks>
 public sealed partial class FileSink
@@ -66,20 +63,24 @@ public sealed partial class FileSink
     ///     <see cref="FileSinkOptions.DisposeTimeout"/> is negative and isn't <see cref="Timeout.InfiniteTimeSpan"/>.
     /// </exception>
     /// <exception cref="IOException">
-    ///     The file can't be opened for writing, such as for a name with characters the file system doesn't allow, or
-    ///     its directory can't be created.
+    ///     The file can't be opened, such as for a name with characters the file system doesn't allow.
+    ///     <para>-or-</para>
+    ///     The directory of the file can't be created, such as for the path of a pipe on .NET Framework.
     /// </exception>
     /// <exception cref="NotSupportedException">
     ///     <paramref name="path"/> has a colon that isn't part of a drive.
+    ///     <para>-or-</para>
+    ///     <paramref name="path"/> is the path of a device that can't seek, such as <c>NUL</c> or, on .NET, a pipe.
     /// </exception>
     /// <exception cref="UnauthorizedAccessException">
-    ///     The file can't be written, such as when <paramref name="path"/> is a directory.
+    ///     The file can't be read or can't be written, such as when <paramref name="path"/> is a directory or, on .NET,
+    ///     a one-way pipe.
     /// </exception>
     public FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, FileSinkOptions? options = null)
         : this(path, minimumLevel, maxLines, linesToErase, options, OpenFile) { }
 
-    // Takes the function that opens the file, so a test can give the writer a stream that can't seek or reads in
-    // small pieces.
+    // Takes the function that opens the file, so a test can give the writer a stream that can't seek, reads in small
+    // pieces or fails a write.
     internal FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, FileSinkOptions? options, Func<string, Stream> openStream)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -105,14 +106,21 @@ public sealed partial class FileSink
             ThrowHelper.ThrowTimeoutNegative(options.DisposeTimeout, $"{nameof(options)}.{nameof(FileSinkOptions.DisposeTimeout)}");
         }
 
-        // Creates the directory here, and the constructor opens the file here too, a second time for writing only when
-        // reading is refused, so a path that can't be written throws at construction instead of dropping every line
-        // on the writer thread. On .NET, the characters of a name are
-        // only checked when the file is opened. The writer keeps that stream for the life of the sink. A device path,
-        // such as a named pipe, has no directory to create.
-        if (!IsDevicePath(path) && System.IO.Path.GetDirectoryName(path) is { Length: > 0 } directory)
+        // Creates the directory and opens the file here, so a path that can't be written throws at construction instead
+        // of dropping every line on the writer thread. On .NET, the characters of a name are only checked when the file
+        // is opened. The writer keeps that stream for the life of the sink.
+        if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } directory)
         {
             _ = Directory.CreateDirectory(directory);
+        }
+
+        var stream = openStream(path);
+
+        // A pipe that takes reads and writes opens without an exception on .NET.
+        if (!stream.CanSeek)
+        {
+            stream.Dispose();
+            ThrowHelper.ThrowPathNotSeekable(path);
         }
 
         Path = path;
@@ -120,7 +128,7 @@ public sealed partial class FileSink
 
         var defaultFormatter = LogFormatter.Create(minimumLevel);
 
-        _writer = new(path, openStream(path), maxLines, linesToErase, options, options.Formatter ?? defaultFormatter, defaultFormatter);
+        _writer = new(path, stream, maxLines, linesToErase, options, options.Formatter ?? defaultFormatter, defaultFormatter);
 
         _ = Task.Factory.StartNew(
             _writer.Run,
@@ -153,36 +161,18 @@ public sealed partial class FileSink
     /// <remarks>
     ///     Every call waits up to <see cref="FileSinkOptions.DisposeTimeout"/> for the queued lines to reach the file,
     ///     a second call too. A stuck disk doesn't block disposal unless the timeout is infinite. When the timeout
-    ///     passes, the writer drops the lines that are still queued and writes nothing more. On the writer thread of a
-    ///     file sink, such as in a formatter, the call stops the sink without waiting, because that thread can be the
-    ///     one it would wait for.
+    ///     passes, the writer drops the lines that are still queued and writes nothing more. A call from the formatter
+    ///     always waits for the whole timeout, because the formatter runs on the writer thread.
     /// </remarks>
     public void Dispose()
     {
         _writer.Stop();
     }
 
-    // Returns true for a Windows device path, such as `\\.\pipe\name`.
-    private static bool IsDevicePath(string path)
-    {
-        return path.StartsWith(@"\\.\", StringComparison.Ordinal) || path.StartsWith(@"\\?\", StringComparison.Ordinal);
-    }
-
-    // Opens the file on the thread that creates the sink, so a path that can't be written throws there. It opens the
-    // file for reading and writing, so the writer can count and trim it. When reading is refused, such as by a pipe
-    // that only takes writes, it opens the file again for writing only. A stream that can't seek is used as it is,
-    // because the writer only writes to it, and a second open of a pipe with a single instance can fail. The stream
-    // shares reading and writing, so a reader tailing the file can't break the write. It has no buffer of its own,
-    // because the writer collects a burst of lines before it writes them.
+    // The stream shares reading and writing, so a reader tailing the file can't break the write. A buffer size of 1 turns
+    // the buffer of the stream off, because the writer collects a burst of lines before it writes them.
     private static FileStream OpenFile(string path)
     {
-        try
-        {
-            return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, bufferSize: 1);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return new(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite, bufferSize: 1);
-        }
+        return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, bufferSize: 1);
     }
 }

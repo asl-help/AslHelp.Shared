@@ -32,8 +32,8 @@ public sealed class FileSinkOptions
     ///     the minimum level of the sink. The default is <see langword="null"/>.
     /// </value>
     /// <remarks>
-    ///     The formatter runs on the writer thread. A line it throws for is written in the format of the default
-    ///     formatter instead. When the default formatter throws for the line too, the line is counted as dropped.
+    ///     The formatter runs on the writer thread. A line it throws for or returns <see langword="null"/> for is
+    ///     counted as dropped. The line with the counts is always in the default format.
     /// </remarks>
     public LogFormatter? Formatter { get; init; }
 
