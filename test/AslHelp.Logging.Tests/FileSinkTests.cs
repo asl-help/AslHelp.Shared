@@ -460,105 +460,12 @@ public class FileSinkTests
         }
     }
 
-    // A write that waits for room returns once the writer takes the next line. No line is dropped.
     [Test]
-    public void Write_WhileTheQueueIsFullInWaitMode_WaitsForRoom()
-    {
-        string path = _directory + "/wait.log";
-
-        using ManualResetEventSlim entered = new();
-        using ManualResetEventSlim release = new();
-        using ManualResetEventSlim started = new();
-
-        var options = BlockingOptions(entered, release, queueCapacity: 1, fullMode: FileSinkFullMode.Wait);
-        FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options);
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
-            WaitFor(entered);
-
-            sink.Write(new LogEvent(LogLevel.Information, "second", "", "", 0));
-
-            var third = Task.Run(() =>
-            {
-                started.Set();
-                sink.Write(new LogEvent(LogLevel.Information, "third", "", "", 0));
-            });
-
-            WaitFor(started);
-            Assert.That(third.Wait(200), Is.False);
-
-            release.Set();
-
-            Assert.That(third.Wait(_patience), Is.True);
-        }
-        finally
-        {
-            release.Set();
-            sink.Dispose();
-        }
-
-        Assert.That(File.ReadAllLines(path), Is.EqualTo(["first", "second", "third"]));
-    }
-
-    // A write that waits for room must not outlive the sink, so disposing releases it and drops its event.
-    [Test]
-    public void Dispose_WhileAWriteWaitsForRoom_ReleasesTheWriteAndDropsItsEvent()
-    {
-        string path = _directory + "/release.log";
-
-        using ManualResetEventSlim entered = new();
-        using ManualResetEventSlim release = new();
-        using ManualResetEventSlim started = new();
-
-        var options = BlockingOptions(entered, release, queueCapacity: 1, fullMode: FileSinkFullMode.Wait);
-        FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options);
-        var disposing = Task.CompletedTask;
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
-            WaitFor(entered);
-
-            sink.Write(new LogEvent(LogLevel.Information, "second", "", "", 0));
-
-            var third = Task.Run(() =>
-            {
-                started.Set();
-                sink.Write(new LogEvent(LogLevel.Information, "third", "", "", 0));
-            });
-
-            WaitFor(started);
-            Assert.That(third.Wait(200), Is.False);
-
-            disposing = Task.Run(sink.Dispose);
-
-            using (Assert.EnterMultipleScope())
-            {
-                Assert.That(third.Wait(_patience), Is.True);
-                Assert.That(disposing.IsCompleted, Is.False);
-            }
-        }
-        finally
-        {
-            release.Set();
-            sink.Dispose();
-        }
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(disposing.Wait(_patience), Is.True);
-            Assert.That(File.ReadAllLines(path), Is.EqualTo(["first", "second"]));
-        }
-    }
-
-    // A formatter that writes to its own sink runs on the writer thread, which would wait for itself.
-    [Test]
-    public void Write_FromTheFormatterWhileTheQueueIsFullInWaitMode_DropsTheLine()
+    public void Write_FromTheFormatterWhileTheQueueIsFull_DropsTheLine()
     {
         string path = _directory + "/reentrant.log";
 
+        using ManualResetEventSlim entered = new();
         using ManualResetEventSlim release = new();
         using ManualResetEventSlim written = new();
 
@@ -569,6 +476,7 @@ public class FileSinkTests
         {
             if (Interlocked.Increment(ref calls) == 1)
             {
+                entered.Set();
                 _ = release.Wait(_patience);
 
                 sink!.Write(new LogEvent(LogLevel.Information, "from the formatter", "", "", 0));
@@ -582,7 +490,6 @@ public class FileSinkTests
         {
             Formatter = format,
             QueueCapacity = 1,
-            FullMode = FileSinkFullMode.Wait,
             DisposeTimeout = Timeout.InfiniteTimeSpan,
         };
 
@@ -591,6 +498,8 @@ public class FileSinkTests
         try
         {
             sink.Write(new LogEvent(LogLevel.Information, "first", "", "", 0));
+            WaitFor(entered);
+
             sink.Write(new LogEvent(LogLevel.Information, "second", "", "", 0));
 
             release.Set();
@@ -606,71 +515,6 @@ public class FileSinkTests
         Assert.That(
             File.ReadAllLines(path),
             Is.EqualTo(["first", "Dropped lines: 1 (queue full: 1, failed write: 0, failed format: 0)", "second"]));
-    }
-
-    // The formatter of each sink writes to the other one. 2 writer threads that waited for room would wait for each
-    // other.
-    [Test]
-    public void Write_FromTheFormattersOf2SinksToEachOtherInWaitMode_DoesNotWait()
-    {
-        using CountdownEvent entered = new(2);
-        using ManualResetEventSlim release = new();
-
-        FileSink? first = null;
-        FileSink? second = null;
-
-        LogFormatter formatterWritingTo(Func<FileSink> other)
-        {
-            return (in logEvent) =>
-            {
-                if (logEvent.Message == "go")
-                {
-                    entered.Signal();
-                    _ = release.Wait(_patience);
-
-                    other().Write(new LogEvent(LogLevel.Information, "crossed", "", "", 0));
-                    other().Write(new LogEvent(LogLevel.Information, "crossed", "", "", 0));
-                }
-
-                return logEvent.Message;
-            };
-        }
-
-        FileSinkOptions optionsWritingTo(Func<FileSink> other)
-        {
-            return new()
-            {
-                Formatter = formatterWritingTo(other),
-                QueueCapacity = 1,
-                FullMode = FileSinkFullMode.Wait,
-                DisposeTimeout = Timeout.InfiniteTimeSpan,
-            };
-        }
-
-        first = new(_directory + "/first.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, optionsWritingTo(() => second!));
-        second = new(_directory + "/second.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, optionsWritingTo(() => first!));
-
-        try
-        {
-            first.Write(new LogEvent(LogLevel.Information, "go", "", "", 0));
-            second.Write(new LogEvent(LogLevel.Information, "go", "", "", 0));
-
-            Assert.That(entered.Wait(_patience), Is.True);
-
-            first.Write(new LogEvent(LogLevel.Information, "fill", "", "", 0));
-            second.Write(new LogEvent(LogLevel.Information, "fill", "", "", 0));
-
-            release.Set();
-
-            // Both writers get past the crossed writes before any sink stops, because stopping releases a waiting write.
-            Assert.That(WaitUntil(() => HasLine(first.Path, "fill") && HasLine(second.Path, "fill")), Is.True);
-        }
-        finally
-        {
-            release.Set();
-            first.Dispose();
-            second.Dispose();
-        }
     }
 
     // A formatter that disposes its own sink runs on the writer thread, which would wait for itself.
@@ -1486,7 +1330,6 @@ public class FileSinkTests
             Assert.That(options.Formatter, Is.Null);
             Assert.That(options.Encoding, Is.Null);
             Assert.That(options.QueueCapacity, Is.EqualTo(8192));
-            Assert.That(options.FullMode, Is.EqualTo(FileSinkFullMode.DropNewest));
             Assert.That(options.DisposeTimeout, Is.EqualTo(TimeSpan.FromSeconds(2)));
             Assert.That(options.LockTimeout, Is.EqualTo(TimeSpan.FromSeconds(5)));
         }
@@ -1957,7 +1800,6 @@ public class FileSinkTests
         ManualResetEventSlim entered,
         ManualResetEventSlim release,
         int? queueCapacity,
-        FileSinkFullMode fullMode = FileSinkFullMode.DropNewest,
         TimeSpan? disposeTimeout = null)
     {
         int calls = 0;
@@ -1977,7 +1819,6 @@ public class FileSinkTests
         {
             Formatter = format,
             QueueCapacity = queueCapacity,
-            FullMode = fullMode,
             DisposeTimeout = disposeTimeout ?? Timeout.InfiniteTimeSpan,
         };
     }

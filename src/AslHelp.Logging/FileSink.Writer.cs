@@ -64,8 +64,8 @@ public partial class FileSink
         private static readonly byte[][] _utf32ByteOrderMarks = [[0xFF, 0xFE, 0x00, 0x00], [0x00, 0x00, 0xFE, 0xFF]];
         private static readonly byte[][] _utf8ByteOrderMarks = [[0xEF, 0xBB, 0xBF]];
 
-        // Set on the writer thread of every file sink, so no writer thread waits for room in a queue or for a writer
-        // to stop, because that writer can be waiting for it in turn.
+        // Set on the writer thread of every file sink, so no writer thread waits for a writer to stop, because that
+        // writer can be waiting for it in turn.
         [ThreadStatic]
         private static bool _isWriterThread;
 
@@ -75,7 +75,6 @@ public partial class FileSink
 
         private readonly TaskCompletionSource<bool> _completed = new();
         private readonly Encoding _encoding = text.Encoding;
-        private readonly FileSinkFullMode _fullMode = options.FullMode;
 
         // The default formatter escapes line breaks, so a line from it has no line breaks to count.
         private readonly bool _hasOwnFormatter = formatter != defaultFormatter;
@@ -152,17 +151,12 @@ public partial class FileSink
 
             try
             {
-                if (_fullMode == FileSinkFullMode.Wait && !_isWriterThread)
-                {
-                    _queue.Add(logEvent);
-                }
-                else if (!_queue.TryAdd(logEvent))
+                if (!_queue.TryAdd(logEvent))
                 {
                     _ = Interlocked.Increment(ref _droppedQueue);
                 }
             }
-            // The writer can stop between the check and the add. Stopping also releases an add that waits for room.
-            // Both drop the event.
+            // The writer can stop between the check and the add, which drops the event.
             catch (InvalidOperationException) { }
         }
 
@@ -170,8 +164,8 @@ public partial class FileSink
         ///     Stops taking events and waits up to the dispose timeout for the queued ones to reach the file.
         /// </summary>
         /// <remarks>
-        ///     Completing the queue releases every write that waits for room. Every call off a writer thread waits,
-        ///     also a second one. After the wait, the writer writes nothing more and closes the file.
+        ///     Every call off a writer thread waits, also a second one. After the wait, the writer writes nothing more
+        ///     and closes the file.
         /// </remarks>
         public void Stop()
         {
@@ -229,8 +223,8 @@ public partial class FileSink
                 }
                 finally
                 {
-                    // Completes the queue and the task even when the loop threw, so no write waits for room forever and
-                    // a wait in Stop returns.
+                    // Completes the queue and the task even when the loop threw, so a later write drops its event and a
+                    // wait in Stop returns.
                     _ = Interlocked.Exchange(ref _isStopping, 1);
                     _queue.CompleteAdding();
                     _ = _completed.TrySetResult(true);

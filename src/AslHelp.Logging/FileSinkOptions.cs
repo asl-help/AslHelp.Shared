@@ -57,19 +57,6 @@ public sealed class FileSinkOptions
     public LogFormatter? Formatter { get; init; }
 
     /// <summary>
-    ///     Gets or sets what a write does while the queue is full.
-    /// </summary>
-    /// <value>
-    ///     What a write does while the queue is full. The default is <see cref="FileSinkFullMode.DropNewest"/>.
-    /// </value>
-    /// <remarks>
-    ///     A dropped event is reported in one line with the count once the writer catches up. A waiting write returns
-    ///     when the sink is disposed. Its event is dropped. A write on the writer thread of any file sink, such as from
-    ///     a formatter, never waits, because the writer it would wait for can be waiting for that thread in turn.
-    /// </remarks>
-    public FileSinkFullMode FullMode { get; init; }
-
-    /// <summary>
     ///     Gets or sets the time the writer waits for the lock of the file before a write or a trim.
     /// </summary>
     /// <value>
@@ -93,8 +80,8 @@ public sealed class FileSinkOptions
     ///     is 8,192.
     /// </value>
     /// <remarks>
-    ///     A bound keeps a stuck disk from taking more and more memory. <see cref="FullMode"/> sets what a write does
-    ///     while the queue is full.
+    ///     A bound keeps a stuck disk from taking more and more memory. A new event is dropped and counted while the
+    ///     queue is full.
     /// </remarks>
     public int? QueueCapacity { get; init; } = 8192;
 }

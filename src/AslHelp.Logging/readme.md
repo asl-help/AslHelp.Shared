@@ -53,7 +53,7 @@ using (logger.BeginScope(LogLevel.Information, "Loading the player"))
 ```cs
 var options = new FileSinkOptions
 {
-    FullMode = FileSinkFullMode.Wait,
+    QueueCapacity = 50_000,
     DisposeTimeout = TimeSpan.FromSeconds(5),
 };
 
@@ -73,9 +73,8 @@ logger.AddSink(new FileSink("app.log", LogLevel.Information, maxLines: 10_000, l
 | `DisposeTimeout` | 2 seconds | How long `Dispose` waits for the queued lines to be written. |
 | `Encoding` | UTF-8 without a BOM | The encoding of the file. |
 | `Formatter` | `LogFormatter.Create(minimumLevel)` | The [format](#format) of each line. The default writes the timestamp and the level, and at `Trace` also the location. |
-| `FullMode` | `DropNewest` | What happens to a new event while the queue is full. `DropNewest` drops it. `Wait` waits for room. |
 | `LockTimeout` | 5 seconds | How long the sink waits while another sink or process writes to the file. |
-| `QueueCapacity` | 8,192 | The most events in the queue. `null` removes the limit. |
+| `QueueCapacity` | 8,192 | The most events in the queue. New events are dropped while it's full. `null` removes the limit. |
 
 ## Format
 

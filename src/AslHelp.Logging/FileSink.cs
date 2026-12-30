@@ -11,11 +11,10 @@ namespace AslHelp.Logging;
 /// <remarks>
 ///     <para>
 ///         The events are queued and formatted and written on a dedicated writer thread, so a slow disk never slows down
-///         the code that writes a line. <see cref="FileSinkOptions.QueueCapacity"/> bounds the queue.
-///         <see cref="FileSinkOptions.FullMode"/> sets whether a write waits while the queue is full or drops the new
-///         event and counts it. A write that fails drops the lines that haven't reached the file yet. A line that can't
-///         be formatted or encoded is dropped too. The writer counts each kind and writes one line with the counts once
-///         it writes again.
+///         the code that writes a line. <see cref="FileSinkOptions.QueueCapacity"/> bounds the queue. A new event is
+///         dropped and counted while the queue is full. A write that fails drops the lines that haven't reached the
+///         file yet. A line that can't be formatted or encoded is dropped too. The writer counts each kind and
+///         writes one line with the counts once it writes again.
 ///     </para>
 ///     <para>
 ///         The file is trimmed whenever it grows past <c>maxLines</c>. A trim erases as many multiples of
@@ -150,9 +149,7 @@ public sealed partial class FileSink
     /// <inheritdoc/>
     /// <remarks>
     ///     An event written after <see cref="Dispose"/> is dropped. While the queue is full, the event is dropped and
-    ///     counted, or the write waits for room when <see cref="FileSinkOptions.FullMode"/> is
-    ///     <see cref="FileSinkFullMode.Wait"/>. A waiting write returns when the sink is disposed. Its event is
-    ///     dropped.
+    ///     counted.
     /// </remarks>
     public void Write(in LogEvent logEvent)
     {
