@@ -13,7 +13,7 @@
     <AssemblyMetadata Include="RoslynVersion" Value="$(RoslynVersion)" />
   </ItemGroup>
 
-  <!-- References the netstandard2.0 build of the analyzer specifically, because that's the one in its NuGet package. -->
+  <!-- References the netstandard2.0 build of the analyzer, because AslHelp.Options ships that build. -->
   <ItemGroup>
     <ProjectReference Include="$(SrcPath)/AslHelp.Options.Analyzers/AslHelp.Options.Analyzers.csproj"
                       SetTargetFramework="TargetFramework=netstandard2.0" />

@@ -1,21 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Targets netstandard2.0, because Visual Studio runs the compiler on .NET Framework and dotnet build runs it on .NET.
-       The net11.0 build only exists for the nullable checks against the annotated BCL, as in the System.Text.Json source
-       generator of dotnet/runtime. AslHelp.Options packs the netstandard2.0 build. -->
+  <!-- Only netstandard2.0 ships. net11.0 is there for the nullable checks. -->
   <PropertyGroup>
     <TargetFrameworks>netstandard2.0;net11.0</TargetFrameworks>
   </PropertyGroup>
 
-  <!-- Taken from dotnet/roslyn: turns off transitive pinning, because a central pin such as System.Memory would raise
-       a dependency above the version that the compiler of RoslynVersion loads. -->
+  <!-- Turns off transitive pinning, because it can raise a dependency above the version the compiler loads. -->
   <PropertyGroup>
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
   </PropertyGroup>
 
-  <!-- Turns off RS1041 for the net11.0 build, because that build doesn't ship. -->
   <PropertyGroup Condition="'$(TargetFramework)' != 'netstandard2.0'">
     <NoWarn>$(NoWarn);RS1041</NoWarn>
   </PropertyGroup>
@@ -46,8 +42,7 @@
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
 
-  <!-- Links the pattern dialect, the letter case folding, the exact number comparison and the range bounds of the
-       reader. The analyzer then checks a declaration the way the reader does. -->
+  <!-- Links files of the reader, so the analyzer checks a declaration the same way. -->
   <ItemGroup>
     <Compile Include="$(SrcPath)/AslHelp.Options/Contracts/AsciiCaseComparer.cs" Link="Linked/AsciiCaseComparer.cs" />
     <Compile Include="$(SrcPath)/AslHelp.Options/Contracts/JavaScriptPattern.cs" Link="Linked/JavaScriptPattern.cs" />
