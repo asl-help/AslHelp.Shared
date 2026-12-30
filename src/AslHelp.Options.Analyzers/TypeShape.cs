@@ -7,7 +7,7 @@ using System.Globalization;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     The kind of contract that the reader builds for a type, as far as the declarations show it.
+///     Specifies the kind of contract that the reader builds for a type.
 /// </summary>
 internal enum ShapeKind
 {
@@ -16,29 +16,14 @@ internal enum ShapeKind
     /// </summary>
     Unknown,
 
-    /// <summary>
-    ///     A whole number of 1 of the 8 integer types, <see cref="nint"/> or <see cref="nuint"/>.
-    /// </summary>
     Integer,
 
-    /// <summary>
-    ///     A <see cref="float"/> or a <see cref="double"/>.
-    /// </summary>
     Float,
 
-    /// <summary>
-    ///     A <see cref="decimal"/>.
-    /// </summary>
     Decimal,
 
-    /// <summary>
-    ///     A <see cref="string"/>.
-    /// </summary>
     String,
 
-    /// <summary>
-    ///     A <see cref="bool"/>.
-    /// </summary>
     Bool,
 
     /// <summary>
@@ -46,14 +31,8 @@ internal enum ShapeKind
     /// </summary>
     Choice,
 
-    /// <summary>
-    ///     A type that System.Text.Json reads as a JSON array.
-    /// </summary>
     List,
 
-    /// <summary>
-    ///     A type that System.Text.Json reads as a JSON object of keys and values.
-    /// </summary>
     Dictionary,
 
     /// <summary>
@@ -83,12 +62,8 @@ internal enum ShapeKind
 }
 
 /// <summary>
-///     A list or dictionary that a type reaches through its items and values.
+///     Represents a list or dictionary that a type reaches through its items and values.
 /// </summary>
-/// <param name="Type">The list or dictionary.</param>
-/// <param name="Kind"><see cref="ShapeKind.List"/> or <see cref="ShapeKind.Dictionary"/>.</param>
-/// <param name="Key">The key type of a dictionary, or <see langword="null"/>.</param>
-/// <param name="IsRecursive">Whether the collection reaches itself again through its items and values.</param>
 internal readonly record struct ItemLevel(
     ITypeSymbol Type,
     ShapeKind Kind,
@@ -96,47 +71,31 @@ internal readonly record struct ItemLevel(
     bool IsRecursive);
 
 /// <summary>
-///     The lists and dictionaries that a type reaches through its items and values, and the type they end at.
+///     Represents the lists and dictionaries that a type reaches through its items and values, and the type they end at.
 /// </summary>
-/// <param name="Levels">The type and its items and values while they're lists or dictionaries, each type once.</param>
-/// <param name="End">
-///     The first type that isn't a list or dictionary, or <see langword="null"/> when the items don't end at one.
-/// </param>
-/// <param name="EndKind">
-///     The kind of <paramref name="End"/>, the kind of the collection that reaches itself, or
-///     <see cref="ShapeKind.Unknown"/> when the declarations don't show the item type.
-/// </param>
 internal sealed record ItemPath(
     ImmutableArray<ItemLevel> Levels,
     ITypeSymbol? End,
     ShapeKind EndKind);
 
 /// <summary>
-///     Finds the kind of contract that <c>ContractBuilder.Build</c> of the reader creates for a type, from its symbol.
+///     Finds the kind of contract that <c>ContractBuilder</c> of the reader builds for a type.
 /// </summary>
 internal static class TypeShape
 {
-    // Ends a path that nests deeper than any options type, such as one of class N<T> : List<N<N<T>>>, whose item types
-    // never repeat.
+    // Ends a path whose item types never repeat, such as the path of `class N<T> : List<N<N<T>>>`.
     private const int MaxDepth = 64;
 
-    // Writes a type as C# spells it without its namespace, such as List<int> or int?, as the messages of the reader do.
+    // Writes a type without its namespace, such as `List<int>` or `int?`, as the messages of the reader do.
     private static readonly SymbolDisplayFormat _displayFormat = new(
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
 
-    /// <summary>
-    ///     Returns the name of a type as the messages write it.
-    /// </summary>
     public static string Display(ITypeSymbol type)
     {
         return type.ToDisplayString(_displayFormat);
     }
 
-    /// <summary>
-    ///     Writes the value of an attribute argument as the messages of the reader write it, such as the member name of
-    ///     an enum value.
-    /// </summary>
     public static string DisplayValue(TypedConstant value)
     {
         if (value.IsNull)
@@ -144,7 +103,7 @@ internal static class TypeShape
             return "null";
         }
 
-        // An array that doesn't convert to object[] is passed as 1 value, which the reader writes as its type.
+        // Writes the type of an array, because the message of the reader shows the type too and not the items.
         if (value.Kind == TypedConstantKind.Array)
         {
             return Display(value.Type!);
@@ -164,15 +123,6 @@ internal static class TypeShape
         return Convert.ToString(value.Value, CultureInfo.InvariantCulture) ?? "";
     }
 
-    /// <summary>
-    ///     Returns the lists and dictionaries that a type reaches through the items of each list and the values of each
-    ///     dictionary, as the reader builds their contracts.
-    /// </summary>
-    /// <remarks>
-    ///     The end kind is the kind of the innermost type, whose values <c>[Range]</c>, <c>[StringLength]</c> and
-    ///     <c>[RegularExpression]</c> check, as <c>MemberRules.Innermost</c> of the reader finds it. A collection that
-    ///     reaches itself doesn't have such values, so the end kind is the kind of that collection, which a rule doesn't fit.
-    /// </remarks>
     public static ItemPath FollowItems(
         ITypeSymbol type,
         KnownSymbols symbols)
@@ -192,12 +142,13 @@ internal static class TypeShape
             {
                 if (SymbolEqualityComparer.Default.Equals(levels[i].Type, type))
                 {
-                    // Marks the repeated collection and the collections after it, which each reach themselves again.
+                    // Marks the repeated collection and the collections after it, because each of them reaches itself again.
                     for (int j = i; j < levels.Count; j++)
                     {
                         levels[j] = levels[j] with { IsRecursive = true };
                     }
 
+                    // Ends with the kind of the collection, because a recursive collection doesn't have innermost values.
                     return new(levels.ToImmutable(), null, kind);
                 }
             }
@@ -216,17 +167,11 @@ internal static class TypeShape
         return new(levels.ToImmutable(), null, ShapeKind.Unknown);
     }
 
-    /// <summary>
-    ///     Returns whether a <c>[JsonConverter]</c> on the type or on a base class reads it as 1 value.
-    /// </summary>
-    /// <remarks>
-    ///     A base class counts, because <c>JsonConverterAttribute</c> is inherited and the reader finds it with
-    ///     <c>Type.GetCustomAttribute</c>.
-    /// </remarks>
     public static bool IsConverted(
         ITypeSymbol type,
         KnownSymbols symbols)
     {
+        // Looks at the base classes too, because the reader finds an inherited `JsonConverterAttribute`.
         for (var current = type; current is not null; current = current.BaseType)
         {
             if (symbols.HasConverter(current))
@@ -238,20 +183,17 @@ internal static class TypeShape
         return false;
     }
 
-    /// <summary>
-    ///     Returns the kind of contract of a type that isn't <see cref="Nullable{T}"/>, in the order the reader
-    ///     tries them.
-    /// </summary>
     public static ShapeKind KindOf(
         ITypeSymbol type,
         KnownSymbols symbols)
     {
-        // Only a read shows the type argument of a type parameter, so its constraints don't count.
+        // Ignores the constraints of a type parameter, because only a read shows its type argument.
         if (type is ITypeParameterSymbol)
         {
             return ShapeKind.Unknown;
         }
 
+        // Checks for a converter first, because the reader reads any type with a converter as 1 value.
         if (IsConverted(type, symbols))
         {
             return ShapeKind.ConvertedLeaf;
@@ -315,7 +257,7 @@ internal static class TypeShape
             return ShapeKind.Unsupported;
         }
 
-        // System.Text.Json reads a Memory<byte> as base64 text, which the reader doesn't have a leaf form for.
+        // Leaves out a `Memory<byte>`, because System.Text.Json reads it as base64 text, which the reader doesn't have a leaf form for.
         if (MemoryItem(type, symbols) is { } memoryItem)
         {
             return memoryItem.SpecialType == SpecialType.System_Byte ? ShapeKind.Unsupported : ShapeKind.List;
@@ -331,7 +273,7 @@ internal static class TypeShape
             return ShapeKind.Dictionary;
         }
 
-        // System.Text.Json reads an IAsyncEnumerable<T> as a list too.
+        // Takes an `IAsyncEnumerable<T>` too, because System.Text.Json treats it as a list.
         foreach (var candidate in SelfAndInterfaces(type))
         {
             if (candidate.SpecialType == SpecialType.System_Collections_IEnumerable || IsAsyncEnumerable(candidate, symbols))
@@ -344,12 +286,8 @@ internal static class TypeShape
     }
 
     /// <summary>
-    ///     Returns the item type of a list, or the key and value types of a dictionary.
+    ///     Finds the key and item types, or returns <see langword="false"/> when the declarations don't show 1 item type.
     /// </summary>
-    /// <returns>
-    ///     <see langword="true"/> when the type arguments show the types, or <see langword="false"/> for a non-generic
-    ///     collection or a type that enumerates items of more than 1 type.
-    /// </returns>
     public static bool TryGetElements(
         ITypeSymbol type,
         ShapeKind kind,
@@ -464,7 +402,7 @@ internal static class TypeShape
         return false;
     }
 
-    // The types that the leaf forms of ContractBuilder list, apart from char and DateTime, which have a special type.
+    // Has to match `ContractBuilder._leafForms`, except for `char` and `DateTime`, which `KindOf` finds by their special type.
     private static bool IsLeafForm(
         ITypeSymbol type,
         KnownSymbols symbols)
@@ -477,8 +415,7 @@ internal static class TypeShape
             || KnownSymbols.IsType(type, symbols.Version);
     }
 
-    // Returns whether System.Text.Json reads the type with a converter of its own that ContractBuilder doesn't have a
-    // leaf form for. ContractBuilder.CreateComposite throws for such a type.
+    // Lists the types that System.Text.Json reads with its own converter and `ContractBuilder` doesn't have a leaf form for.
     private static bool IsUnsupported(
         ITypeSymbol type,
         KnownSymbols symbols)
@@ -491,7 +428,6 @@ internal static class TypeShape
             || KnownSymbols.IsType(type, symbols.UInt128);
     }
 
-    // Returns the item type of a Memory<T> or ReadOnlyMemory<T>, which System.Text.Json reads as a list.
     private static ITypeSymbol? MemoryItem(
         ITypeSymbol type,
         KnownSymbols symbols)

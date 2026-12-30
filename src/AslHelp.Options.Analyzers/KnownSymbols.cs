@@ -3,17 +3,13 @@ using Microsoft.CodeAnalysis;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     The attribute and type symbols that the checks compare against, resolved once per compilation.
+///     Represents the known types of a compilation, with <see langword="null"/> for a missing type.
 /// </summary>
-/// <remarks>
-///     A symbol is <see langword="null"/> when the compilation doesn't reference its assembly. A check doesn't match
-///     anything against it then.
-/// </remarks>
 internal sealed class KnownSymbols(
     Compilation compilation,
     INamedTypeSymbol optionsAttribute)
 {
-    // JsonObjectCreationHandling.Populate is 1.
+    // `JsonObjectCreationHandling.Populate` is 1.
     private const int Populate = 1;
 
     public INamedTypeSymbol? AsyncEnumerable { get; } = compilation.GetTypeByMetadataName("System.Collections.Generic.IAsyncEnumerable`1");
@@ -116,9 +112,6 @@ internal sealed class KnownSymbols(
 
     public INamedTypeSymbol? Version { get; } = compilation.GetTypeByMetadataName("System.Version");
 
-    /// <summary>
-    ///     Returns the first attribute of a known attribute class on a symbol, or <see langword="null"/>.
-    /// </summary>
     public static AttributeData? Find(
         ISymbol symbol,
         INamedTypeSymbol? attributeClass)
@@ -140,7 +133,7 @@ internal sealed class KnownSymbols(
     }
 
     /// <summary>
-    ///     Returns the value of a named argument of an attribute, or <see langword="null"/> when the attribute doesn't set it.
+    ///     Returns the value of a named argument, or <see langword="null"/> when the attribute doesn't set it.
     /// </summary>
     public static TypedConstant? FindNamed(
         AttributeData attribute,
@@ -157,12 +150,6 @@ internal sealed class KnownSymbols(
         return null;
     }
 
-    /// <summary>
-    ///     Returns whether a <c>[JsonConverter]</c>, or an attribute that derives from it, is on a symbol.
-    /// </summary>
-    /// <remarks>
-    ///     A derived attribute counts, because System.Text.Json and the reader look for any <c>JsonConverterAttribute</c>.
-    /// </remarks>
     public bool HasConverter(ISymbol symbol)
     {
         foreach (var attribute in symbol.GetAttributes())
@@ -177,7 +164,7 @@ internal sealed class KnownSymbols(
     }
 
     /// <summary>
-    ///     Returns whether an argument of an attribute doesn't compile, which the compiler reports already.
+    ///     Determines whether a constructor argument doesn't compile, which the compiler already reports.
     /// </summary>
     public static bool HasError(AttributeData attribute)
     {
@@ -192,9 +179,6 @@ internal sealed class KnownSymbols(
         return false;
     }
 
-    /// <summary>
-    ///     Returns whether an attribute is of a known attribute class.
-    /// </summary>
     public static bool Is(
         AttributeData attribute,
         INamedTypeSymbol? attributeClass)
@@ -203,14 +187,13 @@ internal sealed class KnownSymbols(
     }
 
     /// <summary>
-    ///     Returns whether a derived property inherits the attributes of a class, as <c>Inherited</c> of its
-    ///     <c>[AttributeUsage]</c> states. <paramref name="allowsMultiple"/> is <c>AllowMultiple</c> of the same usage.
+    ///     Determines whether a property that overrides another inherits attributes of the specified class.
     /// </summary>
     public bool IsInherited(
         INamedTypeSymbol attributeClass,
         out bool allowsMultiple)
     {
-        // AttributeUsageAttribute is inherited, so a class without one uses the one of its base class.
+        // Looks at the base classes too, because `AttributeUsageAttribute` is itself inherited.
         for (var current = attributeClass; current is not null; current = current.BaseType)
         {
             if (Find(current, AttributeUsageAttribute) is not { } usage)
@@ -226,23 +209,14 @@ internal sealed class KnownSymbols(
         return true;
     }
 
-    /// <summary>
-    ///     Returns whether an attribute is of a known attribute class or of a class that derives from it.
-    /// </summary>
-    /// <remarks>
-    ///     A derived class counts, because the reader finds an attribute with <c>Attribute.GetCustomAttributes</c>, which
-    ///     returns the derived classes of the class it looks for.
-    /// </remarks>
     public static bool IsOrDerives(
         AttributeData attribute,
         INamedTypeSymbol? attributeClass)
     {
+        // Takes a derived class too, because the reader and System.Text.Json also find a derived attribute.
         return IsOrDerives(attribute.AttributeClass, attributeClass);
     }
 
-    /// <summary>
-    ///     Returns whether a type is a known class or derives from it.
-    /// </summary>
     public static bool IsOrDerives(
         ITypeSymbol? type,
         INamedTypeSymbol? baseClass)
@@ -258,9 +232,6 @@ internal sealed class KnownSymbols(
         return false;
     }
 
-    /// <summary>
-    ///     Returns whether a type is the given known type.
-    /// </summary>
     public static bool IsType(
         ITypeSymbol type,
         INamedTypeSymbol? known)
@@ -269,8 +240,8 @@ internal sealed class KnownSymbols(
     }
 
     /// <summary>
-    ///     Returns whether a <c>[JsonObjectCreationHandling]</c> on a symbol sets <c>Populate</c>, or
-    ///     <see langword="null"/> when the symbol doesn't have one.
+    ///     Determines whether a <c>[JsonObjectCreationHandling]</c> on a symbol sets <c>Populate</c>, or returns
+    ///     <see langword="null"/> when the symbol doesn't have the attribute.
     /// </summary>
     public bool? SetsPopulate(ISymbol symbol)
     {

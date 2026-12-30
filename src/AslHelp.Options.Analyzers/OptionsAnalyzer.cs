@@ -7,12 +7,14 @@ using System.Collections.Immutable;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     Reports the declarations of a type marked <c>[Options]</c> that the options reader throws for.
+///     Reports the declarations of a type marked <c>[Options]</c> that are wrong for the options reader.
 /// </summary>
 /// <remarks>
-///     Each diagnostic mirrors a contract error of the reader under the default settings. A converter in
-///     <c>OptionsReaderSettings.Json</c> can make the reader take a type that a diagnostic points at, such as an
-///     interface. An error that depends on code that runs, such as a constructor that throws, isn't reported.
+///     Each diagnostic mirrors a contract error of the reader under the default settings. Only a
+///     <c>[RequiredAnyOf]</c> without members doesn't, because the reader ignores it.
+///     A converter in <c>OptionsReaderSettings.Json</c> can make the reader take a type that a diagnostic points at,
+///     such as an interface.
+///     An error that depends on code that runs, such as a constructor that throws, isn't reported.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class OptionsAnalyzer : DiagnosticAnalyzer
@@ -30,7 +32,7 @@ public sealed class OptionsAnalyzer : DiagnosticAnalyzer
 
         context.RegisterCompilationStartAction(static start =>
         {
-            // A compilation without AslHelp.Options can't mark a type.
+            // Skips a compilation without `AslHelp.Options`, because it can't mark a type.
             if (start.Compilation.GetTypeByMetadataName("AslHelp.Options.OptionsAttribute") is not { } optionsAttribute)
             {
                 return;

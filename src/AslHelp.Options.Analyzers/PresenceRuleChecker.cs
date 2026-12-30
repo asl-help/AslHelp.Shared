@@ -5,18 +5,10 @@ using System.Collections.Immutable;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     Reports the <c>[RequiredWhen]</c> and <c>[RequiredAnyOf]</c> attributes that the reader throws for, as
-///     <c>PresenceRules</c> of the reader checks them.
+///     Reports <c>ASLOPT008</c> for <c>[RequiredWhen]</c> and <c>ASLOPT009</c> for <c>[RequiredAnyOf]</c>.
 /// </summary>
-/// <remarks>
-///     A name only counts as unknown when the type and its base types don't declare any instance property or field of
-///     that name, because the settings can make more members options, such as with <c>IncludeFields</c>.
-/// </remarks>
 internal static class PresenceRuleChecker
 {
-    /// <summary>
-    ///     Reports <c>ASLOPT008</c> and <c>ASLOPT009</c> for a marked type.
-    /// </summary>
     public static void Check(
         SymbolAnalysisContext context,
         KnownSymbols symbols,
@@ -34,9 +26,9 @@ internal static class PresenceRuleChecker
             }
         }
 
-        // A marked base type reports its own [RequiredAnyOf].
         for (var declaring = markedType.Symbol; declaring is { SpecialType: not SpecialType.System_Object }; declaring = declaring.BaseType)
         {
+            // Stops at a marked base type, because the base type reports its own `[RequiredAnyOf]`.
             if (!SymbolEqualityComparer.Default.Equals(declaring, markedType.Symbol)
                 && KnownSymbols.Find(declaring, symbols.OptionsAttribute) is not null)
             {
@@ -65,7 +57,7 @@ internal static class PresenceRuleChecker
             return;
         }
 
-        // [RequiredAnyOf(null)] passes a null array, which the attribute reads as no members.
+        // Reports `[RequiredAnyOf(null)]` too, because the attribute reads a `null` array as no members.
         if (names.IsNull || names.Values.Length == 0)
         {
             context.ReportDiagnostic(Diagnostic.Create(OptionsDescriptors.RequiredAnyOfWithoutMembers, location));
@@ -135,8 +127,7 @@ internal static class PresenceRuleChecker
             return;
         }
 
-        // A constructor parameter without a default is required under RespectRequiredConstructorParameters, which
-        // belongs to the settings, so only a sibling outside the constructor counts.
+        // Leaves out a constructor parameter, because it has a default or `RespectRequiredConstructorParameters` can make it required.
         if (!markedType.IsCreatedEmpty && decider.Parameter is null && !decider.IsRequired(symbols))
         {
             context.ReportDiagnostic(Diagnostic.Create(OptionsDescriptors.RequiredWhenDefaultUnknown, location, option));
@@ -144,13 +135,13 @@ internal static class PresenceRuleChecker
 
         foreach (var value in values.Values)
         {
-            // Skips a value that doesn't compile, because the compiler reports it already.
+            // Skips a value that doesn't compile, because the compiler already reports it.
             if (value.Kind == TypedConstantKind.Error)
             {
                 continue;
             }
 
-            // An array that doesn't convert to object[] is passed as 1 value of an array type, which no sibling has.
+            // Checks for an array first, because `Value` throws for it. An array that doesn't convert to `object[]` is passed as 1 value.
             bool hasType = value.Kind != TypedConstantKind.Array && kind switch
             {
                 ShapeKind.Choice => value.Kind == TypedConstantKind.Enum && SymbolEqualityComparer.Default.Equals(value.Type, deciderType),
@@ -177,6 +168,7 @@ internal static class PresenceRuleChecker
         }
     }
 
+    // Takes any instance property or field, because the settings can make more members options, such as with `IncludeFields`.
     private static bool Declares(
         INamedTypeSymbol type,
         string name)
@@ -230,7 +222,7 @@ internal static class PresenceRuleChecker
         return false;
     }
 
-    // A value has a name when a member of the enum has it, or an alias on a member or on the sibling stands for it.
+    // Looks at the aliases too, because an alias can stand for a value that no member has.
     private static bool IsNamed(
         INamedTypeSymbol enumType,
         object? value,

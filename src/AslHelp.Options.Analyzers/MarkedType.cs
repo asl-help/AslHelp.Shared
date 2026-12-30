@@ -8,21 +8,8 @@ using System.Threading;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     A type marked <c>[Options]</c> and its options.
+///     Represents a type marked <c>[Options]</c>.
 /// </summary>
-/// <param name="Symbol">The marked type.</param>
-/// <param name="Location">The name of the marked type in its first declaration.</param>
-/// <param name="Members">
-///     Every option of the type and of its base types, the most derived declaration first, in the order System.Text.Json
-///     lists them.
-/// </param>
-/// <param name="OwnMembers">
-///     The options that this type reports, which leave out the options of a marked base type, because that base type
-///     reports them.
-/// </param>
-/// <param name="IsCreatedEmpty">
-///     Whether System.Text.Json creates the type without arguments, so the reader reads the defaults from a new instance.
-/// </param>
 internal sealed record MarkedType(
     INamedTypeSymbol Symbol,
     Location Location,
@@ -30,15 +17,6 @@ internal sealed record MarkedType(
     ImmutableArray<OptionMember> OwnMembers,
     bool IsCreatedEmpty)
 {
-    /// <summary>
-    ///     Returns a marked type with the options that System.Text.Json reads and the reader keeps.
-    /// </summary>
-    /// <remarks>
-    ///     A member counts when System.Text.Json reads it: a public instance property, or a property or field with
-    ///     <c>[JsonInclude]</c>, without <c>[JsonIgnore]</c> or <c>[JsonExtensionData]</c>. A field only counts with
-    ///     <c>[JsonInclude]</c>, because <c>IncludeFields</c> belongs to the settings. The reader keeps a member when the
-    ///     document can set it through a setter or a constructor parameter, or fill the object its getter returns.
-    /// </remarks>
     public static MarkedType Create(
         INamedTypeSymbol type,
         Compilation compilation,
@@ -63,8 +41,7 @@ internal sealed record MarkedType(
                     continue;
                 }
 
-                // Only the most derived declaration of a name counts, as for a member that a derived type overrides or
-                // hides. A member that System.Text.Json doesn't list doesn't hide a base member, but an ignored one does.
+                // Checks `IsIgnored` last, because an ignored member hides a base member of the same name but an unlisted member doesn't.
                 if (!IsListed(member, symbols) || !seen.Add(member.Name) || IsIgnored(member, symbols))
                 {
                     continue;
@@ -73,6 +50,7 @@ internal sealed record MarkedType(
                 var memberType = member is IPropertySymbol property ? property.Type : ((IFieldSymbol)member).Type;
                 var parameter = FindParameter(constructor, member.Name, memberType);
 
+                // Skips a member that the document can't set or fill, because it isn't an option.
                 if (parameter is null && !IsSettable(member, symbols) && !IsPopulated(member, memberType, isCreatedEmpty, symbols))
                 {
                     continue;
@@ -88,6 +66,7 @@ internal sealed record MarkedType(
 
                 members.Add(option);
 
+                // Leaves out the options of a marked base type, because the base type reports them itself.
                 if (!isOfMarkedBase)
                 {
                     ownMembers.Add(option);
@@ -98,8 +77,7 @@ internal sealed record MarkedType(
         return new(type, location, members.ToImmutable(), ownMembers.ToImmutable(), isCreatedEmpty);
     }
 
-    // Adds the attributes of the overridden properties the way Attribute.GetCustomAttributes reads them: an attribute
-    // class with Inherited counts, unless it doesn't allow multiple and a more derived property declares one.
+    // Adds the attributes of overridden properties, because Roslyn doesn't return inherited attributes but the reader finds them.
     private static ImmutableArray<AttributeData> CollectAttributes(
         ISymbol member,
         IParameterSymbol? parameter,
@@ -120,6 +98,7 @@ internal sealed record MarkedType(
                         continue;
                     }
 
+                    // Keeps only the most derived attribute of a class without `AllowMultiple`, as `Attribute.GetCustomAttributes` does.
                     if (allowsMultiple || !builder.Any(declared => SymbolEqualityComparer.Default.Equals(declared.AttributeClass, attributeClass)))
                     {
                         builder.Add(attribute);
@@ -133,10 +112,7 @@ internal sealed record MarkedType(
         return parameter is null ? attributes : attributes.AddRange(parameter.GetAttributes());
     }
 
-    // Returns the constructor that System.Text.Json passes values to: the constructor with [JsonConstructor], or else
-    // the only public constructor of a class without a public parameterless one. A struct without [JsonConstructor]
-    // starts from its default value, as in JsonTypeInfo of System.Text.Json. A type is created empty when
-    // JsonTypeInfo.CreateObject isn't null.
+    // Finds the constructor that System.Text.Json passes values to. `isCreatedEmpty` is `true` when `JsonTypeInfo.CreateObject` isn't `null`.
     private static IMethodSymbol? FindConstructor(
         INamedTypeSymbol type,
         KnownSymbols symbols,
@@ -162,6 +138,7 @@ internal sealed record MarkedType(
             }
         }
 
+        // Ignores the constructors of a struct, because System.Text.Json only uses them with `[JsonConstructor]`.
         isCreatedEmpty = type.IsValueType || (hasParameterless && !type.IsAbstract);
         return type.IsValueType || hasParameterless || publicCount != 1 ? null : single;
     }
@@ -188,14 +165,11 @@ internal sealed record MarkedType(
         return null;
     }
 
-    // Returns whether the document can fill a list, dictionary or section that System.Text.Json creates without
-    // arguments, as JsonTypeInfo.CreateObject needs. A collection interface of the BCL counts, because System.Text.Json
-    // creates a List<T>, HashSet<T> or Dictionary<TKey, TValue> for it. An array can't take items. A struct would be
-    // filled as a copy.
     private static bool IsFillable(
         ITypeSymbol type,
         KnownSymbols symbols)
     {
+        // Leaves out an array, because it can't take items, and a struct, because System.Text.Json would fill a copy.
         if (type is not INamedTypeSymbol { TypeKind: TypeKind.Class or TypeKind.Interface } named)
         {
             return false;
@@ -203,6 +177,7 @@ internal sealed record MarkedType(
 
         var kind = TypeShape.KindOf(named, symbols);
 
+        // Takes a collection interface of the BCL, because System.Text.Json creates a collection for it, such as a `List<T>`.
         if (named.TypeKind == TypeKind.Interface)
         {
             return kind is ShapeKind.List or ShapeKind.Dictionary
@@ -220,8 +195,6 @@ internal sealed record MarkedType(
         return isCreatedEmpty;
     }
 
-    // [JsonIgnore] without a condition always ignores the member. A read skips it under JsonIgnoreCondition.Always,
-    // which is 1, and JsonIgnoreCondition.WhenReading, which is 5.
     private static bool IsIgnored(
         ISymbol member,
         KnownSymbols symbols)
@@ -236,6 +209,7 @@ internal sealed record MarkedType(
             return false;
         }
 
+        // A `[JsonIgnore]` without a condition means `JsonIgnoreCondition.Always`, which is 1. `JsonIgnoreCondition.WhenReading` is 5.
         return KnownSymbols.FindNamed(ignore, "Condition") is not { } condition || condition.Value is 1 or 5;
     }
 
@@ -243,15 +217,14 @@ internal sealed record MarkedType(
         ISymbol member,
         KnownSymbols symbols)
     {
+        // Lists a field only with `[JsonInclude]`, because `IncludeFields` is a setting that the analyzer can't read.
         return KnownSymbols.Find(member, symbols.JsonIncludeAttribute) is not null
             || (member is IPropertySymbol property
                 && (property.GetMethod?.DeclaredAccessibility == Accessibility.Public
                     || property.SetMethod?.DeclaredAccessibility == Accessibility.Public));
     }
 
-    // Returns whether the document fills the object that the getter of a member returns. Populate or Replace on the
-    // member is used when it's there. Otherwise the reader populates a member that System.Text.Json can fill in a type
-    // it creates empty, as OptionsReaderSettings.ResolvePopulatedMembers does.
+    // Counts a fillable member without `[JsonObjectCreationHandling]` as populated, as `OptionsReaderSettings.ResolvePopulatedMembers` does.
     private static bool IsPopulated(
         ISymbol member,
         ITypeSymbol memberType,
@@ -276,17 +249,8 @@ internal sealed record MarkedType(
 }
 
 /// <summary>
-///     1 option of a marked type: a property or field that System.Text.Json reads and the reader keeps as an option.
+///     Represents a property or field that the reader keeps as an option.
 /// </summary>
-/// <param name="Symbol">The property or field.</param>
-/// <param name="Type">The declared type of the option without <see cref="Nullable{T}"/>, which the reader builds a contract for.</param>
-/// <param name="IsConverted">Whether a <c>[JsonConverter]</c> on the member reads its whole value.</param>
-/// <param name="Parameter">The constructor parameter that the option binds through, or <see langword="null"/>.</param>
-/// <param name="Attributes">
-///     The attributes of the member, of the members it overrides and of the constructor parameter it binds through, as
-///     the reader reads them.
-/// </param>
-/// <param name="Location">The location of the member name, or of the marked type when the member is outside the compilation.</param>
 internal sealed record OptionMember(
     ISymbol Symbol,
     ITypeSymbol Type,
@@ -295,15 +259,8 @@ internal sealed record OptionMember(
     ImmutableArray<AttributeData> Attributes,
     Location Location)
 {
-    /// <summary>
-    ///     The C# name of the member.
-    /// </summary>
     public string Name => Symbol.Name;
 
-    /// <summary>
-    ///     Returns whether the member is <c>required</c> or marked <c>[JsonRequired]</c>, which System.Text.Json reads as
-    ///     a required property.
-    /// </summary>
     public bool IsRequired(KnownSymbols symbols)
     {
         return Symbol is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }
@@ -311,7 +268,7 @@ internal sealed record OptionMember(
     }
 
     /// <summary>
-    ///     Returns the location of an attribute of the member, or the member when the attribute is outside the compilation.
+    ///     Returns the location of an attribute, or <c>Location</c> for an attribute outside the compilation.
     /// </summary>
     public Location LocationOf(
         AttributeData attribute,

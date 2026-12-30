@@ -10,42 +10,26 @@ using System.Threading;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     The result of checking 1 enum, shared by the marked types of a compilation.
+///     Represents the result of checking an enum, which the marked types of a compilation share.
 /// </summary>
-/// <param name="Names">The names and aliases of the enum, or <see langword="null"/> for an enum without members.</param>
-/// <param name="Faults">The diagnostics for the enum.</param>
-/// <param name="IsInSource">Whether the compilation declares the enum. The faults of such an enum point into it.</param>
 internal sealed record EnumCheck(
     Dictionary<string, string>? Names,
     ImmutableArray<EnumFault> Faults,
     bool IsInSource);
 
 /// <summary>
-///     A diagnostic for an enum.
+///     Represents a diagnostic for an enum, without a location when the enum is outside the compilation.
 /// </summary>
-/// <param name="Descriptor">The descriptor of the diagnostic.</param>
-/// <param name="Location">The location in the enum, or <see langword="null"/> for an enum outside the compilation.</param>
-/// <param name="Arguments">The arguments of the message.</param>
 internal sealed record EnumFault(
     DiagnosticDescriptor Descriptor,
     Location? Location,
     object[] Arguments);
 
 /// <summary>
-///     Reports the enums that an option reaches and the <c>[ChoiceAlias]</c> attributes on it that the reader throws
-///     for, as <c>ChoiceNames</c> and <c>TypeContract.WithOptionAliases</c> of the reader check them.
+///     Reports <c>ASLOPT006</c> and <c>ASLOPT007</c> for the aliases of an option and the enums it reaches.
 /// </summary>
-/// <remarks>
-///     A member name only counts in the check for names that clash when every <c>JsonNamingPolicy</c> of
-///     System.Text.Json only changes its letter case, as for a name of 1 word, because the policy belongs to the settings.
-///     An enum in the compilation is reported once, at the enum. An enum of another assembly is reported once per marked
-///     type, at the first option that reaches it.
-/// </remarks>
 internal static class ChoiceChecker
 {
-    /// <summary>
-    ///     Reports <c>ASLOPT006</c> and <c>ASLOPT007</c> for the options of a marked type.
-    /// </summary>
     public static void Check(
         SymbolAnalysisContext context,
         KnownSymbols symbols,
@@ -56,7 +40,7 @@ internal static class ChoiceChecker
 
         foreach (var member in markedType.OwnMembers)
         {
-            // A converter on the member reads its whole value, so it doesn't reach an enum.
+            // Skips the type of a member with a converter, because the converter reads the whole value.
             var path = member.IsConverted ? null : TypeShape.FollowItems(member.Type, symbols);
             var enums = path is null ? [] : Reached(path, symbols, stopsAtRecursion: false);
 
@@ -70,6 +54,7 @@ internal static class ChoiceChecker
                 var check = GetCheck(context, symbols, enumChecks, enumType, out bool isFirst);
                 ownChecks.Add(enumType, check);
 
+                // Reports an enum in the compilation only once, because its faults point at the enum and not at the option.
                 if (isFirst || !check.IsInSource)
                 {
                     foreach (var fault in check.Faults)
@@ -90,7 +75,7 @@ internal static class ChoiceChecker
                 continue;
             }
 
-            // A collection that reaches itself through its items doesn't pass an alias on, not even to its enum keys.
+            // Stops at a recursive collection, because the reader doesn't pass aliases on to its keys and items.
             var targets = path is null ? [] : Reached(path, symbols, stopsAtRecursion: true);
             CheckOptionAliases(context, member, aliases, targets);
 
@@ -104,7 +89,7 @@ internal static class ChoiceChecker
         }
     }
 
-    // Adds a name and returns the name it clashes with, or null.
+    // Returns the name that clashes, or `null` when the name was added.
     private static string? AddName(
         Dictionary<string, string> seen,
         string name)
@@ -118,7 +103,6 @@ internal static class ChoiceChecker
         return null;
     }
 
-    // Adds the aliases of an option to the names of an enum they stand for, as TypeContract.WithOptionAliases does.
     private static void CheckAliasClashes(
         SymbolAnalysisContext context,
         OptionMember member,
@@ -141,7 +125,6 @@ internal static class ChoiceChecker
         }
     }
 
-    // Checks the names of an enum in the order the reader adds them: the name of each member, then the aliases.
     private static EnumCheck CheckEnum(
         KnownSymbols symbols,
         INamedTypeSymbol enumType,
@@ -161,7 +144,6 @@ internal static class ChoiceChecker
         Dictionary<string, string> seen = [with(AsciiCaseComparer.Instance)];
         var faults = ImmutableArray.CreateBuilder<EnumFault>();
 
-        // Returns the location of an attribute of a member, or of the member, or null for an enum outside the compilation.
         Location? locate(AttributeData? attribute, IFieldSymbol field)
         {
             if (!isInSource)
@@ -200,6 +182,7 @@ internal static class ChoiceChecker
             }
         }
 
+        // Adds the aliases after every name, because the reader does too and the message depends on the order.
         foreach (var field in fields)
         {
             foreach (var alias in field.GetAttributes())
@@ -209,8 +192,7 @@ internal static class ChoiceChecker
                     continue;
                 }
 
-                // [ChoiceAlias(alias)] and [ChoiceAlias(null, alias)] stand for the member they're placed on,
-                // [ChoiceAlias(member, alias)] for the given value.
+                // Only checks the value of `[ChoiceAlias(member, alias)]`, because every other alias stands for the member it's on.
                 if (alias.ConstructorArguments is [{ IsNull: false } target, _] && !IsValueOf(target, enumType))
                 {
                     faults.Add(new(OptionsDescriptors.AliasOfAnotherType, locate(alias, field), [TypeShape.DisplayValue(target), enumName]));
@@ -230,7 +212,6 @@ internal static class ChoiceChecker
         return new(seen, faults.ToImmutable(), isInSource);
     }
 
-    // An alias on an option needs the value it stands for. Each enum that the option reaches has to have that value.
     private static void CheckOptionAliases(
         SymbolAnalysisContext context,
         OptionMember member,
@@ -247,7 +228,7 @@ internal static class ChoiceChecker
                 continue;
             }
 
-            // [ChoiceAlias(alias)] and [ChoiceAlias(null, alias)] leave out the member that the alias stands for.
+            // Matches `[ChoiceAlias(alias)]` and `[ChoiceAlias(null, alias)]`, which don't set the value that the alias stands for.
             if (alias.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive }] or [{ IsNull: true }, _])
             {
                 string text = alias.ConstructorArguments[^1].Value as string ?? "";
@@ -279,10 +260,7 @@ internal static class ChoiceChecker
         }
     }
 
-    // Returns the name of a member under the default ChoiceNamingPolicy, KebabCaseLower, when every naming policy of
-    // System.Text.Json only changes its letter case, or null. Every policy keeps the letters of an ASCII name that
-    // KebabCaseLower doesn't split: no upper-case letter after a lower-case letter or digit, or before a lower-case
-    // letter in a run of upper-case letters.
+    // Returns `null` for a name that a policy of System.Text.Json splits, because the policy is a setting that the analyzer can't read.
     private static string? DefaultName(string name)
     {
         for (int i = 0; i < name.Length; i++)
@@ -312,7 +290,6 @@ internal static class ChoiceChecker
 #pragma warning restore CA1308
     }
 
-    // Returns the check of an enum. Only the 1 call per compilation that adds the check sets isFirst.
     private static EnumCheck GetCheck(
         SymbolAnalysisContext context,
         KnownSymbols symbols,
@@ -327,6 +304,7 @@ internal static class ChoiceChecker
         }
 
         check = CheckEnum(symbols, enumType, context.Compilation, context.CancellationToken);
+        // Uses the result of `TryAdd`, because another thread can add a check for the enum first.
         isFirst = enumChecks.TryAdd(enumType, check);
 
         return isFirst ? check : enumChecks[enumType];
@@ -339,8 +317,7 @@ internal static class ChoiceChecker
         return target.Kind == TypedConstantKind.Enum && SymbolEqualityComparer.Default.Equals(target.Type, enumType);
     }
 
-    // Returns the enums that the reader reaches from a type: the type itself, the items of a list and the keys and values
-    // of a dictionary. TypeContract.WithOptionAliases stops at a collection that reaches itself.
+    // Returns the enums among the dictionary keys and at the end of the path.
     private static List<INamedTypeSymbol> Reached(
         ItemPath path,
         KnownSymbols symbols,

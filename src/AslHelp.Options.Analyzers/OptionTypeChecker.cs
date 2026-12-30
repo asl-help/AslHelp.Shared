@@ -5,19 +5,10 @@ using System;
 namespace AslHelp.Options.Analyzers;
 
 /// <summary>
-///     Reports the types that the reader throws for, as <c>ContractBuilder.CreateComposite</c>,
-///     <c>ContractBuilder.CreateDictionary</c> and <c>ContractBuilder.ThrowIfNumberHandlingIsLoose</c> of the reader
-///     check them.
+///     Reports <c>ASLOPT010</c> for a marked type and its options.
 /// </summary>
-/// <remarks>
-///     The check runs on the marked type, on the type of each option and on the items and values those types reach. The
-///     options of a section are only checked when the section is marked too.
-/// </remarks>
 internal static class OptionTypeChecker
 {
-    /// <summary>
-    ///     Reports <c>ASLOPT010</c> for a marked type and its options.
-    /// </summary>
     public static void Check(
         SymbolAnalysisContext context,
         KnownSymbols symbols,
@@ -27,20 +18,20 @@ internal static class OptionTypeChecker
 
         foreach (var member in markedType.OwnMembers)
         {
-            // Checks the number handling before the converter, because the reader checks it for every option.
+            // Runs before the check for a converter, because the reader checks the number handling of every option.
             if (KnownSymbols.Find(member.Symbol, symbols.JsonNumberHandlingAttribute) is { } handling && IsLoose(handling))
             {
                 var location = member.LocationOf(handling, context.Compilation, context.CancellationToken);
                 context.ReportDiagnostic(Diagnostic.Create(OptionsDescriptors.NumberHandling, location));
             }
 
-            // System.Text.Json throws for Populate on an array, because an array can't take the items of a document.
+            // Reports an array with `Populate`, because System.Text.Json throws for it.
             if (member.Type is IArrayTypeSymbol && symbols.SetsPopulate(member.Symbol) == true)
             {
                 context.ReportDiagnostic(Diagnostic.Create(OptionsDescriptors.PopulatedArray, member.Location));
             }
 
-            // A converter on the member reads its whole value, so its type doesn't need to be an options type.
+            // Skips the type of a member with a converter, because the converter reads the whole value.
             if (member.IsConverted)
             {
                 continue;
@@ -56,7 +47,7 @@ internal static class OptionTypeChecker
         ITypeSymbol keyType,
         Location location)
     {
-        // An integer, string or enum key has a reader of its own. System.Text.Json reads a key under a converter with that converter.
+        // Takes any key with a converter, because the analyzer doesn't check whether the converter can read a key.
         if (TypeShape.KindOf(keyType, symbols) is ShapeKind.Integer or ShapeKind.String or ShapeKind.Choice or ShapeKind.ConvertedLeaf)
         {
             return;
@@ -72,7 +63,6 @@ internal static class OptionTypeChecker
         }
     }
 
-    // Checks the type, each list and dictionary it reaches through items and values, and the type they end at.
     private static void CheckType(
         SymbolAnalysisContext context,
         KnownSymbols symbols,
@@ -115,14 +105,13 @@ internal static class OptionTypeChecker
         }
     }
 
-    // JsonNumberHandling.Strict is 0.
+    // `JsonNumberHandling.Strict` is 0.
     private static bool IsLoose(AttributeData handling)
     {
         return handling.ConstructorArguments is [{ Kind: not TypedConstantKind.Error, Value: not 0 }];
     }
 
-    // Reports a tuple, a polymorphic type or loose number handling on a list, dictionary or object. Returns whether it
-    // reported one, because the reader stops at the first.
+    // Returns whether it reported an error, because the reader stops at the first error.
     private static bool ReportsShape(
         SymbolAnalysisContext context,
         KnownSymbols symbols,
@@ -153,7 +142,7 @@ internal static class OptionTypeChecker
         return false;
     }
 
-    // A tuple has fields, which System.Text.Json doesn't read, so it would be an object without options.
+    // A `ValueTuple` only has fields, which System.Text.Json doesn't read by default.
     private static bool IsTuple(ITypeSymbol type)
     {
         return type is INamedTypeSymbol { IsGenericType: true } named
