@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ### Removed
 - **Breaking:** Removed `FileSinkFullMode` and `FileSinkOptions.FullMode`. A full queue always drops the new event and counts it.
+- **Breaking:** Removed `FileSinkOptions.Encoding`. The file is always UTF-8 without a byte order mark. A trim erases the one an existing file starts with.
+- **Breaking:** Removed `FileSinkOptions.LockTimeout`. A sink always waits up to 5 seconds while another sink or process writes to the file.
 
 ## [1.0.0-preview.2] - 2026-12-13
 

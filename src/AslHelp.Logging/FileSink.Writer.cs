@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Security;
@@ -25,13 +24,12 @@ public partial class FileSink
     ///     <para>
     ///         The writer takes a named lock for the file once for the count of the lines at open and once for each
     ///         write with its trim, so the sinks of every process that write the file take turns. A file that is only
-    ///         written to takes the lock for each write too. After the lock timeout, the writer writes without the lock,
-    ///         skips the trim and only checks the lock without waiting until it gets the lock again. Once the sink is
-    ///         stopping, a wait for the lock ends after half the dispose timeout, so the writer still has time to write
-    ///         its lines without the lock. The writer keeps the end of the file after its own last
-    ///         write or trim. When a write finds the end somewhere else, another sink wrote or trimmed the file, so the
-    ///         writer counts the lines of the file again before it decides whether to trim. It does the same after a
-    ///         failed trim and after it took a lock that a process that ended still had.
+    ///         written to takes the lock for each write too. When the lock isn't free after 5 seconds, the writer writes
+    ///         without the lock and skips the trim. Until it gets the lock again, it only checks the lock without
+    ///         waiting. The writer keeps the end of the file after its own last write or trim. When a write finds the
+    ///         end somewhere else, another sink wrote or trimmed the file, so the writer counts the lines of the file
+    ///         again before it decides whether to trim. It does the same after a failed trim and after it took a lock
+    ///         that a process that ended still had.
     ///     </para>
     /// </remarks>
     [SuppressMessage(
@@ -41,7 +39,6 @@ public partial class FileSink
     private sealed partial class Writer(
         string path,
         Stream stream,
-        EncodedText text,
         int maxLines,
         int linesToErase,
         FileSinkOptions options,
@@ -55,14 +52,10 @@ public partial class FileSink
 
         private const int InitialPendingSize = 4096;
 
-        // How often a wait for the lock checks whether the sink stopped waiting for the writer.
-        private const int LockPollMilliseconds = 100;
+        // Bounds the wait for the lock, because a process that is suspended while it has the lock doesn't release it.
+        private const int LockTimeoutMilliseconds = 5000;
 
-        // The byte order marks a file can start with, by the length of a code unit. UTF-32 LE starts with the bytes of
-        // UTF-16 LE, so only the marks that fit the encoding of the sink are compared.
-        private static readonly byte[][] _utf16ByteOrderMarks = [[0xFF, 0xFE], [0xFE, 0xFF]];
-        private static readonly byte[][] _utf32ByteOrderMarks = [[0xFF, 0xFE, 0x00, 0x00], [0x00, 0x00, 0xFE, 0xFF]];
-        private static readonly byte[][] _utf8ByteOrderMarks = [[0xEF, 0xBB, 0xBF]];
+        private static readonly byte[] _newLine = Encoding.UTF8.GetBytes(Environment.NewLine);
 
         // Set on the writer thread of every file sink, so no writer thread waits for a writer to stop, because that
         // writer can be waiting for it in turn.
@@ -74,19 +67,11 @@ public partial class FileSink
         private readonly bool _canCount = stream.CanSeek && stream.CanRead;
 
         private readonly TaskCompletionSource<bool> _completed = new();
-        private readonly Encoding _encoding = text.Encoding;
 
         // The default formatter escapes line breaks, so a line from it has no line breaks to count.
         private readonly bool _hasOwnFormatter = formatter != defaultFormatter;
 
-        // The bytes of "\n" in the encoding. They are 1 code unit long in UTF-16 and UTF-32 and 1 byte long in the
-        // encodings that write ASCII as single bytes, so a scan compares at every multiple of their length.
-        private readonly byte[] _lineBreak = text.LineBreak;
-
         private readonly Mutex? _lock = stream.CanSeek ? OpenLock(path) : null;
-        private readonly int _lockTimeout = ToMilliseconds(options.LockTimeout);
-        private readonly byte[] _newLine = text.NewLine;
-        private readonly byte[] _preamble = text.Preamble;
 
         // The queue isn't disposed, because on .NET Framework an add that races the disposal can throw an exception
         // other than the one for a completed queue.
@@ -97,11 +82,8 @@ public partial class FileSink
 
         private readonly Stream _stream = stream;
 
-        // Where the lines of the file start, after the byte order mark the file starts with.
-        private long _contentStart;
-
-        // The events dropped by a failed format, by a full queue and by a failed write or encoding, since the last
-        // line that reported them.
+        // The events dropped by a failed format, by a full queue and by a failed write, since the last line that
+        // reported them.
         private int _droppedFormat;
         private int _droppedQueue;
         private int _droppedWrite;
@@ -109,7 +91,6 @@ public partial class FileSink
         // The end of the file after the last write or trim of this writer.
         private long _end;
 
-        private bool _hasWritten;
         private volatile bool _isAbandoned;
 
         // Set when another sink can have changed the file since the writer counted its lines.
@@ -117,12 +98,12 @@ public partial class FileSink
 
         private int _isStopping;
 
-        // Set when a wait for the lock timed out, and cleared when the writer gets the lock again.
-        private bool _lockTimedOut;
-
         // The number of lines in the file, counted by the line breaks of the text written to it and counted again
         // when the count is stale.
         private int _lines;
+
+        // Set when a wait for the lock timed out, and cleared when the writer gets the lock again.
+        private bool _lockTimedOut;
 
         private byte[] _pending = new byte[InitialPendingSize];
         private int _pendingLength;
@@ -131,9 +112,6 @@ public partial class FileSink
         private int _reportedFormat;
         private int _reportedQueue;
         private int _reportedWrite;
-
-        // The timestamp of the first call to Stop, or 0 before it.
-        private long _stopStarted;
 
         // The number of events and the number of lines in the buffer.
         private int _unflushed;
@@ -169,8 +147,6 @@ public partial class FileSink
         /// </remarks>
         public void Stop()
         {
-            _ = Interlocked.CompareExchange(ref _stopStarted, Stopwatch.GetTimestamp(), 0);
-
             if (Interlocked.Exchange(ref _isStopping, 1) == 0)
             {
                 _queue.CompleteAdding();
@@ -247,7 +223,7 @@ public partial class FileSink
             return e is IOException or UnauthorizedAccessException or NotSupportedException or SecurityException;
         }
 
-        // Returns false when the formatter throws, whatever it throws.
+        // Returns false when the formatter throws, whatever it throws, or returns null.
         [SuppressMessage(
             "Design",
             "CA1031:Do not catch general exception types",
@@ -257,7 +233,7 @@ public partial class FileSink
             try
             {
                 line = formatter(in logEvent);
-                return true;
+                return line is not null;
             }
             catch (Exception)
             {
@@ -279,14 +255,16 @@ public partial class FileSink
             return count;
         }
 
-        // Finds where the content starts and counts its lines, inside the lock. Returns 0 when the file can't be read,
-        // so the first trim comes late and the writer still starts.
+        // Counts the lines of the file inside the lock. Returns 0 when the file can't be read, because a late first trim
+        // is better than a writer that doesn't start.
         private int Open()
         {
-            if (!_canCount || !TryEnterLock(out bool hasLock))
+            if (!_canCount)
             {
                 return 0;
             }
+
+            bool hasLock = TryEnterLock();
 
             try
             {
@@ -317,7 +295,7 @@ public partial class FileSink
             string message = SR.FormatLogLinesDropped(queueFull + failedWrite + failedFormat, queueFull, failedWrite, failedFormat);
             LogEvent report = new(LogLevel.Warning, message, "", "", 0);
 
-            if (!TryFormatWithFallback(report, out string? line, out bool hasLineBreaks) || !TryAppend(line, hasLineBreaks, out int lines))
+            if (!TryFormatWithFallback(report, out string? line, out bool hasLineBreaks))
             {
                 RestoreCounts(queueFull, failedWrite, failedFormat);
                 return;
@@ -327,10 +305,10 @@ public partial class FileSink
             _reportedWrite += failedWrite;
             _reportedFormat += failedFormat;
 
-            AddLines(lines);
+            AddLines(Append(line, hasLineBreaks));
         }
 
-        // Counts the event as dropped when both formatters throw for it or the encoding throws for the line.
+        // Counts the event as dropped when both formatters throw for it.
         private void Write(in LogEvent logEvent)
         {
             if (!TryFormatWithFallback(logEvent, out string? line, out bool hasLineBreaks))
@@ -339,14 +317,8 @@ public partial class FileSink
                 return;
             }
 
-            if (!TryAppend(line, hasLineBreaks, out int lines))
-            {
-                _ = Interlocked.Increment(ref _droppedWrite);
-                return;
-            }
-
             _unflushed++;
-            AddLines(lines);
+            AddLines(Append(line, hasLineBreaks));
         }
 
         // Formats the event with the default formatter when the formatter throws, so the line isn't lost. Only a line
@@ -364,48 +336,33 @@ public partial class FileSink
         }
 
         // Writes the buffer once it reaches 64 KB or the file has too many lines, and the write trims the file when it
-        // has the lock and could count the lines. After the lock timed out, too many lines don't start a write, so the
-        // writer doesn't check the lock for every line.
+        // has the lock and could count the lines.
         private void AddLines(int lines)
         {
             _unflushedLines += lines;
             _lines += lines;
 
-            if ((_canCount && !_lockTimedOut && _lines > maxLines) || _pendingLength >= FlushThreshold)
+            if ((_canCount && _lines > maxLines) || _pendingLength >= FlushThreshold)
             {
                 _ = Flush();
             }
         }
 
-        // Encodes the line and a line break into the buffer and returns the number of lines that adds to the file.
-        // Returns false when the encoding throws for the line, which leaves the buffer as it was.
-        [SuppressMessage(
-            "Design",
-            "CA1031:Do not catch general exception types",
-            Justification = "The writer thread outlives an encoding of the caller's that throws, whatever it throws.")]
-        private bool TryAppend(string line, bool hasLineBreaks, out int lines)
+        // Encodes the line and a line break into the buffer. Returns the number of lines that adds to the file.
+        private int Append(string line, bool hasLineBreaks)
         {
-            try
+            // Counts the bytes only when the most the line can take doesn't fit, because that takes a pass of its own.
+            if (Encoding.UTF8.GetMaxByteCount(line.Length) > _pending.Length - _pendingLength - _newLine.Length)
             {
-                // Counts the bytes only when the most the line can take doesn't fit, because that takes a pass of its own.
-                if (_encoding.GetMaxByteCount(line.Length) > _pending.Length - _pendingLength - _newLine.Length)
-                {
-                    EnsurePending(_encoding.GetByteCount(line) + _newLine.Length);
-                }
+                EnsurePending(Encoding.UTF8.GetByteCount(line) + _newLine.Length);
+            }
 
-                _pendingLength += _encoding.GetBytes(line, 0, line.Length, _pending, _pendingLength);
-            }
-            catch (Exception)
-            {
-                lines = 0;
-                return false;
-            }
+            _pendingLength += Encoding.UTF8.GetBytes(line, 0, line.Length, _pending, _pendingLength);
 
             Buffer.BlockCopy(_newLine, 0, _pending, _pendingLength, _newLine.Length);
             _pendingLength += _newLine.Length;
 
-            lines = _lineBreak.Length == 0 ? 0 : (hasLineBreaks ? CountLineBreaks(line) : 0) + 1;
-            return true;
+            return hasLineBreaks ? CountLineBreaks(line) + 1 : 1;
         }
 
         private void EnsurePending(int count)
@@ -428,13 +385,16 @@ public partial class FileSink
                 return true;
             }
 
-            if (!TryEnterLock(out bool hasLock))
-            {
-                return false;
-            }
+            bool hasLock = TryEnterLock();
 
             try
             {
+                // The sink can stop waiting for the writer while the writer waits for the lock.
+                if (_isAbandoned)
+                {
+                    return false;
+                }
+
                 if (!_canCount)
                 {
                     return WriteOnly();
@@ -445,8 +405,7 @@ public partial class FileSink
                     return false;
                 }
 
-                // Without the lock after the lock timeout, the writer skips the trim, because another sink can be
-                // writing the file.
+                // Skips the trim without the lock, because another sink can be writing the file.
                 if (hasLock || _lock is null)
                 {
                     TrimIfDue();
@@ -463,20 +422,15 @@ public partial class FileSink
             }
         }
 
-        // Writes the buffer at the end of a stream that is only written to, with the preamble before the first write.
+        // Writes the buffer at the end of a stream that is only written to.
         private bool WriteOnly()
         {
             try
             {
-                bool isEmpty = _stream.CanSeek ? _stream.Seek(0, SeekOrigin.End) == 0 : !_hasWritten;
-
-                if (isEmpty)
+                if (_stream.CanSeek)
                 {
-                    _stream.Write(_preamble, 0, _preamble.Length);
+                    _ = _stream.Seek(0, SeekOrigin.End);
                 }
-
-                // Set right after the preamble, so a failed write of the buffer doesn't make the next write repeat it.
-                _hasWritten = true;
 
                 _stream.Write(_pending, 0, _pendingLength);
             }
@@ -490,8 +444,8 @@ public partial class FileSink
             return true;
         }
 
-        // Writes the buffer at the end of the file, with the preamble first when the file is empty. When the end isn't
-        // where the last write or trim of this writer left it, another sink changed the file, so the count is stale.
+        // Writes the buffer at the end of the file. Marks the count as stale when the end isn't where the last write or
+        // trim of this writer left it, because another sink changed the file then.
         private bool WriteAtEnd(bool hasLock)
         {
             long end = -1;
@@ -508,14 +462,12 @@ public partial class FileSink
                 // An empty file has only the lines of this buffer.
                 if (end == 0)
                 {
-                    _stream.Write(_preamble, 0, _preamble.Length);
-                    _contentStart = _preamble.Length;
                     _lines = _unflushedLines;
                     _isStale = false;
                 }
 
                 _stream.Write(_pending, 0, _pendingLength);
-                _end = (end == 0 ? _preamble.Length : end) + _pendingLength;
+                _end = end + _pendingLength;
             }
             catch (Exception e) when (IsWriteFailure(e))
             {

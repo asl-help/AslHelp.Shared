@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -61,98 +60,31 @@ public partial class FileSink
             return null;
         }
 
-        private static long ToTimestampTicks(int milliseconds)
+        // Waits up to 5 seconds for the lock of the file. Returns false when the writer goes on without the lock. After a
+        // timeout, it only checks the lock without waiting until it gets the lock again, because a file at its maximum
+        // takes the lock for every line. A lock that a process that ended still had counts as taken. It makes the count
+        // stale, because that process can have left the file half written.
+        private bool TryEnterLock()
         {
-            return milliseconds * Stopwatch.Frequency / 1000;
-        }
-
-        // Waits for the lock of the file until the lock deadline. Returns false when the sink stopped waiting for the
-        // writer, which then writes nothing. Otherwise returns true and sets `hasLock` to whether the writer has the
-        // lock. Without a lock object or after the deadline, the writer goes on without the lock. After a timeout, it
-        // only checks the lock without waiting until it gets the lock again. A lock that a process that ended still
-        // had counts as taken, and it makes the count stale, because that process can have left the file half written.
-        private bool TryEnterLock(out bool hasLock)
-        {
-            hasLock = false;
-
             if (_lock is null)
             {
-                return !_isAbandoned;
-            }
-
-            // Checks the lock without waiting first, so a free lock costs no timing.
-            if (!TryWaitForLock(0))
-            {
-                if (_lockTimedOut)
-                {
-                    return !_isAbandoned;
-                }
-
-                long start = Stopwatch.GetTimestamp();
-
-                while (true)
-                {
-                    long remaining = FindLockDeadline(start) - Stopwatch.GetTimestamp();
-
-                    if (remaining <= 0)
-                    {
-                        _lockTimedOut = true;
-                        return !_isAbandoned;
-                    }
-
-                    long poll = ToTimestampTicks(LockPollMilliseconds);
-                    int wait = remaining >= poll ? LockPollMilliseconds : (int)(remaining * 1000 / Stopwatch.Frequency) + 1;
-
-                    if (TryWaitForLock(wait))
-                    {
-                        break;
-                    }
-
-                    if (_isAbandoned)
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            if (_isAbandoned)
-            {
-                _lock.ReleaseMutex();
                 return false;
             }
 
-            _lockTimedOut = false;
-            hasLock = true;
-            return true;
-        }
+            bool hasLock;
 
-        private bool TryWaitForLock(int milliseconds)
-        {
             try
             {
-                return _lock!.WaitOne(milliseconds);
+                hasLock = _lock.WaitOne(_lockTimedOut ? 0 : LockTimeoutMilliseconds);
             }
             catch (AbandonedMutexException)
             {
                 _isStale = true;
-                return true;
-            }
-        }
-
-        // Returns when a wait for the lock that started at `start` ends: after the lock timeout, and once the sink is
-        // stopping, after half the dispose timeout from the first call to Stop, so the writer still has time to write
-        // its lines without the lock before the sink stops waiting for it.
-        private long FindLockDeadline(long start)
-        {
-            long deadline = _lockTimeout == Timeout.Infinite ? long.MaxValue : start + ToTimestampTicks(_lockTimeout);
-            long stopStarted = Volatile.Read(ref _stopStarted);
-
-            if (stopStarted != 0 && _stopTimeout != Timeout.Infinite)
-            {
-                deadline = Math.Min(deadline, stopStarted + ToTimestampTicks(_stopTimeout / 2));
+                hasLock = true;
             }
 
-            return deadline;
+            _lockTimedOut = !hasLock;
+            return hasLock;
         }
 
         private void ExitLock()

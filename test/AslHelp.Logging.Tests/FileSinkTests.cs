@@ -227,14 +227,13 @@ public class FileSinkTests
     public void Write_PastTheMaximumOfALargeFile_TrimsWholeLines()
     {
         string path = _directory + "/large.log";
-        UnicodeEncoding encoding = new(bigEndian: false, byteOrderMark: false);
 
         static string line(int i)
         {
             return $"{i:D5} {new string('x', 97)}";
         }
 
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 2000, linesToErase: 1000, MessageOnly(encoding)))
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 2000, linesToErase: 1000, MessageOnly()))
         {
             for (int i = 0; i < 2500; i++)
             {
@@ -242,25 +241,25 @@ public class FileSinkTests
             }
         }
 
-        Assert.That(ReadEncodedLines(path, encoding), Is.EqualTo(Enumerable.Range(1000, 1500).Select(line)));
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(Enumerable.Range(1000, 1500).Select(line)));
     }
 
-    // Reads of 7 bytes split the 4 bytes of a UTF-32 line break across 2 reads.
+    // Reads of 7 bytes make the count and the trim go through a line in several pieces.
     [Test]
     public void Write_PastTheMaximumWithShortReads_CountsAndTrimsWholeLines()
     {
         string path = _directory + "/short-reads.log";
-        UTF32Encoding encoding = new(bigEndian: false, byteOrderMark: true);
 
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(encoding), static p => new ShortReadStream(OpenFile(p), 7)))
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(), static p => new ShortReadStream(OpenFile(p), 7)))
         {
             for (int i = 0; i < 45; i++)
             {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
+                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
             }
         }
 
-        Assert.That(ReadEncodedLines(path, encoding), Is.EqualTo(Enumerable.Range(30, 15).Select(Tricky)));
+        // The trims at the 21st, 31st and 41st line leave lines 30 to 40. The last 4 lines follow them.
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(Enumerable.Range(30, 15).Select(static i => $"line {i}")));
     }
 
     [Test]
@@ -788,55 +787,32 @@ public class FileSinkTests
             Is.EqualTo(["Dropped lines: 1 (queue full: 0, failed write: 0, failed format: 1)", "good"]));
     }
 
-    // A line the encoding throws for is counted as a failed write. The writer goes on with the next one.
-    [TestCaseSource(nameof(StrictEncodings))]
-    public void Write_ALineTheEncodingCantEncode_CountsItAsDropped(Encoding encoding, string unencodable)
+    // Code without nullable annotations can pass a formatter that returns null.
+    [Test]
+    public void Write_AFormatterThatReturnsNull_WritesTheLineInTheDefaultFormat()
     {
-        string path = _directory + "/strict.log";
+        string path = _directory + "/null.log";
 
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly(encoding)))
+        FileSinkOptions options = new()
         {
-            sink.Write(new LogEvent(LogLevel.Information, unencodable, "", "", 0));
+            Formatter = static (in logEvent) => logEvent.Message == "bad" ? null! : logEvent.Message,
+            DisposeTimeout = Timeout.InfiniteTimeSpan,
+        };
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "bad", "", "", 0));
             sink.Write(new LogEvent(LogLevel.Information, "good", "", "", 0));
         }
 
-        Assert.That(
-            File.ReadAllLines(path),
-            Is.EqualTo(["Dropped lines: 1 (queue full: 0, failed write: 1, failed format: 0)", "good"]));
-    }
+        string[] lines = File.ReadAllLines(path);
 
-    // An encoding that writes no bytes for a line break leaves no lines to count, so the writer never trims.
-    [Test]
-    public void Write_InAnEncodingThatWritesNoBytesForALineBreak_WritesEveryLineWithoutTrimming()
-    {
-        string path = _directory + "/no-break.log";
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(new LineBreakFreeEncoding(throwForLineBreaks: false))))
+        using (Assert.EnterMultipleScope())
         {
-            for (int i = 0; i < 30; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, $"<{i}>", "", "", 0));
-            }
+            Assert.That(lines, Has.Length.EqualTo(2));
+            Assert.That(lines[0], Does.Match(@"^\[.+\] \[info\] bad$"));
+            Assert.That(lines[1], Is.EqualTo("good"));
         }
-
-        Assert.That(File.ReadAllText(path), Is.EqualTo(string.Concat(Enumerable.Range(0, 30).Select(static i => $"<{i}>"))));
-    }
-
-    // An encoding that throws for a line break is taken the same way as one that writes no bytes for it.
-    [Test]
-    public void Construct_WithAnEncodingThatThrowsForALineBreak_WritesEveryLineWithoutTrimming()
-    {
-        string path = _directory + "/strict-break.log";
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(new LineBreakFreeEncoding(throwForLineBreaks: true))))
-        {
-            for (int i = 0; i < 30; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, $"<{i}>", "", "", 0));
-            }
-        }
-
-        Assert.That(File.ReadAllText(path), Is.EqualTo(string.Concat(Enumerable.Range(0, 30).Select(static i => $"<{i}>"))));
     }
 
     // 2 sinks for 1 file write each burst at the end, wherever the other one moved it.
@@ -897,7 +873,6 @@ public class FileSinkTests
     public void Write_From2SinksFor1FileAtTheSameTime_KeepsEveryLineWhole()
     {
         string path = _directory + "/shared-race.log";
-        UTF8Encoding encoding = new(encoderShouldEmitUTF8Identifier: true);
 
         static void writeMany(FileSink sink, string name)
         {
@@ -907,14 +882,14 @@ public class FileSinkTests
             }
         }
 
-        using (FileSink first = new(path, LogLevel.Trace, maxLines: 40, linesToErase: 15, MessageOnly(encoding)))
-        using (FileSink second = new(path, LogLevel.Trace, maxLines: 60, linesToErase: 25, MessageOnly(encoding)))
+        using (FileSink first = new(path, LogLevel.Trace, maxLines: 40, linesToErase: 15, MessageOnly()))
+        using (FileSink second = new(path, LogLevel.Trace, maxLines: 60, linesToErase: 25, MessageOnly()))
         {
             Assert.That(Task.WaitAll([Task.Run(() => writeMany(first, "first")), Task.Run(() => writeMany(second, "second"))], _patience), Is.True);
         }
 
         byte[] bytes = File.ReadAllBytes(path);
-        string[] lines = ReadEncodedLines(path, encoding);
+        string[] lines = File.ReadAllLines(path);
 
         using (Assert.EnterMultipleScope())
         {
@@ -990,85 +965,26 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(written));
     }
 
-    // A sink that can't get the lock in time writes without it, so a process that keeps the lock doesn't stop it.
+    // A process that keeps the lock doesn't stop the sink. The sink skips the trim, because the owner of the lock can
+    // be writing the file. Only the first of the 10 lines waits 5 seconds for the lock.
     [Test]
-    public void Write_WhileAnotherOwnerHasTheLock_WritesAfterTheLockTimeout()
+    public void Write_WhileAnotherOwnerHasTheLock_WritesAfterTheWaitWithoutATrim()
     {
         string path = _directory + "/locked-out.log";
-        string name = "Global\\" + FileSink.GetLockName(Path.GetFullPath(path));
+        List<string> written = [];
 
         using ManualResetEventSlim owned = new();
         using ManualResetEventSlim release = new();
+        using FileSink sink = new(path, LogLevel.Trace, maxLines: 5, linesToErase: 1, MessageOnly());
 
-        Thread owner = new(() =>
-        {
-            using Mutex mutex = new(initiallyOwned: false, name);
-
-            _ = mutex.WaitOne();
-            owned.Set();
-
-            // Waits longer than the test waits for the line, so the lock is still taken while the test checks.
-            _ = release.Wait(TimeSpan.FromMinutes(1));
-            mutex.ReleaseMutex();
-        });
-
-        owner.Start();
-        WaitFor(owned);
-
-        FileSinkOptions options = new()
-        {
-            Formatter = static (in logEvent) => logEvent.Message,
-            LockTimeout = TimeSpan.FromMilliseconds(100),
-            DisposeTimeout = Timeout.InfiniteTimeSpan,
-        };
-
-        FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options);
-
-        try
-        {
-            sink.Write(new LogEvent(LogLevel.Information, "while locked", "", "", 0));
-
-            Assert.That(WaitUntil(() => HasLine(path, "while locked")), Is.True);
-        }
-        finally
-        {
-            release.Set();
-            _ = owner.Join(_patience);
-            sink.Dispose();
-        }
-    }
-
-    // After the lock timed out once, the writer only checks the lock without waiting, so a file at its maximum doesn't
-    // make each later line wait the whole timeout.
-    [Test]
-    public void Write_ManyLinesAfterALockTimeout_DoesNotWaitForTheLockForEachLine()
-    {
-        string path = _directory + "/locked-many.log";
-
-        using ManualResetEventSlim owned = new();
-        using ManualResetEventSlim release = new();
+        WriteBurst(sink, path, "before", written);
 
         var owner = OwnLock(path, owned, release);
-        WaitFor(owned);
-
-        FileSinkOptions options = new()
-        {
-            Formatter = static (in logEvent) => logEvent.Message,
-            LockTimeout = TimeSpan.FromMilliseconds(500),
-            DisposeTimeout = Timeout.InfiniteTimeSpan,
-        };
-
-        FileSink sink = new(path, LogLevel.Trace, maxLines: 10, linesToErase: 5, options);
 
         try
         {
-            for (int i = 0; i < 100; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, $"line {i}", "", "", 0));
-            }
-
-            // 100 lines that each waited 500 ms would take 50 seconds.
-            Assert.That(WaitUntil(() => HasLine(path, "line 99")), Is.True);
+            WaitFor(owned);
+            WriteBurst(sink, path, "while locked", written, count: 10);
         }
         finally
         {
@@ -1076,44 +992,72 @@ public class FileSinkTests
             _ = owner.Join(_patience);
             sink.Dispose();
         }
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(written));
     }
 
-    // A dispose cuts the wait for the lock short in time to write the queued lines without the lock.
+    // A thread that ends while it has the lock leaves the lock abandoned, and the next wait for it takes it.
     [Test]
-    public void Dispose_WhileAnotherOwnerHasTheLock_WritesTheQueuedLinesWithinTheDisposeTimeout()
+    public void Write_AfterTheOwnerOfTheLockEndedWithoutARelease_WritesAndTrims()
+    {
+        string path = _directory + "/abandoned.log";
+        List<string> written = [];
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 5, linesToErase: 1, MessageOnly()))
+        {
+            WriteBurst(sink, path, "before", written);
+
+            using Mutex mutex = new(initiallyOwned: false, "Global\\" + FileSink.GetLockName(Path.GetFullPath(path)));
+            Thread owner = new(() => mutex.WaitOne());
+
+            owner.Start();
+            Assert.That(owner.Join(_patience), Is.True);
+
+            WriteBurst(sink, path, "after", written, count: 1);
+        }
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(written.Skip(1)));
+    }
+
+    // A sink that gave up on the writer while the writer waited for the lock leaves the file alone afterwards.
+    [Test]
+    public void Dispose_WhileTheWriterWaitsForTheLock_WritesNothingAfterTheDisposeTimeout()
     {
         string path = _directory + "/locked-dispose.log";
+        List<string> written = [];
 
         using ManualResetEventSlim owned = new();
         using ManualResetEventSlim release = new();
 
-        var owner = OwnLock(path, owned, release);
-        WaitFor(owned);
-
         FileSinkOptions options = new()
         {
             Formatter = static (in logEvent) => logEvent.Message,
-            LockTimeout = Timeout.InfiniteTimeSpan,
-            DisposeTimeout = TimeSpan.FromSeconds(2),
+            DisposeTimeout = TimeSpan.FromMilliseconds(200),
         };
 
         FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, options);
 
+        WriteBurst(sink, path, "before", written);
+
+        var owner = OwnLock(path, owned, release);
+
         try
         {
-            sink.Write(new LogEvent(LogLevel.Information, "queued", "", "", 0));
+            WaitFor(owned);
+            sink.Write(new LogEvent(LogLevel.Information, "while locked", "", "", 0));
 
-            using (Assert.EnterMultipleScope())
-            {
-                Assert.That(Task.Run(sink.Dispose).Wait(_patience), Is.True);
-                Assert.That(HasLine(path, "queued"), Is.True);
-            }
+            Assert.That(Task.Run(sink.Dispose).Wait(_patience), Is.True);
         }
         finally
         {
             release.Set();
             _ = owner.Join(_patience);
-            sink.Dispose();
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(WaitUntil(() => IsClosed(path)), Is.True);
+            Assert.That(File.ReadAllLines(path), Is.EqualTo(written));
         }
     }
 
@@ -1156,10 +1100,9 @@ public class FileSinkTests
     public void Write_ToASeekableStreamThatCantRead_WritesEveryLineWithoutReading()
     {
         MemoryStream target = new();
-        UTF8Encoding encoding = new(true);
         WriteOnlyStream stream = new(target);
 
-        using (FileSink sink = new(_directory + "/write-only.log", LogLevel.Trace, maxLines: 2, linesToErase: 1, MessageOnly(encoding), _ => stream))
+        using (FileSink sink = new(_directory + "/write-only.log", LogLevel.Trace, maxLines: 2, linesToErase: 1, MessageOnly(), _ => stream))
         {
             for (int i = 0; i < 5; i++)
             {
@@ -1167,7 +1110,7 @@ public class FileSinkTests
             }
         }
 
-        byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes(string.Concat(Enumerable.Range(0, 5).Select(static i => $"line {i}" + Environment.NewLine)))];
+        byte[] expected = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 5).Select(static i => $"line {i}" + Environment.NewLine)));
 
         using (Assert.EnterMultipleScope())
         {
@@ -1176,16 +1119,14 @@ public class FileSinkTests
         }
     }
 
-    // A write that fails after the preamble reached the stream doesn't make the next write repeat the preamble.
     [Test]
-    public void Write_ToAStreamThatCantSeekAfterAFailedWrite_WritesThePreambleOnce()
+    public void Write_ToAStreamThatCantSeekAfterAFailedWrite_CountsTheLineThatFailed()
     {
         MemoryStream target = new();
-        UTF8Encoding encoding = new(true);
 
         using ManualResetEventSlim failed = new();
 
-        FileSink sink = new(_directory + "/pipe-retry.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly(encoding), _ => new FailingWriteStream(target, failingWrite: 2, failed));
+        FileSink sink = new(_directory + "/pipe-retry.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly(), _ => new FailingWriteStream(target, failingWrite: 1, failed));
 
         try
         {
@@ -1200,33 +1141,7 @@ public class FileSinkTests
 
         string text = "Dropped lines: 1 (queue full: 0, failed write: 1, failed format: 0)" + Environment.NewLine + "b" + Environment.NewLine;
 
-        Assert.That(target.ToArray(), Is.EqualTo([.. encoding.GetPreamble(), .. encoding.GetBytes(text)]));
-    }
-
-    // An encoding that throws throws before the file is opened, so the file isn't left open.
-    [Test]
-    public void Construct_WithAnEncodingWhosePreambleThrows_LeavesTheFileClosed()
-    {
-        string path = _directory + "/throwing-encoding.log";
-        File.WriteAllText(path, "");
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(
-                () => new FileSink(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, new FileSinkOptions { Encoding = new PreambleThrowingEncoding() }),
-                Throws.InvalidOperationException);
-            Assert.That(() => File.Delete(path), Throws.Nothing);
-        }
-    }
-
-    [Test]
-    public void Construct_WithANegativeLockTimeoutThatIsntInfinite_Throws()
-    {
-        FileSinkOptions options = new() { LockTimeout = TimeSpan.FromMilliseconds(-2) };
-
-        Assert.That(
-            () => new FileSink(_directory + "/lock-timeout.log", LogLevel.Information, maxLines: 4096, linesToErase: 512, options),
-            Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("options.LockTimeout"));
+        Assert.That(target.ToArray(), Is.EqualTo(Encoding.UTF8.GetBytes(text)));
     }
 
     // A write that fails drops the lines that haven't reached the file. The writer counts them.
@@ -1328,15 +1243,13 @@ public class FileSinkTests
         using (Assert.EnterMultipleScope())
         {
             Assert.That(options.Formatter, Is.Null);
-            Assert.That(options.Encoding, Is.Null);
             Assert.That(options.QueueCapacity, Is.EqualTo(8192));
             Assert.That(options.DisposeTimeout, Is.EqualTo(TimeSpan.FromSeconds(2)));
-            Assert.That(options.LockTimeout, Is.EqualTo(TimeSpan.FromSeconds(5)));
         }
     }
 
     [Test]
-    public void Write_WithoutAnEncoding_WritesUtf8WithoutAByteOrderMark()
+    public void Write_ALineThatIsntAscii_WritesUtf8WithoutAByteOrderMark()
     {
         string path = _directory + "/default.log";
 
@@ -1348,168 +1261,26 @@ public class FileSinkTests
         Assert.That(File.ReadAllBytes(path), Is.EqualTo(new UTF8Encoding(false).GetBytes("\u010A" + Environment.NewLine)));
     }
 
-    [TestCaseSource(nameof(Encodings))]
-    public void Write_PastTheMaximumInAnEncoding_CountsAndTrimsWholeLines(Encoding encoding)
-    {
-        string path = _directory + "/encoded.log";
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(encoding)))
-        {
-            for (int i = 0; i < 45; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
-            }
-        }
-
-        // The trims at the 21st, 31st and 41st line leave lines 30 to 40. The last 4 lines follow them.
-        Assert.That(ReadEncodedLines(path, encoding), Is.EqualTo(Enumerable.Range(30, 15).Select(Tricky)));
-    }
-
-    // The lines the file already has count toward the maximum. Its preamble stays the only one.
-    [TestCaseSource(nameof(Encodings))]
-    public void Write_ToAnEncodedFileThatAlreadyHasLines_AppendsWithoutASecondPreamble(Encoding encoding)
-    {
-        string path = _directory + "/appended.log";
-        File.WriteAllLines(path, Enumerable.Range(0, 18).Select(Tricky), encoding);
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(encoding)))
-        {
-            for (int i = 18; i < 45; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
-            }
-        }
-
-        Assert.That(ReadEncodedLines(path, encoding), Is.EqualTo(Enumerable.Range(30, 15).Select(Tricky)));
-    }
-
-    // A file that has content without the preamble doesn't get one.
     [Test]
-    public void Write_WithAPreambleToAFileWithContentWithoutIt_AddsNoPreamble()
+    public void Write_ALineWithALoneSurrogate_WritesTheReplacementCharacter()
     {
-        string path = _directory + "/no-bom.log";
-        File.WriteAllText(path, "old\n");
+        string path = _directory + "/surrogate.log";
 
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly(new UTF8Encoding(true))))
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, MessageOnly()))
         {
-            sink.Write(new LogEvent(LogLevel.Information, "new", "", "", 0));
+            sink.Write(new LogEvent(LogLevel.Information, "lone \uD800", "", "", 0));
         }
 
-        Assert.That(ReadEncodedLines(path, new UTF8Encoding(false)), Is.EqualTo(["old", "new"]));
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(["lone \uFFFD"]));
     }
 
-    // A file with only the preamble, or an empty file, ends up with the preamble once.
-    [TestCase(new byte[] { 0xEF, 0xBB, 0xBF })]
-    [TestCase(new byte[0])]
-    public void Write_WithAPreambleToAFileWithoutLines_StartsItWithThePreambleOnce(byte[] content)
-    {
-        string path = _directory + "/bom-only.log";
-        UTF8Encoding encoding = new(true);
-        File.WriteAllBytes(path, content);
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(encoding)))
-        {
-            for (int i = 0; i < 25; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
-            }
-        }
-
-        Assert.That(ReadEncodedLines(path, encoding), Is.EqualTo(Enumerable.Range(10, 15).Select(Tricky)));
-    }
-
-    // A byte order mark the file starts with stays in front of the lines, even when the encoding has no preamble.
-    [TestCaseSource(nameof(ByteOrderMarkFiles))]
-    public void Write_PastTheMaximumOfAFileWithAByteOrderMark_KeepsTheMark(Encoding fileEncoding, Encoding sinkEncoding)
-    {
-        string path = _directory + "/kept-bom.log";
-        File.WriteAllLines(path, Enumerable.Range(0, 18).Select(Tricky), fileEncoding);
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(sinkEncoding)))
-        {
-            for (int i = 18; i < 45; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
-            }
-        }
-
-        Assert.That(ReadEncodedLines(path, fileEncoding), Is.EqualTo(Enumerable.Range(30, 15).Select(Tricky)));
-    }
-
-    // A UTF-16 file whose first character is U+0000 starts with the bytes of the UTF-32 LE mark. Only the UTF-16 mark
-    // fits a sink that writes UTF-16, so the character is a line that a trim erases.
-    [Test]
-    public void Write_InUtf16ToAFileThatStartsLikeAUtf32Mark_TakesTheUtf16Mark()
-    {
-        string path = _directory + "/utf16-zero.log";
-        UnicodeEncoding fileEncoding = new(bigEndian: false, byteOrderMark: true);
-        File.WriteAllLines(path, Enumerable.Range(0, 18).Select(static i => i == 0 ? "\0" : Tricky(i)), fileEncoding);
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(new UnicodeEncoding(bigEndian: false, byteOrderMark: false))))
-        {
-            for (int i = 18; i < 45; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
-            }
-        }
-
-        Assert.That(ReadEncodedLines(path, fileEncoding), Is.EqualTo(Enumerable.Range(30, 15).Select(Tricky)));
-    }
-
-    // A file whose length isn't a whole number of code units stays as it is. The sink appends after the stray bytes.
-    [Test]
-    public void Write_InUtf16ToAFileWithAnOddLength_KeepsItsBytes()
-    {
-        string path = _directory + "/odd-kept.log";
-        UnicodeEncoding encoding = new(bigEndian: false, byteOrderMark: false);
-        byte[] old = Encoding.ASCII.GetBytes("abc\nd");
-        File.WriteAllBytes(path, old);
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(encoding)))
-        {
-            for (int i = 0; i < 5; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
-            }
-        }
-
-        byte[] bytes = File.ReadAllBytes(path);
-        string text = encoding.GetString(bytes, old.Length, bytes.Length - old.Length);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(bytes.Take(old.Length), Is.EqualTo(old));
-            Assert.That(text, Is.EqualTo(string.Concat(Enumerable.Range(0, 5).Select(static i => Tricky(i) + Environment.NewLine))));
-        }
-    }
-
-    // The stray bytes sit in front of the first whole code unit, so the first trim erases them with the oldest lines.
-    [Test]
-    public void Write_InUtf16PastTheMaximumOfAFileWithAnOddLength_TrimsWholeLines()
-    {
-        string path = _directory + "/odd.log";
-        UnicodeEncoding encoding = new(bigEndian: false, byteOrderMark: false);
-        File.WriteAllBytes(path, Encoding.ASCII.GetBytes("abc\nd"));
-
-        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly(encoding)))
-        {
-            for (int i = 0; i < 25; i++)
-            {
-                sink.Write(new LogEvent(LogLevel.Information, Tricky(i), "", "", 0));
-            }
-        }
-
-        Assert.That(ReadEncodedLines(path, encoding), Is.EqualTo(Enumerable.Range(10, 15).Select(Tricky)));
-    }
-
-    // A stream that can't seek, such as a pipe, only gets written to. It gets the preamble once and is never trimmed.
+    // A stream that can't seek, such as a pipe, only gets written to and is never trimmed.
     [Test]
     public void Write_ToAStreamThatCantSeek_WritesEveryLine()
     {
         MemoryStream target = new();
-        UTF8Encoding encoding = new(true);
 
-        using (FileSink sink = new(_directory + "/pipe.log", LogLevel.Trace, maxLines: 2, linesToErase: 1, MessageOnly(encoding), _ => new NonSeekableStream(target)))
+        using (FileSink sink = new(_directory + "/pipe.log", LogLevel.Trace, maxLines: 2, linesToErase: 1, MessageOnly(), _ => new NonSeekableStream(target)))
         {
             for (int i = 0; i < 5; i++)
             {
@@ -1517,7 +1288,7 @@ public class FileSinkTests
             }
         }
 
-        byte[] expected = [.. encoding.GetPreamble(), .. encoding.GetBytes(string.Concat(Enumerable.Range(0, 5).Select(static i => $"line {i}" + Environment.NewLine)))];
+        byte[] expected = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 5).Select(static i => $"line {i}" + Environment.NewLine)));
 
         Assert.That(target.ToArray(), Is.EqualTo(expected));
     }
@@ -1628,69 +1399,10 @@ public class FileSinkTests
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("linesToErase"));
     }
 
-    private static IEnumerable<TestCaseData> Encodings()
-    {
-        yield return new TestCaseData(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)).SetArgDisplayNames("UTF-8");
-        yield return new TestCaseData(new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)).SetArgDisplayNames("UTF-8 with BOM");
-        yield return new TestCaseData(new UnicodeEncoding(bigEndian: false, byteOrderMark: true)).SetArgDisplayNames("UTF-16 LE");
-        yield return new TestCaseData(new UnicodeEncoding(bigEndian: true, byteOrderMark: true)).SetArgDisplayNames("UTF-16 BE");
-        yield return new TestCaseData(new UnicodeEncoding(bigEndian: false, byteOrderMark: false)).SetArgDisplayNames("UTF-16 LE without BOM");
-        yield return new TestCaseData(new UTF32Encoding(bigEndian: false, byteOrderMark: true)).SetArgDisplayNames("UTF-32 LE");
-        yield return new TestCaseData(new UTF32Encoding(bigEndian: true, byteOrderMark: true)).SetArgDisplayNames("UTF-32 BE");
-    }
-
-    private static IEnumerable<TestCaseData> ByteOrderMarkFiles()
-    {
-        yield return new TestCaseData(new UTF8Encoding(true), new UTF8Encoding(false))
-            .SetArgDisplayNames("UTF-8");
-        yield return new TestCaseData(new UnicodeEncoding(bigEndian: false, byteOrderMark: true), new UnicodeEncoding(bigEndian: false, byteOrderMark: false))
-            .SetArgDisplayNames("UTF-16 LE");
-        yield return new TestCaseData(new UTF32Encoding(bigEndian: true, byteOrderMark: true), new UTF32Encoding(bigEndian: true, byteOrderMark: false))
-            .SetArgDisplayNames("UTF-32 BE");
-    }
-
-    private static IEnumerable<TestCaseData> StrictEncodings()
-    {
-        yield return new TestCaseData(new UTF8Encoding(false, throwOnInvalidBytes: true), "lone \uD800")
-            .SetArgDisplayNames("UTF-8 and a lone surrogate");
-        yield return new TestCaseData(Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback), "\u010A")
-            .SetArgDisplayNames("ASCII and U+010A");
-    }
-
     private static IEnumerable<TestCaseData> LongTimeouts()
     {
         yield return new TestCaseData(TimeSpan.MaxValue).SetArgDisplayNames("MaxValue");
         yield return new TestCaseData(TimeSpan.FromMilliseconds(int.MaxValue + 1.0)).SetArgDisplayNames("just past int.MaxValue ms");
-    }
-
-    // Puts the bytes of a line break at offsets that aren't on a code unit boundary, in UTF-16 and UTF-32 of both byte
-    // orders, because a scan that compares at every offset takes them for a line break.
-    private static string Tricky(int i)
-    {
-        return $"\u010A\u0A00\u0100\u0A0A line {i} \u0A0A\U0001F600";
-    }
-
-    // Reads the lines after the preamble. It fails when the file doesn't start with the preamble of the encoding, has
-    // a second one later or has a blank line.
-    private static string[] ReadEncodedLines(string path, Encoding encoding)
-    {
-        byte[] bytes = File.ReadAllBytes(path);
-        byte[] preamble = encoding.GetPreamble();
-
-        Assert.That(bytes.Take(preamble.Length), Is.EqualTo(preamble));
-
-        string text = encoding.GetString(bytes, preamble.Length, bytes.Length - preamble.Length);
-
-        Assert.That(text.ToCharArray(), Has.No.Member('\uFEFF'));
-
-        List<string> lines = [.. text.Split('\n').Select(static line => line.TrimEnd('\r'))];
-
-        if (lines is [.., ""])
-        {
-            lines.RemoveAt(lines.Count - 1);
-        }
-
-        return [.. lines];
     }
 
     // Reads the file while a sink has it open for writing.
@@ -1705,6 +1417,20 @@ public class FileSinkTests
     private static bool HasLine(string path, string line)
     {
         return ReadShared(path).Split('\n').Any(l => l.TrimEnd('\r') == line);
+    }
+
+    // Opens the file without sharing, which fails on Windows while the writer has it open.
+    private static bool IsClosed(string path)
+    {
+        try
+        {
+            using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     private static bool WaitUntil(Func<bool> condition)
@@ -1774,9 +1500,9 @@ public class FileSinkTests
         return new() { DisposeTimeout = Timeout.InfiniteTimeSpan };
     }
 
-    private static FileSinkOptions MessageOnly(Encoding? encoding = null)
+    private static FileSinkOptions MessageOnly()
     {
-        return new() { Formatter = static (in logEvent) => logEvent.Message, Encoding = encoding, DisposeTimeout = Timeout.InfiniteTimeSpan };
+        return new() { Formatter = static (in logEvent) => logEvent.Message, DisposeTimeout = Timeout.InfiniteTimeSpan };
     }
 
     // Writes each `|` of the message as a line break.
@@ -1852,57 +1578,6 @@ public class FileSinkTests
         }
 
         return new() { Formatter = format, QueueCapacity = queueCapacity, DisposeTimeout = Timeout.InfiniteTimeSpan };
-    }
-
-    // Writes ASCII as single bytes and writes no bytes for a line break, or throws for one.
-    private sealed class LineBreakFreeEncoding(bool throwForLineBreaks) : Encoding
-    {
-        public override int GetByteCount(char[] chars, int index, int count)
-        {
-            return chars.Skip(index).Take(count).Count(IsWritten);
-        }
-
-        public override int GetBytes(char[] chars, int charIndex, int charCount, byte[] bytes, int byteIndex)
-        {
-            int start = byteIndex;
-
-            foreach (char c in chars.Skip(charIndex).Take(charCount).Where(IsWritten))
-            {
-                bytes[byteIndex++] = (byte)c;
-            }
-
-            return byteIndex - start;
-        }
-
-        public override int GetCharCount(byte[] bytes, int index, int count)
-        {
-            return count;
-        }
-
-        public override int GetChars(byte[] bytes, int byteIndex, int byteCount, char[] chars, int charIndex)
-        {
-            for (int i = 0; i < byteCount; i++)
-            {
-                chars[charIndex + i] = (char)bytes[byteIndex + i];
-            }
-
-            return byteCount;
-        }
-
-        public override int GetMaxByteCount(int charCount)
-        {
-            return charCount;
-        }
-
-        public override int GetMaxCharCount(int byteCount)
-        {
-            return byteCount;
-        }
-
-        private bool IsWritten(char c)
-        {
-            return c is not ('\r' or '\n') || (throwForLineBreaks ? throw new EncoderFallbackException() : false);
-        }
     }
 
     // Takes writes and refuses everything else, like a pipe.
@@ -1998,15 +1673,6 @@ public class FileSinkTests
             }
 
             base.Dispose(disposing);
-        }
-    }
-
-    // Throws for the preamble, like an encoding of the caller's that fails.
-    private sealed class PreambleThrowingEncoding : UTF8Encoding
-    {
-        public override byte[] GetPreamble()
-        {
-            throw new InvalidOperationException();
         }
     }
 

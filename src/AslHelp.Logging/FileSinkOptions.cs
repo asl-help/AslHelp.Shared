@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.Threading;
 
 namespace AslHelp.Logging;
@@ -22,26 +21,8 @@ public sealed class FileSinkOptions
     /// <remarks>
     ///     Every call to <see cref="FileSink.Dispose"/> waits, a second call too. The lines still queued after the wait
     ///     are dropped, and the writer writes nothing more. A bounded wait keeps a stuck disk from blocking disposal.
-    ///     Once disposal began, the writer waits for the lock of the file for at most half of this time, so it can still
-    ///     write its lines without the lock.
     /// </remarks>
     public TimeSpan DisposeTimeout { get; init; } = TimeSpan.FromSeconds(2);
-
-    /// <summary>
-    ///     Gets or sets the encoding of the file.
-    /// </summary>
-    /// <value>
-    ///     The encoding of the file, or <see langword="null"/> for UTF-8 without a byte order mark. The default is
-    ///     <see langword="null"/>.
-    /// </value>
-    /// <remarks>
-    ///     When the encoding has a preamble, such as a byte order mark, the sink writes it at the start of an empty
-    ///     file. A byte order mark at the start of the file stays there when the sink trims the file. A file that has
-    ///     content without the preamble doesn't get one. A line the encoding throws for is counted as dropped. An
-    ///     encoding that writes no bytes for a line break, or throws for one, leaves no lines to count, so the sink
-    ///     doesn't trim the file.
-    /// </remarks>
-    public Encoding? Encoding { get; init; }
 
     /// <summary>
     ///     Gets or sets the formatter for each line.
@@ -55,22 +36,6 @@ public sealed class FileSinkOptions
     ///     formatter instead. When the default formatter throws for the line too, the line is counted as dropped.
     /// </remarks>
     public LogFormatter? Formatter { get; init; }
-
-    /// <summary>
-    ///     Gets or sets the time the writer waits for the lock of the file before a write or a trim.
-    /// </summary>
-    /// <value>
-    ///     The time to wait, or <see cref="Timeout.InfiniteTimeSpan"/> to wait until the lock is free. The default is
-    ///     5 seconds.
-    /// </value>
-    /// <remarks>
-    ///     Every sink and process that writes the file takes the lock once for each burst of lines with its trim.
-    ///     When the wait passes, the writer writes the burst without the lock and skips the trim, so a line of another
-    ///     sink can then be torn. Until it gets the lock again, it only checks the lock without waiting. A bounded wait
-    ///     keeps a process that has the lock while it's suspended from stopping every other sink of the file. During
-    ///     disposal, the wait also ends after half of <see cref="DisposeTimeout"/>.
-    /// </remarks>
-    public TimeSpan LockTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
     ///     Gets or sets the number of events the queue takes before it's full.

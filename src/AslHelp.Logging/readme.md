@@ -62,7 +62,7 @@ logger.AddSink(new FileSink("app.log", LogLevel.Information, maxLines: 10_000, l
 
 | `FileSink` parameter | Description |
 | --- | --- |
-| `path` | The file to write to. |
+| `path` | The file to write to, in UTF-8 without a byte order mark. |
 | `minimumLevel` | The lowest level the sink writes. |
 | `maxLines` | The most lines the file can have before it's trimmed. |
 | `linesToErase` | How many of the oldest lines are erased at a time. |
@@ -71,9 +71,7 @@ logger.AddSink(new FileSink("app.log", LogLevel.Information, maxLines: 10_000, l
 | `FileSinkOptions` property | Default | Description |
 | --- | --- | --- |
 | `DisposeTimeout` | 2 seconds | How long `Dispose` waits for the queued lines to be written. |
-| `Encoding` | UTF-8 without a BOM | The encoding of the file. |
 | `Formatter` | `LogFormatter.Create(minimumLevel)` | The [format](#format) of each line. The default writes the timestamp and the level, and at `Trace` also the location. |
-| `LockTimeout` | 5 seconds | How long the sink waits while another sink or process writes to the file. |
 | `QueueCapacity` | 8,192 | The most events in the queue. New events are dropped while it's full. `null` removes the limit. |
 
 ## Format
