@@ -14,22 +14,6 @@ public partial class FileSink
     /// <summary>
     ///     Provides the writer thread that formats the queued events and writes them to the file.
     /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         The constructor of the sink opens the file. The writer counts, writes and trims its lines through the same
-    ///         stream, so no later open can fail and drop lines. It encodes each line into a buffer of its own. It writes
-    ///         the buffer at the end of the file once the queue is empty, once the buffer reaches 64 KB and before a trim.
-    ///     </para>
-    ///     <para>
-    ///         The writer takes a named lock for the file once for the count of the lines at open and once for each
-    ///         write with its trim, so the sinks of every process that write the file take turns. When the lock isn't
-    ///         free after 5 seconds, the writer writes without the lock and skips the trim. Until it gets the lock again,
-    ///         it only checks the lock without waiting. The writer keeps the end of the file after its own last write or
-    ///         trim. When a write finds the end somewhere else, another sink wrote or trimmed the file. The writer then
-    ///         counts the lines of the file again before a trim. It does the same after a failed write or trim and after
-    ///         it took a lock that a process that ended still had.
-    ///     </para>
-    /// </remarks>
     [SuppressMessage(
         "Reliability",
         "CA1001:Types that own disposable fields should be disposable",
@@ -45,7 +29,7 @@ public partial class FileSink
     {
         private const int CopyBufferSize = 81920;
 
-        // A burst is written once its bytes reach 64 KB, so a long burst doesn't keep growing the buffer.
+        // Flushes at 64 KB, so a long burst doesn't keep growing the buffer.
         private const int FlushThreshold = 65536;
 
         private const int InitialPendingSize = 4096;
@@ -59,17 +43,15 @@ public partial class FileSink
 
         private readonly Mutex? _lock = OpenLock(path);
 
-        // The queue isn't disposed, because on .NET Framework an add that races the disposal can throw an exception
-        // other than the one for a completed queue.
+        // Never disposed, because on .NET Framework an add during the disposal can throw an exception that `Enqueue` doesn't catch.
         private readonly BlockingCollection<LogEvent> _queue = options.QueueCapacity is int queueCapacity ? new(queueCapacity) : new();
 
-        // In milliseconds, because `Task.Wait` takes a `TimeSpan` only up to `int.MaxValue` milliseconds.
         private readonly int _stopTimeout = ToMilliseconds(options.DisposeTimeout);
 
+        // Never opened again, because lines would be dropped if that failed.
         private readonly Stream _stream = stream;
 
-        // The events dropped by a failed format, by a full queue and by a failed write, since the last line that
-        // reported them.
+        // Counted since the last report line.
         private int _droppedFormat;
         private int _droppedQueue;
         private int _droppedWrite;
@@ -79,32 +61,29 @@ public partial class FileSink
 
         private volatile bool _isAbandoned;
 
-        // Set when the file can have changed since the writer counted its lines, such as by another sink or a failed
-        // write.
+        // Set when `_lines` can be wrong, such as after a failed write or a write of another sink.
         private bool _isStale;
 
         private int _isStopping;
 
-        // The number of lines in the file, counted by the line breaks of the text written to it and counted again
-        // when the count is stale.
+        // Includes the lines that are still in the buffer.
         private int _lines;
 
-        // Set when a wait for the lock timed out, and cleared when the writer gets the lock again.
         private bool _lockTimedOut;
 
         private byte[] _pending = new byte[InitialPendingSize];
         private int _pendingLength;
 
-        // The counts in the report lines that are in the buffer, which go back to the counters when the buffer is lost.
+        // Kept until the report line is written, because a failed write adds the counts back for the next report line.
         private int _reportedFormat;
         private int _reportedQueue;
         private int _reportedWrite;
 
-        // The number of events and the number of lines in the buffer.
+        // The events and the lines in the buffer.
         private int _unflushed;
         private int _unflushedLines;
 
-        // Created on the first count or trim and shared by both, because a trim can follow every line.
+        // Reused, because a trim can follow every line.
         private byte[] CopyBuffer => field ??= new byte[CopyBufferSize];
 
         public void Enqueue(in LogEvent logEvent)
@@ -121,16 +100,13 @@ public partial class FileSink
                     _ = Interlocked.Increment(ref _droppedQueue);
                 }
             }
-            // The writer can stop between the check and the add, which drops the event.
+            // Drops the event, because the writer can stop between the check and the add.
             catch (InvalidOperationException) { }
         }
 
         /// <summary>
         ///     Stops taking events and waits up to the dispose timeout for the queued ones to reach the file.
         /// </summary>
-        /// <remarks>
-        ///     Every call waits, also a second call. After the wait, the writer writes nothing more and closes the file.
-        /// </remarks>
         public void Stop()
         {
             if (Interlocked.Exchange(ref _isStopping, 1) == 0)
@@ -167,8 +143,7 @@ public partial class FileSink
                     }
                 }
 
-                // The writer writes nothing after the sink stopped waiting for it, because a new sink for the same file
-                // can be writing by then.
+                // Doesn't start a write after `Stop` timed out, because `Dispose` has returned and the caller can be using the file.
                 if (!_isAbandoned)
                 {
                     WriteDroppedCount();
@@ -183,8 +158,7 @@ public partial class FileSink
                 }
                 finally
                 {
-                    // Completes the queue and the task even when the loop threw, so a later write drops its event and a
-                    // wait in Stop returns.
+                    // Runs even when the loop threw, so a later write drops its event and a wait in `Stop` returns.
                     _ = Interlocked.Exchange(ref _isStopping, 1);
                     _queue.CompleteAdding();
                     _ = _completed.TrySetResult(true);
@@ -192,8 +166,7 @@ public partial class FileSink
             }
         }
 
-        // Returns `Timeout.Infinite` for `Timeout.InfiniteTimeSpan` and for a timeout past `int.MaxValue` milliseconds,
-        // which is more than 24 days.
+        // Returns `Timeout.Infinite` past `int.MaxValue` milliseconds, because `Task.Wait` throws for a longer timeout.
         private static int ToMilliseconds(TimeSpan timeout)
         {
             double milliseconds = timeout.TotalMilliseconds;
@@ -219,8 +192,7 @@ public partial class FileSink
             return count;
         }
 
-        // Counts the lines of the file inside the lock. Returns 0 when the file can't be read, because a late first trim
-        // is better than a writer that doesn't start.
+        // Counts the lines of the file inside the lock, because another sink can be trimming it.
         private int Open()
         {
             bool hasLock = TryEnterLock();
@@ -238,9 +210,6 @@ public partial class FileSink
             }
         }
 
-        // Writes one line with the number of events dropped since the last such line, in the default format, because the
-        // formatter of the caller can be the reason for the drops. The counts stay in the report fields until the line
-        // reaches the file, so a failed write puts them back.
         private void WriteDroppedCount()
         {
             if (Volatile.Read(ref _droppedQueue) == 0 && Volatile.Read(ref _droppedWrite) == 0 && Volatile.Read(ref _droppedFormat) == 0)
@@ -259,6 +228,7 @@ public partial class FileSink
             string message = SR.FormatLogLinesDropped(queueFull + failedWrite + failedFormat, queueFull, failedWrite, failedFormat);
             LogEvent report = new(LogLevel.Warning, message, "", "", 0);
 
+            // Uses the default format, because the formatter of the caller can be the reason for the drops.
             Append(reportFormatter(report));
         }
 
@@ -274,7 +244,6 @@ public partial class FileSink
             Append(line);
         }
 
-        // Returns false when the formatter throws or returns null.
         [SuppressMessage(
             "Design",
             "CA1031:Do not catch general exception types",
@@ -284,6 +253,8 @@ public partial class FileSink
             try
             {
                 line = formatter(in logEvent);
+
+                // Checks for `null`, because a formatter from code without nullable annotations can return it.
                 return line is not null;
             }
             catch (Exception)
@@ -293,11 +264,9 @@ public partial class FileSink
             }
         }
 
-        // Encodes the line and a line break into the buffer. Writes the buffer once it reaches 64 KB or the file has too
-        // many lines. That write trims the file when it has the lock and could count the lines.
         private void Append(string line)
         {
-            // Counts the bytes only when the most the line can take doesn't fit, because that takes a pass of its own.
+            // Only counts the bytes when the line might not fit, because counting takes an extra pass over the line.
             if (Encoding.UTF8.GetMaxByteCount(line.Length) > _pending.Length - _pendingLength - _newLine.Length)
             {
                 EnsurePending(Encoding.UTF8.GetByteCount(line) + _newLine.Length);
@@ -308,12 +277,13 @@ public partial class FileSink
             Buffer.BlockCopy(_newLine, 0, _pending, _pendingLength, _newLine.Length);
             _pendingLength += _newLine.Length;
 
-            // A formatter of the caller's can write line breaks.
+            // Counts the line breaks in the line, because the formatter of the caller can write some.
             int lines = CountLineBreaks(line) + 1;
 
             _unflushedLines += lines;
             _lines += lines;
 
+            // Flushes past `maxLines`, because `Flush` also trims the file.
             if (_lines > maxLines || _pendingLength >= FlushThreshold)
             {
                 Flush();
@@ -330,8 +300,6 @@ public partial class FileSink
             }
         }
 
-        // Writes the buffer at the end of the file, then trims the file when it has too many lines, all inside 1 take
-        // of the lock. Leaves the buffer alone when the sink stopped waiting for the writer.
         private void Flush()
         {
             if (_pendingLength == 0)
@@ -339,17 +307,19 @@ public partial class FileSink
                 return;
             }
 
+            // Takes the lock once for the write and the trim, because another sink could change the file between them.
             bool hasLock = TryEnterLock();
 
             try
             {
-                // The sink can stop waiting for the writer while the writer waits for the lock.
+                // Checks again, because `Stop` can time out while the writer waits for the lock.
                 if (_isAbandoned)
                 {
                     return;
                 }
 
-                // Skips the trim without the lock, because another sink can be writing the file.
+                // Skips the trim while another sink has the lock, because that sink can be writing the file.
+                // Trims when there is no lock, because the file would never be trimmed otherwise.
                 if (WriteAtEnd() && (hasLock || _lock is null))
                 {
                     TrimIfDue();
@@ -364,22 +334,19 @@ public partial class FileSink
             }
         }
 
-        // Writes the buffer at the end of the file. Marks the count as stale when the end isn't where the last write or
-        // trim of this writer left it, because another sink changed the file then. A failed write counts the events in
-        // the buffer as dropped and returns false. It also makes the count stale, because a part of the buffer can have
-        // reached the file.
         private bool WriteAtEnd()
         {
             try
             {
                 long end = _stream.Seek(0, SeekOrigin.End);
 
+                // Marks the count as stale, because another sink wrote or trimmed the file.
                 if (end != _end)
                 {
                     _isStale = true;
                 }
 
-                // An empty file has only the lines of this buffer.
+                // Clears the stale mark, because an empty file only gets the lines of the buffer.
                 if (end == 0)
                 {
                     _lines = _unflushedLines;
@@ -394,6 +361,8 @@ public partial class FileSink
                 _ = Interlocked.Add(ref _droppedWrite, _unflushed);
                 RestoreCounts();
                 ClearPending();
+
+                // Marks the count as stale, because a part of the buffer can have reached the file.
                 _isStale = true;
 
                 return false;
@@ -403,8 +372,6 @@ public partial class FileSink
             return true;
         }
 
-        // Starts the buffer over, with the size of 1 burst again after a large line, so 1 large line doesn't keep its
-        // memory and the next one doesn't grow it from the start.
         private void ClearPending()
         {
             _pendingLength = 0;
@@ -414,13 +381,13 @@ public partial class FileSink
             _reportedWrite = 0;
             _reportedFormat = 0;
 
+            // Shrinks the buffer to the size of 1 burst, so a large line doesn't keep its memory.
             if (_pending.Length > FlushThreshold * 2)
             {
                 _pending = new byte[FlushThreshold];
             }
         }
 
-        // Adds the counts of the report lines in the buffer to the counters again for the next report line.
         private void RestoreCounts()
         {
             _ = Interlocked.Add(ref _droppedQueue, _reportedQueue);

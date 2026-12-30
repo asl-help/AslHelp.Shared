@@ -6,30 +6,12 @@ using System.Threading.Tasks;
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Represents a sink that appends log lines to a UTF-8 file.
+///     Represents a sink that appends log lines to a UTF-8 file on its own thread.
 /// </summary>
 /// <remarks>
-///     <para>
-///         The events are queued and formatted and written on a dedicated writer thread, so a slow disk never slows down
-///         the code that writes a line. <see cref="FileSinkOptions.QueueCapacity"/> bounds the queue. A new event is
-///         dropped and counted while the queue is full. A write that fails drops the lines that haven't reached the
-///         file yet. A line that can't be formatted is dropped too. The writer counts each kind and writes one line
-///         with the counts once it writes again.
-///     </para>
-///     <para>
-///         The file is trimmed whenever it grows past <c>maxLines</c>. A trim erases as many multiples of
-///         <c>linesToErase</c> lines from its start as it takes to get to <c>maxLines</c> or below, so a long run never
-///         fills the disk. Each trim rewrites the rest of the file, so a small <c>linesToErase</c> costs a rewrite for
-///         almost every line. The trim rewrites the file in place, so it works while another process reads the file.
-///     </para>
-///     <para>
-///         Several sinks and processes can write the same file. Each burst of lines takes a named lock for the file,
-///         once for the write and its trim, so no line of another sink is torn or cut while the lock is held. When a
-///         burst finds the end of the file where it didn't leave it, another sink changed the file. The sink then counts
-///         the lines of the file again before a trim. The lock is shared by every session. When the lock can't be
-///         opened, the sink writes without it. When the lock isn't free after 5 seconds, the sink writes the burst
-///         without the lock and skips the trim. A line of another sink can then be torn.
-///     </para>
+///     Several sinks and processes can write to the same file, because they share a lock for it.
+///     A sink that doesn't get the lock within 5 seconds writes without it and doesn't trim the file.
+///     A sink that can't open the lock also writes without it. A line can be torn in both cases.
 /// </remarks>
 public sealed partial class FileSink
     : ILogSink
@@ -39,10 +21,7 @@ public sealed partial class FileSink
     /// <summary>
     ///     Initializes a new instance of the <see cref="FileSink"/> class.
     /// </summary>
-    /// <param name="path">
-    ///     The file to write to. A relative path is resolved against the current directory once, here. A missing
-    ///     directory is created.
-    /// </param>
+    /// <param name="path">The file to write to. A missing directory is created.</param>
     /// <param name="minimumLevel">The lowest level to write.</param>
     /// <param name="maxLines">The number of lines the file can have before it's trimmed.</param>
     /// <param name="linesToErase">The number of lines to erase from the start of the file when it's trimmed.</param>
@@ -76,17 +55,20 @@ public sealed partial class FileSink
     ///     The file can't be read or can't be written, such as when <paramref name="path"/> is a directory or, on .NET,
     ///     a one-way pipe.
     /// </exception>
+    /// <remarks>
+    ///     A trim erases multiples of <paramref name="linesToErase"/> until the file has <paramref name="maxLines"/> lines
+    ///     or fewer.
+    ///     Each trim rewrites the file, so a small <paramref name="linesToErase"/> causes a rewrite for almost every line.
+    /// </remarks>
     public FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, FileSinkOptions? options = null)
         : this(path, minimumLevel, maxLines, linesToErase, options, OpenFile) { }
 
-    // Takes the function that opens the file, so a test can give the writer a stream that can't seek, reads in small
-    // pieces or fails a write.
+    // Takes the function that opens the file, so a test can pass a stream that can't seek, reads in small pieces or fails a write.
     internal FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, FileSinkOptions? options, Func<string, Stream> openStream)
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        // Resolved once, so a later change of the current directory doesn't move the log, and an invalid path throws
-        // here instead of on the writer thread.
+        // Uses the full path, because every sink for the file has to get the same lock name.
         path = System.IO.Path.GetFullPath(path);
 
         ArgumentOutOfRangeException.ThrowIfLessThan(maxLines, 1);
@@ -95,7 +77,6 @@ public sealed partial class FileSink
 
         options ??= new();
 
-        // The constructor checks the options, so a wrong value throws an exception that has the name of the option.
         if (options.QueueCapacity is int queueCapacity)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(queueCapacity, 1, $"{nameof(options)}.{nameof(FileSinkOptions.QueueCapacity)}");
@@ -106,17 +87,15 @@ public sealed partial class FileSink
             ThrowHelper.ThrowTimeoutNegative(options.DisposeTimeout, $"{nameof(options)}.{nameof(FileSinkOptions.DisposeTimeout)}");
         }
 
-        // Creates the directory and opens the file here, so a path that can't be written throws at construction instead
-        // of dropping every line on the writer thread. On .NET, the characters of a name are only checked when the file
-        // is opened. The writer keeps that stream for the life of the sink.
         if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } directory)
         {
             _ = Directory.CreateDirectory(directory);
         }
 
+        // Opens the file before the writer starts, because an exception on the writer thread wouldn't reach the caller.
         var stream = openStream(path);
 
-        // A pipe that takes reads and writes opens without an exception on .NET.
+        // Checks the stream, because .NET opens a pipe for reads and writes without an exception.
         if (!stream.CanSeek)
         {
             stream.Dispose();
@@ -147,8 +126,10 @@ public sealed partial class FileSink
 
     /// <inheritdoc/>
     /// <remarks>
-    ///     An event written after <see cref="Dispose"/> is dropped. While the queue is full, the event is dropped and
-    ///     counted.
+    ///     An event is dropped while the queue is full, when <see cref="FileSinkOptions.Formatter"/> throws or returns
+    ///     <see langword="null"/>, or when the write to the file fails. The sink counts these events and writes 1 line
+    ///     with the counts in the default format once it can write again.
+    ///     An event written after <see cref="Dispose"/> is dropped without being counted.
     /// </remarks>
     public void Write(in LogEvent logEvent)
     {
@@ -159,18 +140,17 @@ public sealed partial class FileSink
     ///     Stops the writer and closes the file.
     /// </summary>
     /// <remarks>
-    ///     Every call waits up to <see cref="FileSinkOptions.DisposeTimeout"/> for the queued lines to reach the file,
-    ///     a second call too. A stuck disk doesn't block disposal unless the timeout is infinite. When the timeout
-    ///     passes, the writer drops the lines that are still queued and writes nothing more. A call from the formatter
-    ///     always waits for the whole timeout, because the formatter runs on the writer thread.
+    ///     Every call waits up to <see cref="FileSinkOptions.DisposeTimeout"/> for the queued lines to be written, even a
+    ///     second call.
+    ///     A call from the formatter always waits for the whole timeout, because it blocks the writer thread.
     /// </remarks>
     public void Dispose()
     {
         _writer.Stop();
     }
 
-    // The stream shares reading and writing, so a reader tailing the file can't break the write. A buffer size of 1 turns
-    // the buffer of the stream off, because the writer collects a burst of lines before it writes them.
+    // Shares reading and writing, because readers and other sinks can have the file open.
+    // Turns the buffer of the stream off with a size of 1, because the writer has its own buffer.
     private static FileStream OpenFile(string path)
     {
         return new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, bufferSize: 1);

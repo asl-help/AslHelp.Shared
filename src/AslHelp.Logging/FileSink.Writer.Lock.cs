@@ -11,18 +11,16 @@ public partial class FileSink
 {
     private const string LockNamePrefix = "AslHelp.Logging.FileSink.";
 
-    // Returns the name of the lock that every sink for the file shares, without the `Global\` scope. It hashes the
-    // path, because a lock name is shorter than a path and can't have every character of one. The path is folded to
-    // upper case on Windows and macOS, because their file systems compare names without case by default. Linux
-    // compares names with case, so the path stays as it is there. Only letter case is folded, so 2 spellings of 1 file
-    // through a link, a `subst` drive or a UNC path against a drive letter get 2 locks.
+    // Doesn't resolve links, `subst` drives or UNC paths, so 2 such paths to the same file get 2 locks.
     internal static string GetLockName(string path)
     {
+        // Ignores letter case on Windows and macOS, because their file systems do by default.
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
         {
             path = path.ToUpperInvariant();
         }
 
+        // Hashes the path, because a lock name can't be as long as a path or contain all of its characters.
         using var sha256 = SHA256.Create();
         byte[] hash = sha256.ComputeHash(Encoding.UTF8.GetBytes(path));
 
@@ -38,12 +36,12 @@ public partial class FileSink
 
     private sealed partial class Writer
     {
-        // Opens the lock that the sinks of every process and session share for the file. Returns null when the lock can't
-        // be opened, such as when another user created it.
+        // Returns `null` when the lock can't be opened, such as when another user created it.
         private static Mutex? OpenLock(string path)
         {
             try
             {
+                // Uses the `Global\` scope, so the sinks of every session share the lock.
                 return new Mutex(initiallyOwned: false, "Global\\" + GetLockName(path));
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException or ArgumentException or PlatformNotSupportedException)
@@ -52,10 +50,6 @@ public partial class FileSink
             }
         }
 
-        // Waits up to 5 seconds for the lock of the file. Returns false when the writer goes on without the lock. After a
-        // timeout, it only checks the lock without waiting until it gets the lock again, because a file at its maximum
-        // takes the lock for every line. A lock that a process that ended still had counts as taken. It makes the count
-        // stale, because that process can have left the file half written.
         private bool TryEnterLock()
         {
             if (_lock is null)
@@ -67,10 +61,12 @@ public partial class FileSink
 
             try
             {
+                // Doesn't wait again after a timeout, because every line would wait 5 seconds while the file is past `maxLines`.
                 hasLock = _lock.WaitOne(_lockTimedOut ? 0 : LockTimeoutMilliseconds);
             }
             catch (AbandonedMutexException)
             {
+                // Marks the count as stale, because the owner that ended with the lock can have left a trim half done.
                 _isStale = true;
                 hasLock = true;
             }

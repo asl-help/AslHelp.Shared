@@ -4,49 +4,32 @@ using System.Threading;
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Provides the settings of a <see cref="FileSink"/> that most sinks leave at their defaults.
+///     Provides the optional settings of a <see cref="FileSink"/>.
 /// </summary>
-/// <remarks>
-///     The <see cref="FileSink"/> constructor checks the values, so an instance can be built in any order and reused.
-/// </remarks>
 public sealed class FileSinkOptions
 {
     /// <summary>
-    ///     Gets or sets the time <see cref="FileSink.Dispose"/> waits for the queued lines to reach the file.
+    ///     Gets or sets the time <see cref="FileSink.Dispose"/> waits for the queued lines to be written. The default is
+    ///     2 seconds.
     /// </summary>
-    /// <value>
-    ///     The time to wait, or <see cref="Timeout.InfiniteTimeSpan"/> to wait until every queued line is written. The
-    ///     default is 2 seconds.
-    /// </value>
     /// <remarks>
-    ///     Every call to <see cref="FileSink.Dispose"/> waits, a second call too. The lines still queued after the wait
-    ///     are dropped, and the writer writes nothing more. A bounded wait keeps a stuck disk from blocking disposal.
+    ///     The lines that are still queued after the wait are dropped.
+    ///     Use <see cref="Timeout.InfiniteTimeSpan"/> to wait for every line.
     /// </remarks>
     public TimeSpan DisposeTimeout { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    ///     Gets or sets the formatter for each line.
+    ///     Gets or sets the formatter for each line, or <see langword="null"/> for the one <c>LogFormatter.Create</c>
+    ///     returns for the minimum level of the sink. The default is <see langword="null"/>.
     /// </summary>
-    /// <value>
-    ///     The formatter for each line, or <see langword="null"/> for the one <c>LogFormatter.Create</c> returns for
-    ///     the minimum level of the sink. The default is <see langword="null"/>.
-    /// </value>
     /// <remarks>
-    ///     The formatter runs on the writer thread. A line it throws for or returns <see langword="null"/> for is
-    ///     counted as dropped. The line with the counts is always in the default format.
+    ///     The formatter runs on the writer thread of the sink.
     /// </remarks>
     public LogFormatter? Formatter { get; init; }
 
     /// <summary>
-    ///     Gets or sets the number of events the queue takes before it's full.
+    ///     Gets or sets the number of events the queue takes before it drops new ones, or <see langword="null"/> for no
+    ///     limit. The default is 8,192.
     /// </summary>
-    /// <value>
-    ///     The number of events the queue takes, or <see langword="null"/> for a queue without a bound. The default
-    ///     is 8,192.
-    /// </value>
-    /// <remarks>
-    ///     A bound keeps a stuck disk from taking more and more memory. A new event is dropped and counted while the
-    ///     queue is full.
-    /// </remarks>
     public int? QueueCapacity { get; init; } = 8192;
 }

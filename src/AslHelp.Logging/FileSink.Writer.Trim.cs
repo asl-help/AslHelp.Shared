@@ -23,7 +23,7 @@ public partial class FileSink
             return found;
         }
 
-        // Counts the lines of the file. Leaves the count stale and returns the old count when the file can't be read.
+        // Returns the old count when the file can't be read, because the next write counts the lines again.
         private int Count()
         {
             try
@@ -67,7 +67,6 @@ public partial class FileSink
             return position;
         }
 
-        // Counts the lines of the file again when the count is stale, then trims the file when it has too many lines.
         private void TrimIfDue()
         {
             // Counts again before each trim, because another sink can have trimmed the file and left it at the same length.
@@ -82,11 +81,7 @@ public partial class FileSink
             }
         }
 
-        // Erases as many multiples of `linesToErase` from the start of the file as it takes to get to `maxLines` or
-        // below, in 1 pass. It moves the lines that stay to the start of the file and cuts the rest, through the
-        // stream the lines are written to, so the file is never opened again. It works in place, so a reader that has
-        // the file open without delete sharing can't stop the trim. A failed trim makes the count stale, so the next
-        // write counts the lines again.
+        // Trims the file in place, because the file can't be replaced while a reader has it open without delete sharing.
         private void TrimHead()
         {
             try
@@ -110,8 +105,7 @@ public partial class FileSink
             return (int)Math.Min(multiples * linesToErase, lines);
         }
 
-        // Moves the bytes from `from` to the end of the file to its start and cuts the file after them. Returns the
-        // number of line breaks in the bytes it moved, which is the number of lines the file has after the trim.
+        // Moves the bytes from `from` on to the start of the file, cuts the rest and returns the number of lines that are left.
         private int MoveToStart(long from)
         {
             byte[] buffer = CopyBuffer;

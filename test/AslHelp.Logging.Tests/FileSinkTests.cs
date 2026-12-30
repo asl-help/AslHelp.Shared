@@ -29,10 +29,10 @@ public class FileSinkTests
         _ = Directory.CreateDirectory(_directory);
     }
 
-    // A writer that a test stopped with a short dispose timeout can have the file open for a moment longer.
     [TearDown]
     public void DeleteDirectory()
     {
+        // Tries for 5 seconds, because a writer can still have its file open for a moment after `Dispose` timed out.
         for (int i = 0; i < 50; i++)
         {
             try
@@ -125,7 +125,6 @@ public class FileSinkTests
         }
     }
 
-    // A trim can erase a single line, however large the maximum is.
     [Test]
     public void Write_PastTheMaximumWithOneLineToErase_ErasesOnlyTheOldestLine()
     {
@@ -149,7 +148,6 @@ public class FileSinkTests
         }
     }
 
-    // The lines a file already has count toward the maximum, so a log that grows over several runs is still trimmed.
     [Test]
     public void Write_ToAFileThatAlreadyHasLines_CountsThemTowardTheMaximum()
     {
@@ -175,7 +173,6 @@ public class FileSinkTests
         }
     }
 
-    // A file far past the maximum is trimmed in 1 pass that erases as many multiples of `linesToErase` as it takes.
     [Test]
     public void Write_ToAFileFarPastTheMaximum_TrimsItToTheMaximumAtOnce()
     {
@@ -275,7 +272,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path).Single(), Does.EndWith(@"first\nsecond"));
     }
 
-    // A formatter that writes line breaks adds that many lines to the file, so the trim counts them.
     [Test]
     public void Write_AFormatterThatWritesLineBreaks_CountsEveryLine()
     {
@@ -293,7 +289,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(["3a", "3b", "4a", "4b"]));
     }
 
-    // An event of 3 lines can take the file 3 lines past the maximum, so a trim erases as many multiples as it takes.
     [Test]
     public void Write_EventsOfMoreLinesThanATrimErases_KeepsTheFileAtTheMaximum()
     {
@@ -336,7 +331,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(["[info] Attaching to game", "[info]   => count: 12"]));
     }
 
-    // A formatter of the caller's own is a delegate, so a lambda works without a type around it.
     [Test]
     public void Write_WithALambdaFormatter_WritesTheLineItReturns()
     {
@@ -356,8 +350,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(["[game] started"]));
     }
 
-    // While the writer is stuck, the full queue drops new lines and counts them. The writer writes how many once it
-    // catches up.
     [Test]
     public void Write_WhileTheQueueIsFull_DropsTheLinesAndWritesHowMany()
     {
@@ -463,7 +455,6 @@ public class FileSinkTests
         }
     }
 
-    // A second dispose while the first one waits waits too.
     [Test]
     public void Dispose_WhileAnotherDisposeWaits_WaitsToo()
     {
@@ -548,7 +539,7 @@ public class FileSinkTests
 
             disposing = Task.Run(sink.Dispose);
 
-            // Longer than the default timeout of 2 seconds.
+            // Waits longer than the default timeout of 2 seconds.
             Assert.That(disposing.Wait(TimeSpan.FromSeconds(2.5)), Is.False);
         }
         finally
@@ -711,7 +702,6 @@ public class FileSinkTests
         }
     }
 
-    // 2 sinks for 1 file write each burst at the end, wherever the other one moved it.
     [Test]
     public void Write_From2SinksFor1FileInTurns_KeepsTheLinesOfBoth()
     {
@@ -735,7 +725,7 @@ public class FileSinkTests
         }
     }
 
-    // A trim by 1 sink shortens the file. The other one still writes at the new end, without a run of zero bytes.
+    // A write at the old end of a trimmed file would put zero bytes in front of the line.
     [Test]
     public void Write_From2SinksFor1FileInTurnsAcrossATrim_LeavesNoZeroBytes()
     {
@@ -763,8 +753,6 @@ public class FileSinkTests
         }
     }
 
-    // 2 sinks that write and trim 1 file at the same time take turns through the lock of the file. No line is torn
-    // and no burst is cut by the trim of the other sink.
     [Test]
     public void Write_From2SinksFor1FileAtTheSameTime_KeepsEveryLineWhole()
     {
@@ -796,8 +784,7 @@ public class FileSinkTests
         }
     }
 
-    // 2 sinks that opened an empty file each count only their own lines. The second one finds the end of the file
-    // moved, counts the lines again and trims the file.
+    // Each sink only counts its own 8 lines until it finds that the end of the file moved.
     [Test]
     public void Write_From2SinksThatCountedTooFewLines_TrimsTheFileToTheMaximum()
     {
@@ -815,8 +802,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(written.Skip(10)));
     }
 
-    // A sink that counted lines another sink trimmed away counts the lines again before it trims, so it doesn't erase
-    // lines from a file at or below the maximum.
     [Test]
     public void Write_AfterAnotherSinkTrimmedTheFile_DoesNotTrimAFileBelowTheMaximum()
     {
@@ -832,6 +817,7 @@ public class FileSinkTests
                 WriteBurst(second, path, "second", written, count: 1);
             }
 
+            // The file has 7 lines after this burst, but the first sink would count 11 if it didn't count them again.
             WriteBurst(first, path, "again", written, count: 1);
         }
 
@@ -864,7 +850,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(written.Skip(2)));
     }
 
-    // A file that was emptied under the sink has only the lines written after that, so the sink counts only those.
     [Test]
     public void Write_AfterTheFileWasEmptied_CountsOnlyTheNewLines()
     {
@@ -887,8 +872,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(written));
     }
 
-    // A process that keeps the lock doesn't stop the sink. The sink skips the trim, because the owner of the lock can
-    // be writing the file. Only the first of the 10 lines waits 5 seconds for the lock.
     [Test]
     public void Write_WhileAnotherOwnerHasTheLock_WritesAfterTheWaitWithoutATrim()
     {
@@ -906,6 +889,8 @@ public class FileSinkTests
         try
         {
             WaitFor(owned);
+
+            // Only the first of the 10 lines waits 5 seconds for the lock.
             WriteBurst(sink, path, "while locked", written, count: 10);
         }
         finally
@@ -918,7 +903,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(written));
     }
 
-    // A thread that ends while it has the lock leaves the lock abandoned, and the next wait for it takes it.
     [Test]
     public void Write_AfterTheOwnerOfTheLockEndedWithoutARelease_WritesAndTrims()
     {
@@ -941,7 +925,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(written.Skip(1)));
     }
 
-    // A sink that gave up on the writer while the writer waited for the lock leaves the file alone afterwards.
     [Test]
     public void Dispose_WhileTheWriterWaitsForTheLock_WritesNothingAfterTheDisposeTimeout()
     {
@@ -1010,7 +993,6 @@ public class FileSinkTests
         Assert.That(ReadLines(stream).Single(), Does.EndWith("Dropped lines: 3 (queue full: 0, failed write: 3, failed format: 0)"));
     }
 
-    // The report line is lost with its burst. The next report still has its counts.
     [Test]
     public void Write_AReportLineWhoseWriteFails_KeepsItsCounts()
     {
@@ -1037,8 +1019,7 @@ public class FileSinkTests
             sink.Dispose();
         }
 
-        // The 6 events the full queue dropped stay counted after the failed write of the first report. That write
-        // also dropped the first event and the 4 queued ones.
+        // The full queue drops 6 events. The failed write drops the first event, the first report and the 4 queued events.
         Assert.That(ReadLines(stream).Single(), Does.EndWith("Dropped lines: 11 (queue full: 6, failed write: 5, failed format: 0)"));
     }
 
@@ -1070,10 +1051,10 @@ public class FileSinkTests
         Assert.That(ReadLines(stream).Take(2), Is.EqualTo(["old 0", "old 1"]));
     }
 
-    // The first line of the burst and a part of the second line reach the file and count toward the maximum.
     [Test]
     public void Write_AfterAWriteThatFailedHalfway_CountsTheLinesInTheFile()
     {
+        // Fails after the first line and 1 byte of the second line.
         int bytesBeforeFailure = "first".Length + Environment.NewLine.Length + 1;
         FaultyStream stream = new("old 0\nold 1\nold 2\n", failingWrites: 1, bytesBeforeFailure);
 
@@ -1149,13 +1130,13 @@ public class FileSinkTests
         Assert.That(ReadLines(stream), Is.EqualTo(["old 2", "first", "last"]));
     }
 
-    // An event with the name of the lock keeps the sink from opening the lock.
     [Test]
     [Platform("Win")]
     public void Write_WithoutTheLock_WritesAndTrims()
     {
         string path = _directory + "/lockless.log";
 
+        // Keeps the sink from opening the lock, because a wait handle of another kind already has its name.
         using EventWaitHandle blocker = new(false, EventResetMode.ManualReset, "Global\\" + FileSink.GetLockName(Path.GetFullPath(path)));
 
         using (FileSink sink = new(path, LogLevel.Trace, maxLines: 20, linesToErase: 10, MessageOnly()))
@@ -1255,7 +1236,6 @@ public class FileSinkTests
         Assert.That(File.ReadAllText(path), Does.Contain("appended"));
     }
 
-    // The sink resolves the path once, so a later change of the current directory doesn't move the log.
     [Test]
     [NonParallelizable]
     public void Construct_WithARelativePath_KeepsTheFullPathAfterTheCurrentDirectoryChanges()
@@ -1296,7 +1276,6 @@ public class FileSinkTests
         }
     }
 
-    // A path the writer thread couldn't open would drop every line, so it throws at construction.
     [Test]
     public void Construct_WithAnEmptyPath_Throws()
     {
@@ -1305,7 +1284,7 @@ public class FileSinkTests
             Throws.ArgumentException);
     }
 
-    // Only Windows refuses these characters. .NET Framework refuses them in the path, .NET when the file is opened.
+    // .NET Framework throws when it resolves the path, .NET when it opens the file.
     [Test]
     [Platform("Win")]
     public void Construct_WithANameTheFileSystemRefuses_Throws()
@@ -1323,7 +1302,6 @@ public class FileSinkTests
             Throws.InstanceOf<UnauthorizedAccessException>());
     }
 
-    // A deflate stream can't seek. Its dispose closes the stream under it.
     [Test]
     public void Construct_WithAPathThatCantSeek_Throws()
     {
@@ -1335,11 +1313,13 @@ public class FileSinkTests
             Assert.That(
                 () => new FileSink(path, LogLevel.Information, maxLines: 4096, linesToErase: 512, options: null, _ => new DeflateStream(inner, CompressionMode.Compress)),
                 Throws.TypeOf<NotSupportedException>());
+
+            // The deflate stream closes `inner` when it's disposed.
             Assert.That(inner.CanWrite, Is.False);
         }
     }
 
-    // .NET Framework fails to create the directory of a pipe. .NET opens the pipe when it takes reads and writes.
+    // .NET Framework can't create the directory of a pipe. .NET only opens a two-way pipe.
 #if NETFRAMEWORK
     [TestCase(PipeDirection.In, typeof(DirectoryNotFoundException))]
     [TestCase(PipeDirection.InOut, typeof(DirectoryNotFoundException))]
@@ -1489,8 +1469,6 @@ public class FileSinkTests
         Assert.That(WaitUntil(() => HasLine(path, $"{prefix} {count - 1}")), Is.True);
     }
 
-    // Starts a thread that takes the lock of the file at `path` and keeps it until `release` is set. It waits longer
-    // than a test waits for a line, so the lock is still taken while the test checks.
     private static Thread OwnLock(string path, ManualResetEventSlim owned, ManualResetEventSlim release)
     {
         string name = "Global\\" + FileSink.GetLockName(Path.GetFullPath(path));
@@ -1501,6 +1479,8 @@ public class FileSinkTests
 
             _ = mutex.WaitOne();
             owned.Set();
+
+            // Waits longer than a test waits for a line, so the lock is still taken while the test checks.
             _ = release.Wait(TimeSpan.FromMinutes(1));
             mutex.ReleaseMutex();
         });
@@ -1559,7 +1539,6 @@ public class FileSinkTests
         };
     }
 
-    // Returns at most `maxRead` bytes from each read.
     private sealed class ShortReadStream(Stream inner, int maxRead) : Stream
     {
         public override bool CanRead => inner.CanRead;
@@ -1612,8 +1591,7 @@ public class FileSinkTests
         }
     }
 
-    // Throws for the first `failingWrites` writes, after each one took its first `bytesBeforeFailure` bytes. Throws for
-    // every read while `FailsReads` is set.
+    // Writes the first `bytesBeforeFailure` bytes of each of the first `failingWrites` writes and then throws.
     private sealed class FaultyStream : MemoryStream
     {
         private readonly int _bytesBeforeFailure;
