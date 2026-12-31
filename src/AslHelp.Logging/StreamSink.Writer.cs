@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Security;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,12 +16,12 @@ public partial class StreamSink
     [SuppressMessage(
         "Reliability",
         "CA1001:Types that own disposable fields should be disposable",
-        Justification = "The writer thread disposes the stream when it ends.")]
-    private protected abstract class Writer(
+        Justification = "The writer thread disposes the stream when it ends, unless the caller keeps it open.")]
+    private protected class Writer(
         Stream stream,
+        LogLevel minimumLevel,
         StreamSinkOptions options,
-        LogFormatter formatter,
-        LogFormatter reportFormatter)
+        bool leaveOpen)
     {
         // Flushes at 64 KB, so a long burst doesn't keep growing the buffer.
         private const int FlushThreshold = 65536;
@@ -33,8 +32,13 @@ public partial class StreamSink
 
         private readonly TaskCompletionSource<bool> _completed = new();
 
+        private readonly LogFormatter _formatter = options.Formatter ?? LogFormatter.Create(minimumLevel);
+
         // Never disposed, because on .NET Framework an add during the disposal can throw an exception that `Enqueue` doesn't catch.
         private readonly BlockingCollection<LogEvent> _queue = options.QueueCapacity is int queueCapacity ? new(queueCapacity) : new();
+
+        // Uses the default format, because the formatter of the caller can be the reason for the drops.
+        private readonly LogFormatter _reportFormatter = LogFormatter.Create(minimumLevel);
 
         private readonly int _stopTimeout = ToMilliseconds(options.DisposeTimeout);
 
@@ -113,18 +117,14 @@ public partial class StreamSink
                     Write(logEvent);
 
                     // Writes the buffer once the queue is empty, so a burst of lines goes out in one write.
-                    if (_queue.Count == 0 && !_isAbandoned)
+                    if (_queue.Count == 0)
                     {
                         Flush();
                     }
                 }
 
-                // Doesn't start a write after `Stop` timed out, because `Dispose` has returned and the caller can be using the stream.
-                if (!_isAbandoned)
-                {
-                    WriteDroppedCount();
-                    Flush();
-                }
+                WriteDroppedCount();
+                Flush();
             }
             finally
             {
@@ -142,15 +142,10 @@ public partial class StreamSink
             }
         }
 
-        protected static bool IsWriteFailure(Exception e)
-        {
-            return e is IOException or UnauthorizedAccessException or NotSupportedException or SecurityException;
-        }
-
         /// <summary>
         ///     Runs on the writer thread before the first event is written.
         /// </summary>
-        protected abstract void Open();
+        protected virtual void Open() { }
 
         protected virtual void Append(string line)
         {
@@ -173,7 +168,8 @@ public partial class StreamSink
 
         protected void Flush()
         {
-            if (_pendingLength == 0)
+            // Doesn't start a write after `Stop` timed out, because `Dispose` has returned and the caller can be using the stream.
+            if (_pendingLength == 0 || _isAbandoned)
             {
                 return;
             }
@@ -183,9 +179,28 @@ public partial class StreamSink
 
         /// <summary>
         ///     Writes the buffer and calls <see cref="ClearPending"/>, or <see cref="DropPending"/> when the write fails.
-        ///     Leaves the buffer as it is when <see cref="IsAbandoned"/> is <see langword="true"/>.
         /// </summary>
-        protected abstract void WritePending(byte[] pending, int length);
+        [SuppressMessage(
+            "Design",
+            "CA1031:Do not catch general exception types",
+            Justification = "The writer thread outlives a stream of the caller's that throws, whatever it throws.")]
+        protected virtual void WritePending(byte[] pending, int length)
+        {
+            try
+            {
+                Stream.Write(pending, 0, length);
+
+                // Flushes each burst, because a stream with its own buffer wouldn't show the lines until it's closed.
+                Stream.Flush();
+            }
+            catch (Exception)
+            {
+                DropPending();
+                return;
+            }
+
+            ClearPending();
+        }
 
         protected void ClearPending()
         {
@@ -212,13 +227,22 @@ public partial class StreamSink
             ClearPending();
         }
 
+        [SuppressMessage(
+            "Design",
+            "CA1031:Do not catch general exception types",
+            Justification = "The writer thread ends the same way when a stream of the caller's throws, whatever it throws.")]
         protected virtual void Close()
         {
+            if (leaveOpen)
+            {
+                return;
+            }
+
             try
             {
                 Stream.Dispose();
             }
-            catch (Exception e) when (IsWriteFailure(e)) { }
+            catch (Exception) { }
         }
 
         // Returns `Timeout.Infinite` past `int.MaxValue` milliseconds, because `Task.Wait` throws for a longer timeout.
@@ -247,8 +271,7 @@ public partial class StreamSink
             string message = SR.FormatLogLinesDropped(queueFull + failedWrite + failedFormat, queueFull, failedWrite, failedFormat);
             LogEvent report = new(LogLevel.Warning, message, "", "", 0);
 
-            // Uses the default format, because the formatter of the caller can be the reason for the drops.
-            Append(reportFormatter(report));
+            Append(_reportFormatter(report));
         }
 
         private void Write(in LogEvent logEvent)
@@ -271,7 +294,7 @@ public partial class StreamSink
         {
             try
             {
-                line = formatter(in logEvent);
+                line = _formatter(in logEvent);
 
                 // Checks for `null`, because a formatter from code without nullable annotations can return it.
                 return line is not null;

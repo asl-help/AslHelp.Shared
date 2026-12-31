@@ -109,9 +109,7 @@ public sealed partial class FileSink
             ThrowHelper.ThrowPathNotSeekable(fullPath);
         }
 
-        var defaultFormatter = LogFormatter.Create(minimumLevel);
-
-        return new(fullPath, stream, maxLines, linesToErase, options, options.Formatter ?? defaultFormatter, defaultFormatter);
+        return new(fullPath, stream, minimumLevel, maxLines, linesToErase, options);
     }
 
     // Shares reading and writing, because readers and other sinks can have the file open.

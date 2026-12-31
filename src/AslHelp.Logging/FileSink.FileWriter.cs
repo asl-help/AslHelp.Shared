@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security;
 using System.Threading;
 
 namespace AslHelp.Logging;
@@ -12,12 +13,11 @@ public partial class FileSink
     private sealed partial class FileWriter(
         string path,
         Stream stream,
+        LogLevel minimumLevel,
         int maxLines,
         int linesToErase,
-        StreamSinkOptions options,
-        LogFormatter formatter,
-        LogFormatter reportFormatter)
-        : Writer(stream, options, formatter, reportFormatter)
+        StreamSinkOptions options)
+        : Writer(stream, minimumLevel, options, leaveOpen: false)
     {
         private const int CopyBufferSize = 81920;
 
@@ -110,14 +110,8 @@ public partial class FileSink
 
         protected override void Close()
         {
-            try
-            {
-                base.Close();
-            }
-            finally
-            {
-                _lock?.Dispose();
-            }
+            base.Close();
+            _lock?.Dispose();
         }
 
         private static int CountLineBreaks(string text)
@@ -131,6 +125,11 @@ public partial class FileSink
             }
 
             return count;
+        }
+
+        private static bool IsWriteFailure(Exception e)
+        {
+            return e is IOException or UnauthorizedAccessException or NotSupportedException or SecurityException;
         }
 
         private bool WriteAtEnd(byte[] pending, int length)

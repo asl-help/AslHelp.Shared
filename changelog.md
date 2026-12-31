@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 ## [Unreleased]
 
 ### Added
-- Added `StreamSink`, the base class of `FileSink`.
+- Added `StreamSink`, which writes log lines to any stream and is the base class of `FileSink`.
 
 ### Changed
 - **Breaking:** Renamed `FileSinkOptions` to `StreamSinkOptions`.

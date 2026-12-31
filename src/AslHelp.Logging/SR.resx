@@ -21,6 +21,9 @@
   <data name="SinksFailedToDispose" xml:space="preserve">
     <value>One or more log sinks threw while they were disposed.</value>
   </data>
+  <data name="StreamNotWritable" xml:space="preserve">
+    <value>The stream doesn't support writing.</value>
+  </data>
   <data name="TimeoutNegative" xml:space="preserve">
     <value>The timeout is negative and isn't Timeout.InfiniteTimeSpan.</value>
   </data>

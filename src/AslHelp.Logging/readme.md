@@ -6,6 +6,7 @@ A small logger for .NET that writes to sinks.
 
 - Messages are only built when a sink writes at the given [level](#levels)
 - Scopes indent the lines inside them and can be nested
+- The [stream sink](#streamsink) writes to any stream on its own thread
 - The [file sink](#filesink) writes on its own thread and trims the oldest lines
 - Several sinks and processes can write to the same file
 
@@ -48,6 +49,26 @@ using (logger.BeginScope(LogLevel.Information, "Loading the player"))
 | `LogError` | `Error` | `[fail]` |
 | `Log` | The level you pass | The short name of that level |
 
+## `StreamSink`
+
+```cs
+using var logger = new Logger();
+logger.AddSink(new StreamSink(Console.OpenStandardOutput(), LogLevel.Information, leaveOpen: true));
+
+logger.LogInformation("Connected.");
+```
+
+```
+[2026-12-03 07:31:20.040] [info] Connected.
+```
+
+| `StreamSink` parameter | Description |
+| --- | --- |
+| `stream` | The stream to write to, in UTF-8 without a byte order mark. |
+| `minimumLevel` | The lowest level the sink writes. |
+| `options` | The [`StreamSinkOptions`](#streamsinkoptions). |
+| `leaveOpen` | `true` leaves the stream open when the sink is disposed. The default is `false`. |
+
 ## `FileSink`
 
 ```cs
@@ -66,7 +87,9 @@ logger.AddSink(new FileSink("app.log", LogLevel.Information, maxLines: 10_000, l
 | `minimumLevel` | The lowest level the sink writes. |
 | `maxLines` | The most lines the file can have before it's trimmed. |
 | `linesToErase` | How many of the oldest lines are erased at a time. |
-| `options` | The `StreamSinkOptions` below. |
+| `options` | The [`StreamSinkOptions`](#streamsinkoptions). |
+
+## `StreamSinkOptions`
 
 | `StreamSinkOptions` property | Default | Description |
 | --- | --- | --- |
