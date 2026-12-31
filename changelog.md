@@ -6,9 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/2.0.0/),
 
 ## [Unreleased]
 
+### Added
+- Added `StreamSink`, which writes log lines to any stream and is the base class of `FileSink`.
+
 ### Changed
+- **Breaking:** Renamed `FileSinkOptions` to `StreamSinkOptions`.
 - Changed the analyzer of AslHelp.Options to need the .NET 10 SDK or Visual Studio 2026. An older compiler warns with CS9057 and doesn't run it.
 - Changed the message of the exception that `UnwrapErr` throws on a success to "Cannot unwrap error on successful result."
+- Changed `FileSink` to count a line as dropped when the formatter throws for it, instead of writing it in the default format. The line with the counts is always in the default format.
+- Changed `FileSink` to leave the part of a failed write that reached the file.
+- Changed `FileSink.Dispose` to wait for the whole `StreamSinkOptions.DisposeTimeout` when the formatter of the sink calls it.
+
+### Removed
+- **Breaking:** Removed `FileSinkFullMode` and `FileSinkOptions.FullMode`. A full queue always drops the new event and counts it.
+- **Breaking:** Removed `FileSinkOptions.Encoding`. The file is always UTF-8 without a byte order mark. A trim erases the one an existing file starts with.
+- **Breaking:** Removed `FileSinkOptions.LockTimeout`. A sink always waits up to 5 seconds while another sink or process writes to the file.
+- **Breaking:** Removed writing to a pipe and to a file without read access from `FileSink`. The constructor throws for both.
 
 ## [1.0.0-preview.2] - 2026-12-13
 

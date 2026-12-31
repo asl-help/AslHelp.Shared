@@ -9,6 +9,20 @@ internal static class ThrowHelper
 {
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowPathNotSeekable(string path)
+    {
+        throw new NotSupportedException(SR.FormatPathNotSeekable(path));
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void ThrowStreamNotWritable(string paramName)
+    {
+        throw new ArgumentException(SR.StreamNotWritable, paramName);
+    }
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static void ThrowTimeoutNegative(TimeSpan timeout, string paramName)
     {
         throw new ArgumentOutOfRangeException(paramName, timeout, SR.TimeoutNegative);
