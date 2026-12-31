@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace AslHelp.Logging;
 
@@ -14,10 +13,8 @@ namespace AslHelp.Logging;
 ///     A sink that can't open the lock also writes without it. A line can be torn in both cases.
 /// </remarks>
 public sealed partial class FileSink
-    : ILogSink
+    : StreamSink
 {
-    private readonly Writer _writer;
-
     /// <summary>
     ///     Initializes a new instance of the <see cref="FileSink"/> class.
     /// </summary>
@@ -37,9 +34,9 @@ public sealed partial class FileSink
     ///     <para>-or-</para>
     ///     <paramref name="linesToErase"/> is less than one or greater than <paramref name="maxLines"/>.
     ///     <para>-or-</para>
-    ///     <see cref="FileSinkOptions.QueueCapacity"/> is less than one.
+    ///     <see cref="StreamSinkOptions.QueueCapacity"/> is less than one.
     ///     <para>-or-</para>
-    ///     <see cref="FileSinkOptions.DisposeTimeout"/> is negative and isn't <see cref="Timeout.InfiniteTimeSpan"/>.
+    ///     <see cref="StreamSinkOptions.DisposeTimeout"/> is negative and isn't <see cref="Timeout.InfiniteTimeSpan"/>.
     /// </exception>
     /// <exception cref="IOException">
     ///     The file can't be opened, such as for a name with characters the file system doesn't allow.
@@ -60,16 +57,34 @@ public sealed partial class FileSink
     ///     or fewer.
     ///     Each trim rewrites the file, so a small <paramref name="linesToErase"/> causes a rewrite for almost every line.
     /// </remarks>
-    public FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, FileSinkOptions? options = null)
+    public FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, StreamSinkOptions? options = null)
         : this(path, minimumLevel, maxLines, linesToErase, options, OpenFile) { }
 
     // Takes the function that opens the file, so a test can pass a stream that can't seek, reads in small pieces or fails a write.
-    internal FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, FileSinkOptions? options, Func<string, Stream> openStream)
+    internal FileSink(string path, LogLevel minimumLevel, int maxLines, int linesToErase, StreamSinkOptions? options, Func<string, Stream> openStream)
+        : base(minimumLevel, CreateWriter(path, minimumLevel, maxLines, linesToErase, options, openStream, out string fullPath))
+    {
+        Path = fullPath;
+    }
+
+    /// <summary>
+    ///     Gets the full path of the file the sink writes to.
+    /// </summary>
+    public string Path { get; }
+
+    private static FileWriter CreateWriter(
+        string path,
+        LogLevel minimumLevel,
+        int maxLines,
+        int linesToErase,
+        StreamSinkOptions? options,
+        Func<string, Stream> openStream,
+        out string fullPath)
     {
         ArgumentNullException.ThrowIfNull(path);
 
         // Uses the full path, because every sink for the file has to get the same lock name.
-        path = System.IO.Path.GetFullPath(path);
+        fullPath = System.IO.Path.GetFullPath(path);
 
         ArgumentOutOfRangeException.ThrowIfLessThan(maxLines, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(linesToErase, 1);
@@ -77,76 +92,26 @@ public sealed partial class FileSink
 
         options ??= new();
 
-        if (options.QueueCapacity is int queueCapacity)
-        {
-            ArgumentOutOfRangeException.ThrowIfLessThan(queueCapacity, 1, $"{nameof(options)}.{nameof(FileSinkOptions.QueueCapacity)}");
-        }
+        ValidateOptions(options);
 
-        if (options.DisposeTimeout < TimeSpan.Zero && options.DisposeTimeout != Timeout.InfiniteTimeSpan)
-        {
-            ThrowHelper.ThrowTimeoutNegative(options.DisposeTimeout, $"{nameof(options)}.{nameof(FileSinkOptions.DisposeTimeout)}");
-        }
-
-        if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } directory)
+        if (System.IO.Path.GetDirectoryName(fullPath) is { Length: > 0 } directory)
         {
             _ = Directory.CreateDirectory(directory);
         }
 
         // Opens the file before the writer starts, because an exception on the writer thread wouldn't reach the caller.
-        var stream = openStream(path);
+        var stream = openStream(fullPath);
 
         // Checks the stream, because .NET opens a pipe for reads and writes without an exception.
         if (!stream.CanSeek)
         {
             stream.Dispose();
-            ThrowHelper.ThrowPathNotSeekable(path);
+            ThrowHelper.ThrowPathNotSeekable(fullPath);
         }
-
-        Path = path;
-        MinimumLevel = minimumLevel;
 
         var defaultFormatter = LogFormatter.Create(minimumLevel);
 
-        _writer = new(path, stream, maxLines, linesToErase, options, options.Formatter ?? defaultFormatter, defaultFormatter);
-
-        _ = Task.Factory.StartNew(
-            _writer.Run,
-            CancellationToken.None,
-            TaskCreationOptions.LongRunning,
-            TaskScheduler.Default);
-    }
-
-    /// <inheritdoc/>
-    public LogLevel MinimumLevel { get; }
-
-    /// <summary>
-    ///     Gets the full path of the file the sink writes to.
-    /// </summary>
-    public string Path { get; }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    ///     An event is dropped while the queue is full, when <see cref="FileSinkOptions.Formatter"/> throws or returns
-    ///     <see langword="null"/>, or when the write to the file fails. The sink counts these events and writes 1 line
-    ///     with the counts in the default format once it can write again.
-    ///     An event written after <see cref="Dispose"/> is dropped without being counted.
-    /// </remarks>
-    public void Write(in LogEvent logEvent)
-    {
-        _writer.Enqueue(logEvent);
-    }
-
-    /// <summary>
-    ///     Stops the writer and closes the file.
-    /// </summary>
-    /// <remarks>
-    ///     Every call waits up to <see cref="FileSinkOptions.DisposeTimeout"/> for the queued lines to be written, even a
-    ///     second call.
-    ///     A call from the formatter always waits for the whole timeout, because it blocks the writer thread.
-    /// </remarks>
-    public void Dispose()
-    {
-        _writer.Stop();
+        return new(fullPath, stream, maxLines, linesToErase, options, options.Formatter ?? defaultFormatter, defaultFormatter);
     }
 
     // Shares reading and writing, because readers and other sinks can have the file open.

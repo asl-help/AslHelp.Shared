@@ -4,7 +4,7 @@ namespace AslHelp.Logging;
 
 public partial class FileSink
 {
-    private sealed partial class Writer
+    private sealed partial class FileWriter
     {
         // Counts up to `limit` line breaks and sets `end` to the index after the last one it counted.
         private static int CountLineBreaks(ReadOnlySpan<byte> bytes, int limit, out int end)
@@ -30,7 +30,7 @@ public partial class FileSink
             {
                 _ = FindLineStart(int.MaxValue, out int lines);
 
-                _end = _stream.Length;
+                _end = Stream.Length;
                 _isStale = false;
 
                 return lines;
@@ -50,9 +50,9 @@ public partial class FileSink
             int read;
 
             found = 0;
-            _stream.Position = 0;
+            Stream.Position = 0;
 
-            while ((read = _stream.Read(buffer, 0, buffer.Length)) > 0)
+            while ((read = Stream.Read(buffer, 0, buffer.Length)) > 0)
             {
                 found += CountLineBreaks(new ReadOnlySpan<byte>(buffer, 0, read), count - found, out int end);
 
@@ -89,7 +89,7 @@ public partial class FileSink
                 long start = FindLineStart(LinesToErase(_lines), out _);
 
                 _lines = MoveToStart(start);
-                _end = _stream.Length;
+                _end = Stream.Length;
             }
             catch (Exception e) when (IsWriteFailure(e))
             {
@@ -115,8 +115,8 @@ public partial class FileSink
 
             while (true)
             {
-                _stream.Position = readPosition;
-                int read = _stream.Read(buffer, 0, buffer.Length);
+                Stream.Position = readPosition;
+                int read = Stream.Read(buffer, 0, buffer.Length);
 
                 if (read == 0)
                 {
@@ -125,14 +125,14 @@ public partial class FileSink
 
                 lines += CountLineBreaks(new ReadOnlySpan<byte>(buffer, 0, read), int.MaxValue, out _);
 
-                _stream.Position = writePosition;
-                _stream.Write(buffer, 0, read);
+                Stream.Position = writePosition;
+                Stream.Write(buffer, 0, read);
 
                 readPosition += read;
                 writePosition += read;
             }
 
-            _stream.SetLength(writePosition);
+            Stream.SetLength(writePosition);
             return lines;
         }
     }

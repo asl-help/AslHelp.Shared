@@ -34,7 +34,7 @@ public partial class FileSink
         return name.ToString();
     }
 
-    private sealed partial class Writer
+    private sealed partial class FileWriter
     {
         // Returns `null` when the lock can't be opened, such as when another user created it.
         private static Mutex? OpenLock(string path)

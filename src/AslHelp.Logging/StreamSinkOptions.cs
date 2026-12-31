@@ -4,13 +4,13 @@ using System.Threading;
 namespace AslHelp.Logging;
 
 /// <summary>
-///     Provides the optional settings of a <see cref="FileSink"/>.
+///     Provides the optional settings of a <see cref="StreamSink"/>.
 /// </summary>
-public sealed class FileSinkOptions
+public sealed class StreamSinkOptions
 {
     /// <summary>
-    ///     Gets or sets the time <see cref="FileSink.Dispose"/> waits for the queued lines to be written. The default is
-    ///     2 seconds.
+    ///     Gets or sets the time <see cref="StreamSink.Dispose()"/> waits for the queued lines to be written. The default
+    ///     is 2 seconds.
     /// </summary>
     /// <remarks>
     ///     The lines that are still queued after the wait are dropped.

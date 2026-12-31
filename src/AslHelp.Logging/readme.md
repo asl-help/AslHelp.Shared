@@ -51,7 +51,7 @@ using (logger.BeginScope(LogLevel.Information, "Loading the player"))
 ## `FileSink`
 
 ```cs
-var options = new FileSinkOptions
+var options = new StreamSinkOptions
 {
     QueueCapacity = 50_000,
     DisposeTimeout = TimeSpan.FromSeconds(5),
@@ -66,9 +66,9 @@ logger.AddSink(new FileSink("app.log", LogLevel.Information, maxLines: 10_000, l
 | `minimumLevel` | The lowest level the sink writes. |
 | `maxLines` | The most lines the file can have before it's trimmed. |
 | `linesToErase` | How many of the oldest lines are erased at a time. |
-| `options` | The `FileSinkOptions` below. |
+| `options` | The `StreamSinkOptions` below. |
 
-| `FileSinkOptions` property | Default | Description |
+| `StreamSinkOptions` property | Default | Description |
 | --- | --- | --- |
 | `DisposeTimeout` | 2 seconds | How long `Dispose` waits for the queued lines to be written. |
 | `Formatter` | `LogFormatter.Create(minimumLevel)` | The [format](#format) of each line. The default writes the timestamp and the level, and at `Trace` also the location. |
@@ -80,7 +80,7 @@ logger.AddSink(new FileSink("app.log", LogLevel.Information, maxLines: 10_000, l
 
 ```cs
 using var logger = new Logger();
-var options = new FileSinkOptions { Formatter = LogFormatter.Create(LogParts.Level | LogParts.Location) };
+var options = new StreamSinkOptions { Formatter = LogFormatter.Create(LogParts.Level | LogParts.Location) };
 logger.AddSink(new FileSink("app.log", LogLevel.Debug, maxLines: 10_000, linesToErase: 1_000, options));
 
 new Player(logger).Attach();
@@ -108,7 +108,7 @@ class Player(Logger logger)
 ### `LogFormatter`
 
 ```cs
-var options = new FileSinkOptions { Formatter = (in LogEvent e) => $"[game] {e.Message}" };
+var options = new StreamSinkOptions { Formatter = (in LogEvent e) => $"[game] {e.Message}" };
 logger.AddSink(new FileSink("app.log", LogLevel.Debug, maxLines: 10_000, linesToErase: 1_000, options));
 
 logger.LogWarning("Low health.");
@@ -121,7 +121,7 @@ logger.LogWarning("Low health.");
 ### `LogFormat`
 
 ```cs
-var options = new FileSinkOptions { Formatter = Format };
+var options = new StreamSinkOptions { Formatter = Format };
 logger.AddSink(new FileSink("app.log", LogLevel.Debug, maxLines: 10_000, linesToErase: 1_000, options));
 
 logger.LogWarning("Low health.");

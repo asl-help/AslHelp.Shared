@@ -306,6 +306,21 @@ public class FileSinkTests
         Assert.That(File.ReadAllLines(path), Is.EqualTo(["3c", "4a", "4b", "4c"]));
     }
 
+    // The event fills the buffer, so the append writes it before the queue is empty.
+    [Test]
+    public void Write_AnEventPastTheBufferAndTheMaximum_TrimsTheFile()
+    {
+        string path = _directory + "/past-buffer.log";
+        string large = new('x', 70_000);
+
+        using (FileSink sink = new(path, LogLevel.Trace, maxLines: 4, linesToErase: 1, Splitting()))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, $"a|b|{large}|c|d", "", "", 0));
+        }
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(["b", large, "c", "d"]));
+    }
+
     // The writer formats after the scope is closed, so the line keeps the depth it was written at.
     [Test]
     public void Write_ALineInsideAScope_WritesItIndented()
@@ -314,7 +329,7 @@ public class FileSinkTests
 
         using (Logger logger = new())
         {
-            FileSinkOptions options = new()
+            StreamSinkOptions options = new()
             {
                 Formatter = LogFormatter.Create(LogLevel.Debug, includeTimestamp: false),
                 DisposeTimeout = Timeout.InfiniteTimeSpan,
@@ -336,7 +351,7 @@ public class FileSinkTests
     {
         string path = _directory + "/lambda.log";
 
-        FileSinkOptions options = new()
+        StreamSinkOptions options = new()
         {
             Formatter = static (in e) => $"[game] {e.Message}",
             DisposeTimeout = Timeout.InfiniteTimeSpan,
@@ -591,11 +606,29 @@ public class FileSinkTests
     [Test]
     public void Dispose_WithATimeoutOfZero_Returns()
     {
-        FileSink sink = new(_directory + "/zero.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, new FileSinkOptions { DisposeTimeout = TimeSpan.Zero });
+        FileSink sink = new(_directory + "/zero.log", LogLevel.Trace, maxLines: 4096, linesToErase: 512, new StreamSinkOptions { DisposeTimeout = TimeSpan.Zero });
 
         sink.Write(new LogEvent(LogLevel.Information, "line", "", "", 0));
 
         Assert.That(Task.Run(sink.Dispose).Wait(_patience), Is.True);
+    }
+
+    [TestCase(typeof(IOException))]
+    [TestCase(typeof(InvalidOperationException))]
+    [Platform("Win")]
+    public void Dispose_WithAStreamWhoseDisposeThrows_ReturnsAndClosesTheLock(Type exceptionType)
+    {
+        string path = _directory + "/throwing-dispose.log";
+        string lockName = "Global\\" + FileSink.GetLockName(Path.GetFullPath(path));
+        ThrowingDisposeStream stream = new((Exception)Activator.CreateInstance(exceptionType)!);
+        FileSink sink = new(path, LogLevel.Trace, maxLines: 4096, linesToErase: 512, Defaults(), _ => stream);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(LockExists(lockName), Is.True);
+            Assert.That(Task.Run(sink.Dispose).Wait(_patience), Is.True);
+            Assert.That(LockExists(lockName), Is.False);
+        }
     }
 
     // The report line is in the default format, so it doesn't go through the formatter that throws.
@@ -604,7 +637,7 @@ public class FileSinkTests
     {
         string path = _directory + "/throwing.log";
 
-        FileSinkOptions options = new()
+        StreamSinkOptions options = new()
         {
             Formatter = static (in logEvent) => logEvent.Message == "bad" ? throw new FormatException() : logEvent.Message,
             DisposeTimeout = Timeout.InfiniteTimeSpan,
@@ -631,7 +664,7 @@ public class FileSinkTests
     {
         string path = _directory + "/always-throwing.log";
 
-        FileSinkOptions options = new()
+        StreamSinkOptions options = new()
         {
             Formatter = static (in _) => throw new FormatException(),
             DisposeTimeout = Timeout.InfiniteTimeSpan,
@@ -651,7 +684,7 @@ public class FileSinkTests
     {
         string path = _directory + "/report-trim.log";
 
-        FileSinkOptions options = new()
+        StreamSinkOptions options = new()
         {
             Formatter = static (in _) => throw new FormatException(),
             DisposeTimeout = Timeout.InfiniteTimeSpan,
@@ -680,7 +713,7 @@ public class FileSinkTests
     {
         string path = _directory + "/null.log";
 
-        FileSinkOptions options = new()
+        StreamSinkOptions options = new()
         {
             Formatter = static (in logEvent) => logEvent.Message == "bad" ? null! : logEvent.Message,
             DisposeTimeout = Timeout.InfiniteTimeSpan,
@@ -934,7 +967,7 @@ public class FileSinkTests
         using ManualResetEventSlim owned = new();
         using ManualResetEventSlim release = new();
 
-        FileSinkOptions options = new()
+        StreamSinkOptions options = new()
         {
             Formatter = static (in logEvent) => logEvent.Message,
             DisposeTimeout = TimeSpan.FromMilliseconds(200),
@@ -1051,6 +1084,30 @@ public class FileSinkTests
         Assert.That(ReadLines(stream).Take(2), Is.EqualTo(["old 0", "old 1"]));
     }
 
+    // The count of an empty file comes from the buffer, so the 3 lines of the failed write would cause a trim if they still counted.
+    [Test]
+    public void Write_AfterAFailedWriteToAnEmptyFile_CountsOnlyTheNewLines()
+    {
+        FaultyStream stream = new(failingWrites: 1);
+
+        using (FileSink sink = new(_directory + "/failed-empty.log", LogLevel.Trace, maxLines: 4, linesToErase: 1, Splitting(), _ => stream))
+        {
+            sink.Write(new LogEvent(LogLevel.Information, "a|b|c", "", "", 0));
+            Assert.That(WaitUntil(() => stream.Writes == 1), Is.True);
+
+            sink.Write(new LogEvent(LogLevel.Information, "last", "", "", 0));
+        }
+
+        string[] lines = ReadLines(stream);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(lines, Has.Length.EqualTo(2));
+            Assert.That(lines[0], Does.EndWith("Dropped lines: 1 (queue full: 0, failed write: 1, failed format: 0)"));
+            Assert.That(lines[^1], Is.EqualTo("last"));
+        }
+    }
+
     [Test]
     public void Write_AfterAWriteThatFailedHalfway_CountsTheLinesInTheFile()
     {
@@ -1091,7 +1148,7 @@ public class FileSinkTests
     {
         FaultyStream stream = new(failingWrites: 3);
 
-        FileSinkOptions options = new()
+        StreamSinkOptions options = new()
         {
             Formatter = static (in logEvent) => logEvent.Message == "bad" ? throw new FormatException() : logEvent.Message,
             DisposeTimeout = Timeout.InfiniteTimeSpan,
@@ -1154,7 +1211,7 @@ public class FileSinkTests
     [TestCase(-1)]
     public void Construct_WithAQueueCapacityBelowOne_Throws(int queueCapacity)
     {
-        FileSinkOptions options = new() { QueueCapacity = queueCapacity };
+        StreamSinkOptions options = new() { QueueCapacity = queueCapacity };
 
         Assert.That(
             () => new FileSink(_directory + "/capacity.log", LogLevel.Information, maxLines: 4096, linesToErase: 512, options),
@@ -1164,24 +1221,11 @@ public class FileSinkTests
     [Test]
     public void Construct_WithANegativeDisposeTimeoutThatIsntInfinite_Throws()
     {
-        FileSinkOptions options = new() { DisposeTimeout = TimeSpan.FromMilliseconds(-2) };
+        StreamSinkOptions options = new() { DisposeTimeout = TimeSpan.FromMilliseconds(-2) };
 
         Assert.That(
             () => new FileSink(_directory + "/timeout.log", LogLevel.Information, maxLines: 4096, linesToErase: 512, options),
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("options.DisposeTimeout"));
-    }
-
-    [Test]
-    public void Options_New_HasTheDefaults()
-    {
-        FileSinkOptions options = new();
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(options.Formatter, Is.Null);
-            Assert.That(options.QueueCapacity, Is.EqualTo(8192));
-            Assert.That(options.DisposeTimeout, Is.EqualTo(TimeSpan.FromSeconds(2)));
-        }
     }
 
     [Test]
@@ -1394,6 +1438,41 @@ public class FileSinkTests
             Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("linesToErase"));
     }
 
+    [TestCase(null, 0, 0, 0, "path")]
+    [TestCase("new.log", 0, 0, 0, "maxLines")]
+    [TestCase("new.log", 1, 0, 0, "linesToErase")]
+    [TestCase("new.log", 1, 2, 0, "linesToErase")]
+    [TestCase("new.log", 1, 1, 0, "options.QueueCapacity")]
+    [TestCase("new.log", 1, 1, 1, "options.DisposeTimeout")]
+    public void Construct_WithSeveralBadArguments_ThrowsForTheFirstBeforeItTouchesTheDisk(
+        string? fileName,
+        int maxLines,
+        int linesToErase,
+        int queueCapacity,
+        string paramName)
+    {
+        string directory = _directory + "/new";
+        string path = fileName is null ? null! : Path.Combine(directory, fileName);
+        StreamSinkOptions options = new() { QueueCapacity = queueCapacity, DisposeTimeout = TimeSpan.FromMilliseconds(-2) };
+        int opened = 0;
+
+        Stream openStream(string _)
+        {
+            opened++;
+            return new MemoryStream();
+        }
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(
+                () => new FileSink(path, LogLevel.Information, maxLines, linesToErase, options, openStream),
+                Throws.InstanceOf<ArgumentException>().With.Property("ParamName").EqualTo(paramName));
+
+            Assert.That(opened, Is.Zero);
+            Assert.That(Directory.Exists(directory), Is.False);
+        }
+    }
+
     private static IEnumerable<TestCaseData> LongTimeouts()
     {
         yield return new TestCaseData(TimeSpan.MaxValue).SetArgDisplayNames("MaxValue");
@@ -1431,6 +1510,14 @@ public class FileSinkTests
         {
             return false;
         }
+    }
+
+    private static bool LockExists(string lockName)
+    {
+        bool exists = Mutex.TryOpenExisting(lockName, out var mutex);
+        mutex?.Dispose();
+
+        return exists;
     }
 
     private static bool WaitUntil(Func<bool> condition)
@@ -1495,24 +1582,24 @@ public class FileSinkTests
     }
 
     // Waits for every queued line on dispose, so a busy machine can't make the sink drop lines a test checks.
-    private static FileSinkOptions Defaults()
+    private static StreamSinkOptions Defaults()
     {
         return new() { DisposeTimeout = Timeout.InfiniteTimeSpan };
     }
 
-    private static FileSinkOptions MessageOnly()
+    private static StreamSinkOptions MessageOnly()
     {
         return new() { Formatter = static (in logEvent) => logEvent.Message, DisposeTimeout = Timeout.InfiniteTimeSpan };
     }
 
     // Writes each `|` of the message as a line break.
-    private static FileSinkOptions Splitting()
+    private static StreamSinkOptions Splitting()
     {
         return new() { Formatter = static (in logEvent) => logEvent.Message.Replace('|', '\n'), DisposeTimeout = Timeout.InfiniteTimeSpan };
     }
 
     // Returns options whose formatter blocks on the first line until `release` is set.
-    private static FileSinkOptions BlockingOptions(
+    private static StreamSinkOptions BlockingOptions(
         ManualResetEventSlim entered,
         ManualResetEventSlim release,
         int? queueCapacity,
@@ -1635,6 +1722,15 @@ public class FileSinkTests
             {
                 throw new IOException();
             }
+        }
+    }
+
+    private sealed class ThrowingDisposeStream(Exception exception) : MemoryStream
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            throw exception;
         }
     }
 }
